@@ -1,0 +1,25 @@
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #18181b;
+  background: #fafafa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --ink: #18181b;
+  --muted: #71717a;
+  --blue: #096fdf;
+  --blue-hover: #0964df;
+  --blue-tint: #eef6ff;
+  --line: #e8e8ed;
+  --panel: #f7f7f8;
+  --white: #fff;
+  --radius: 18px;
+  --control-radius: 12px;
+  --header-height: 60px;
+  --surface-shadow: 0 2px 8px rgb(24 24 27 / 3%);
+  --motion-fast: 160ms;
+  --motion-panel: 250ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+}

@@ -1,0 +1,423 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useId } from "vue";
+import {
+  IconArrowsDiagonal,
+  IconArrowsDiagonalMinimize,
+  IconBold,
+  IconCode,
+  IconH2,
+  IconItalic,
+  IconList,
+  IconListNumbers,
+  IconQuote,
+} from "@tabler/icons-vue";
+import MarkdownContent from "./MarkdownContent.vue";
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: string;
+    id?: string;
+    label?: string;
+    placeholder?: string;
+    disabled?: boolean;
+    maxLength?: number;
+    minHeight?: number;
+  }>(),
+  {
+    label: "提示词",
+    placeholder: "描述主体、构图、光线和细节，支持 Markdown…",
+    maxLength: 5000,
+    minHeight: 280,
+  },
+);
+const emit = defineEmits<{ "update:modelValue": [value: string] }>();
+const uid = useId();
+const editorId = computed(() => props.id || `prompt-editor-${uid}`);
+const textarea = ref<HTMLTextAreaElement>();
+const mode = ref<"write" | "preview">("write");
+const expanded = ref(false);
+const notice = ref("");
+const tools = [
+  {
+    name: "二级标题",
+    icon: IconH2,
+    before: "## ",
+    after: "",
+    sample: "画面要求",
+    line: true,
+  },
+  {
+    name: "加粗",
+    icon: IconBold,
+    before: "**",
+    after: "**",
+    sample: "重点",
+    line: false,
+  },
+  {
+    name: "斜体",
+    icon: IconItalic,
+    before: "*",
+    after: "*",
+    sample: "描述",
+    line: false,
+  },
+  {
+    name: "无序列表",
+    icon: IconList,
+    before: "- ",
+    after: "",
+    sample: "构图要求",
+    line: true,
+  },
+  {
+    name: "有序列表",
+    icon: IconListNumbers,
+    before: "1. ",
+    after: "",
+    sample: "第一项要求",
+    line: true,
+  },
+  {
+    name: "引用",
+    icon: IconQuote,
+    before: "> ",
+    after: "",
+    sample: "参考说明",
+    line: true,
+  },
+  {
+    name: "代码片段",
+    icon: IconCode,
+    before: "`",
+    after: "`",
+    sample: "细节",
+    line: false,
+  },
+];
+
+function input(event: Event) {
+  notice.value = "";
+  emit("update:modelValue", (event.target as HTMLTextAreaElement).value);
+}
+
+async function format(tool: (typeof tools)[number]) {
+  if (props.disabled || mode.value !== "write") return;
+  const editor = textarea.value;
+  if (!editor) return;
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const selected = props.modelValue.slice(start, end) || tool.sample;
+  const prefix =
+    tool.line && start > 0 && props.modelValue[start - 1] !== "\n" ? "\n" : "";
+  const content = prefix + tool.before + selected + tool.after;
+  const updated =
+    props.modelValue.slice(0, start) + content + props.modelValue.slice(end);
+  if (updated.length > props.maxLength) {
+    notice.value = `提示词最多 ${props.maxLength} 个字符。`;
+    return;
+  }
+  emit("update:modelValue", updated);
+  await nextTick();
+  editor.focus();
+  editor.setSelectionRange(
+    start + prefix.length + tool.before.length,
+    start + prefix.length + tool.before.length + selected.length,
+  );
+}
+
+function keyboard(event: KeyboardEvent) {
+  if (!(event.metaKey || event.ctrlKey)) return;
+  const key = event.key.toLowerCase();
+  const tool = key === "b" ? tools[1] : key === "i" ? tools[2] : undefined;
+  if (tool) {
+    event.preventDefault();
+    void format(tool);
+  }
+}
+
+async function focus() {
+  mode.value = "write";
+  await nextTick();
+  textarea.value?.focus();
+}
+
+defineExpose({ focus });
+</script>
+
+<template>
+  <div
+    class="prompt-editor"
+    :class="{
+      'prompt-editor-expanded': expanded,
+      'prompt-editor-disabled': disabled,
+    }"
+    :style="{
+      '--editor-height': `${expanded ? Math.max(minHeight, 460) : minHeight}px`,
+    }"
+  >
+    <div class="prompt-editor-heading">
+      <label :for="editorId">{{ label }}</label>
+      <span class="prompt-editor-count"
+        >{{ modelValue.length }} / {{ maxLength }}</span
+      >
+    </div>
+    <div class="prompt-editor-frame">
+      <div class="prompt-editor-toolbar">
+        <div
+          class="prompt-editor-tabs"
+          role="group"
+          aria-label="提示词编辑模式"
+        >
+          <button
+            type="button"
+            :aria-pressed="mode === 'write'"
+            @click="mode = 'write'"
+          >
+            编写
+          </button>
+          <button
+            type="button"
+            :aria-pressed="mode === 'preview'"
+            @click="mode = 'preview'"
+          >
+            预览
+          </button>
+        </div>
+        <span
+          class="prompt-editor-format"
+          role="group"
+          aria-label="Markdown 格式"
+        >
+          <button
+            v-for="tool in tools"
+            :key="tool.name"
+            type="button"
+            :aria-label="tool.name"
+            :title="tool.name"
+            :disabled="disabled || mode !== 'write'"
+            @mousedown.prevent
+            @click="format(tool)"
+          >
+            <component :is="tool.icon" aria-hidden="true" />
+          </button>
+        </span>
+        <button
+          class="prompt-editor-expand"
+          type="button"
+          :aria-expanded="expanded"
+          :aria-label="expanded ? '收起提示词编辑区' : '展开提示词编辑区'"
+          @click="expanded = !expanded"
+        >
+          <component
+            :is="expanded ? IconArrowsDiagonalMinimize : IconArrowsDiagonal"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      <textarea
+        v-show="mode === 'write'"
+        :id="editorId"
+        ref="textarea"
+        :value="modelValue"
+        :placeholder="placeholder"
+        :disabled="disabled"
+        :maxlength="maxLength"
+        spellcheck="false"
+        @input="input"
+        @keydown="keyboard"
+      ></textarea>
+      <div
+        v-if="mode === 'preview'"
+        class="prompt-editor-preview"
+        role="region"
+        :aria-label="`${label}预览`"
+      >
+        <MarkdownContent v-if="modelValue.trim()" :content="modelValue" />
+        <span v-else class="prompt-editor-placeholder"
+          >编写内容后，在这里查看排版效果。</span
+        >
+      </div>
+      <footer class="prompt-editor-footer">
+        <span>Markdown</span><span>⌘ / Ctrl + B 加粗 · I 斜体</span>
+      </footer>
+    </div>
+    <p v-if="notice" class="prompt-editor-notice" role="alert">{{ notice }}</p>
+  </div>
+</template>
+
+<style scoped>
+.prompt-editor {
+  min-width: 0;
+  color: var(--ink, #18181b);
+}
+.prompt-editor-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.prompt-editor-count {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.prompt-editor-frame {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  transition:
+    border-color 0.17s,
+    box-shadow 0.17s;
+}
+.prompt-editor-frame:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #1677ff12;
+}
+.prompt-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+.prompt-editor-tabs {
+  display: flex;
+  gap: 3px;
+  margin-right: 6px;
+}
+.prompt-editor-toolbar button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 29px;
+  min-height: 29px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 99px;
+  color: #71717a;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.prompt-editor-tabs button {
+  padding-inline: 9px;
+  font-weight: 550;
+}
+.prompt-editor-toolbar button[aria-pressed="true"] {
+  color: var(--blue);
+  background: #fff;
+  box-shadow: 0 1px 4px #21385e12;
+}
+.prompt-editor-toolbar button:hover:not(:disabled) {
+  color: var(--blue);
+  background: #f4f4f5;
+}
+.prompt-editor-toolbar button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.prompt-editor-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.prompt-editor-format {
+  display: inline-flex;
+  gap: 1px;
+  flex-wrap: wrap;
+}
+.prompt-editor-toolbar svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.prompt-editor-toolbar .prompt-editor-expand {
+  margin-left: auto;
+}
+.prompt-editor textarea {
+  display: block;
+  width: 100%;
+  height: var(--editor-height);
+  min-height: var(--editor-height);
+  padding: 16px;
+  margin: 0;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.prompt-editor textarea::placeholder {
+  color: #a1a1aa;
+}
+.prompt-editor textarea:focus-visible {
+  box-shadow: inset 0 0 0 2px #1677ff22;
+}
+.prompt-editor-preview {
+  min-height: var(--editor-height);
+  max-height: 620px;
+  overflow: auto;
+  padding: 16px;
+}
+.prompt-editor-placeholder {
+  color: #a1a1aa;
+  font-size: 13px;
+}
+.prompt-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: #909098;
+  font-size: 11px;
+}
+.prompt-editor-footer > span:first-child {
+  color: #71717a;
+  font-weight: 550;
+}
+.prompt-editor-disabled .prompt-editor-frame {
+  background: #f7f7f8;
+  opacity: 0.7;
+}
+.prompt-editor-notice {
+  color: #a92731;
+  font-size: 12px;
+  margin: 7px 0 0;
+}
+@media (max-width: 520px) {
+  .prompt-editor-toolbar {
+    gap: 3px;
+  }
+  .prompt-editor-toolbar button {
+    min-width: 32px;
+    min-height: 34px;
+  }
+  .prompt-editor-tabs {
+    margin-right: 0;
+  }
+  .prompt-editor-format {
+    gap: 0;
+  }
+  .prompt-editor-footer > span:last-child {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-editor-frame {
+    transition: none;
+  }
+}
+</style>
