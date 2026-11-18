@@ -1,140 +1,127 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import {
-  IconAlertTriangle,
-  IconPhotoPlus,
-  IconSettings,
-  IconTrash,
-  IconX,
-} from "@tabler/icons-vue";
-import { adminApi } from "../admin-api";
+/** 渠道与传统模板的编辑用例弹窗；维护独立草稿及临时示例图，完成后才通知管理台刷新。 */
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash, IconX } from '@tabler/icons-vue'
+import { adminApi } from '../admin-api'
 import type {
   AdminChannel,
   AdminEditorSelection,
   AdminTemplate,
   ChannelInput,
   TemplateInput,
-} from "../admin-api";
-import StudioCheck from "./StudioCheck.vue";
-import ChannelFields from "../features/admin/components/ChannelFields.vue";
-import PromptEditor from "./PromptEditor.vue";
+} from '../admin-api'
+import StudioCheck from './StudioCheck.vue'
+import ChannelFields from '../features/admin/components/ChannelFields.vue'
+import PromptEditor from './PromptEditor.vue'
+import { useObjectUrl } from '../shared/useObjectUrl'
 
 const props = defineProps<{
-  selection: AdminEditorSelection;
-  channels?: AdminChannel[];
-}>();
+  selection: AdminEditorSelection
+  channels?: AdminChannel[]
+}>()
 const emit = defineEmits<{
-  close: [];
-  saved: [message: string, record?: AdminChannel | AdminTemplate];
-  failed: [error: unknown];
-}>();
-const dialog = ref<HTMLDialogElement>();
-const fileInput = ref<HTMLInputElement>();
-const promptEditor = ref<InstanceType<typeof PromptEditor>>();
-const busy = ref(false);
-const error = ref("");
-const selectedFile = ref<File | null>(null);
-const localPreview = ref("");
-const removeExample = ref(false);
-const savedRecord = ref<AdminChannel | AdminTemplate | null>(
-  props.selection.item,
-);
-let opener: HTMLElement | null = null;
-let live = true;
-const label = computed(() =>
-  props.selection.section === "channels" ? "渠道" : "模板",
-);
+  close: []
+  saved: [message: string, record?: AdminChannel | AdminTemplate]
+  failed: [error: unknown]
+}>()
+const dialog = ref<HTMLDialogElement>()
+const fileInput = ref<HTMLInputElement>()
+const promptEditor = ref<InstanceType<typeof PromptEditor>>()
+const busy = ref(false)
+const error = ref('')
+const selectedFile = ref<File | null>(null)
+const localPreview = useObjectUrl(selectedFile)
+const removeExample = ref(false)
+const savedRecord = ref<AdminChannel | AdminTemplate | null>(props.selection.item)
+let opener: HTMLElement | null = null
+let live = true
+const label = computed(() => (props.selection.section === 'channels' ? '渠道' : '模板'))
 const title = computed(
   () =>
-    `${props.selection.removing ? "删除" : props.selection.item ? "编辑" : "新增"}${label.value}`,
-);
-const channelItem =
-  props.selection.section === "channels" ? props.selection.item : null;
-const templateItem =
-  props.selection.section === "templates" ? props.selection.item : null;
+    `${props.selection.removing ? '删除' : props.selection.item ? '编辑' : '新增'}${label.value}`,
+)
+const channelItem = props.selection.section === 'channels' ? props.selection.item : null
+const templateItem = props.selection.section === 'templates' ? props.selection.item : null
 const channel = ref<ChannelInput>({
-  name: channelItem?.name ?? "",
-  protocol: channelItem?.protocol ?? "openai",
-  base_url: channelItem?.base_url ?? "",
+  name: channelItem?.name ?? '',
+  protocol: channelItem?.protocol ?? 'openai',
+  base_url: channelItem?.base_url ?? '',
   priority: channelItem?.priority ?? 0,
-  api_key: "",
-  reference_field: channelItem?.reference_field ?? "image",
+  api_key: '',
+  reference_field: channelItem?.reference_field ?? 'image',
   enabled: channelItem?.enabled ?? true,
-});
+})
 const template = ref<TemplateInput>({
-  name: templateItem?.name ?? "",
-  category: templateItem?.category ?? "",
-  prompt: templateItem?.prompt ?? "",
+  name: templateItem?.name ?? '',
+  category: templateItem?.category ?? '',
+  prompt: templateItem?.prompt ?? '',
   requires_reference: templateItem?.requires_reference ?? false,
   enabled: templateItem?.enabled ?? true,
   order: templateItem?.order ?? 0,
-});
+})
 const exampleUrl = computed(
   () =>
     localPreview.value ||
-    (removeExample.value
-      ? null
-      : (savedRecord.value as AdminTemplate | null)?.example_image_url),
-);
+    (removeExample.value ? null : (savedRecord.value as AdminTemplate | null)?.example_image_url),
+)
 
+/** 临时示例图只在本次编辑会话中预览，保存成功后由后端返回持久地址。 */
 function chooseFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
   if (
-    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
     file.size > 10 * 1024 * 1024
   ) {
-    error.value = "请选择不超过 10 MB 的 PNG、JPEG 或 WebP 图片。";
-    return;
+    error.value = '请选择不超过 10 MB 的 PNG、JPEG 或 WebP 图片。'
+    return
   }
-  if (localPreview.value) URL.revokeObjectURL(localPreview.value);
-  selectedFile.value = file;
-  localPreview.value = URL.createObjectURL(file);
-  removeExample.value = false;
-  error.value = "";
+  selectedFile.value = file
+  removeExample.value = false
+  error.value = ''
 }
+/** 区分移除已保存示例与清空尚未上传的文件，提交时明确表达删除意图。 */
 function clearImage() {
-  if (localPreview.value) URL.revokeObjectURL(localPreview.value);
-  localPreview.value = "";
-  selectedFile.value = null;
-  removeExample.value = true;
+  selectedFile.value = null
+  removeExample.value = true
 }
 function close() {
-  if (!busy.value) emit("close");
+  if (!busy.value) emit('close')
 }
+/** 表单分阶段保存；文件上传失败保留已保存的记录，重试不重复创建渠道或模板。 */
 async function submit(event: SubmitEvent) {
-  if (busy.value) return;
-  error.value = "";
-  const { section, removing } = props.selection;
-  const invalid = (
-    event.currentTarget as HTMLFormElement
-  ).querySelector<HTMLInputElement>("input:invalid");
+  if (busy.value) return
+  error.value = ''
+  const { section, removing } = props.selection
+  const invalid = (event.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(
+    'input:invalid',
+  )
   if (!removing && invalid) {
     error.value =
-      invalid.type === "number"
-        ? "请检查数值范围并填写整数。"
+      invalid.type === 'number'
+        ? '请检查数值范围并填写整数。'
         : invalid.validity.typeMismatch
-          ? "请输入有效的 API 基础地址。"
-          : "请填写必填字段。";
-    invalid.focus();
-    return;
+          ? '请输入有效的 API 基础地址。'
+          : '请填写必填字段。'
+    invalid.focus()
+    return
   }
-  if (!removing && section === "templates" && !template.value.prompt.trim()) {
-    error.value = "请输入模板提示词。";
-    promptEditor.value?.focus();
-    return;
+  if (!removing && section === 'templates' && !template.value.prompt.trim()) {
+    error.value = '请输入模板提示词。'
+    promptEditor.value?.focus()
+    return
   }
-  busy.value = true;
+  busy.value = true
   try {
     if (removing && savedRecord.value) {
-      await adminApi(`${section}/${savedRecord.value.id}/`, "DELETE");
-      if (live) emit("saved", `已删除${label.value}。`);
-      return;
+      await adminApi(`${section}/${savedRecord.value.id}/`, 'DELETE')
+      if (live) emit('saved', `已删除${label.value}。`)
+      return
     }
     const body =
-      section === "channels"
+      section === 'channels'
         ? {
             ...channel.value,
             name: channel.value.name.trim(),
@@ -146,56 +133,51 @@ async function submit(event: SubmitEvent) {
             name: template.value.name.trim(),
             category: template.value.category.trim(),
             prompt: template.value.prompt.trim(),
-          };
+          }
     const saved = await adminApi<AdminChannel | AdminTemplate>(
       savedRecord.value ? `${section}/${savedRecord.value.id}/` : `${section}/`,
-      savedRecord.value ? "PUT" : "POST",
+      savedRecord.value ? 'PUT' : 'POST',
       body,
-    );
-    savedRecord.value = saved;
-    if (section === "templates" && selectedFile.value) {
-      const upload = new FormData();
-      upload.append("image", selectedFile.value);
+    )
+    savedRecord.value = saved
+    if (section === 'templates' && selectedFile.value) {
+      const upload = new FormData()
+      upload.append('image', selectedFile.value)
       savedRecord.value = await adminApi<AdminTemplate>(
         `templates/${saved.id}/example/`,
-        "POST",
+        'POST',
         upload,
-      );
+      )
     } else if (
-      section === "templates" &&
+      section === 'templates' &&
       removeExample.value &&
       (saved as AdminTemplate).example_image_url
     ) {
-      savedRecord.value = await adminApi<AdminTemplate>(
-        `templates/${saved.id}/example/`,
-        "DELETE",
-      );
+      savedRecord.value = await adminApi<AdminTemplate>(`templates/${saved.id}/example/`, 'DELETE')
     }
-    if (live) emit("saved", `已保存${label.value}。`, savedRecord.value);
+    if (live) emit('saved', `已保存${label.value}。`, savedRecord.value)
   } catch (cause) {
     if (live) {
-      const message =
-        cause instanceof Error ? cause.message : "操作未完成，请重试。";
+      const message = cause instanceof Error ? cause.message : '操作未完成，请重试。'
       error.value =
         selectedFile.value && savedRecord.value
           ? `模板内容已保存，示例图未保存。${message} 可以再次保存重试。`
-          : message;
-      emit("failed", cause);
+          : message
+      emit('failed', cause)
     }
   } finally {
-    if (live) busy.value = false;
+    if (live) busy.value = false
   }
 }
 onMounted(() => {
-  opener = document.activeElement as HTMLElement;
-  dialog.value?.showModal();
-});
+  opener = document.activeElement as HTMLElement
+  dialog.value?.showModal()
+})
 onUnmounted(() => {
-  live = false;
-  dialog.value?.close();
-  if (localPreview.value) URL.revokeObjectURL(localPreview.value);
-  if (opener?.isConnected) opener.focus();
-});
+  live = false
+  dialog.value?.close()
+  if (opener?.isConnected) opener.focus()
+})
 </script>
 
 <template>
@@ -203,8 +185,7 @@ onUnmounted(() => {
     ref="dialog"
     class="admin-dialog"
     :class="{
-      'admin-template-dialog':
-        selection.section === 'templates' && !selection.removing,
+      'admin-template-dialog': selection.section === 'templates' && !selection.removing,
     }"
     aria-labelledby="admin-dialog-title"
     @cancel.prevent="close"
@@ -212,11 +193,8 @@ onUnmounted(() => {
     <form class="admin-dialog-layout" novalidate @submit.prevent="submit">
       <header class="admin-dialog-header">
         <div class="admin-dialog-title">
-          <span
-            class="admin-symbol"
-            :data-tone="selection.removing ? 'rose' : 'blue'"
-            ><component
-              :is="selection.removing ? IconAlertTriangle : IconSettings"
+          <span class="admin-symbol" :data-tone="selection.removing ? 'rose' : 'blue'"
+            ><component :is="selection.removing ? IconAlertTriangle : IconSettings"
           /></span>
           <h2 id="admin-dialog-title">{{ title }}</h2>
         </div>
@@ -239,7 +217,12 @@ onUnmounted(() => {
           <p v-else>模板和示例图将从模板库中移除。</p>
         </div>
         <fieldset v-else class="admin-form-fields" :disabled="busy">
-          <ChannelFields v-if="selection.section === 'channels'" v-model="channel" :item="channelItem" :busy="busy" />
+          <ChannelFields
+            v-if="selection.section === 'channels'"
+            v-model="channel"
+            :item="channelItem"
+            :busy="busy"
+          />
           <template v-else>
             <div class="admin-template-form-main admin-field-wide">
               <div class="admin-template-fields">
@@ -277,16 +260,10 @@ onUnmounted(() => {
                   :disabled="busy"
                   @click="fileInput?.click()"
                 >
-                  <img
-                    v-if="exampleUrl"
-                    :src="exampleUrl"
-                    alt="模板示例图预览"
-                  /><span v-else
+                  <img v-if="exampleUrl" :src="exampleUrl" alt="模板示例图预览" /><span v-else
                     ><IconPhotoPlus /><strong>上传示例图</strong
                     ><small>PNG / JPEG / WebP · 10 MB 内</small></span
-                  ><span v-if="exampleUrl" class="admin-cover-change"
-                    >更换示例图</span
-                  ></button
+                  ><span v-if="exampleUrl" class="admin-cover-change">更换示例图</span></button
                 ><input
                   ref="fileInput"
                   class="file-input"
@@ -303,9 +280,7 @@ onUnmounted(() => {
                 >
                   <IconTrash /> 移除示例图
                 </button>
-                <p class="admin-form-hint">
-                  未上传示例图时，前台显示空白封面占位。
-                </p>
+                <p class="admin-form-hint">未上传示例图时，前台显示空白封面占位。</p>
               </aside>
             </div>
             <label
@@ -318,21 +293,14 @@ onUnmounted(() => {
                 required
             /></label>
             <div class="admin-checks">
-              <StudioCheck v-model="template.enabled" :disabled="busy"
-                >启用模板</StudioCheck
-              ><StudioCheck
-                v-model="template.requires_reference"
-                :disabled="busy"
+              <StudioCheck v-model="template.enabled" :disabled="busy">启用模板</StudioCheck
+              ><StudioCheck v-model="template.requires_reference" :disabled="busy"
                 >需要参考图</StudioCheck
               >
             </div>
           </template>
         </fieldset>
-        <p
-          v-if="error"
-          class="admin-feedback admin-feedback-error"
-          role="alert"
-        >
+        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
           {{ error }}
         </p>
       </div>
@@ -347,20 +315,18 @@ onUnmounted(() => {
           取消</button
         ><button
           class="admin-button"
-          :class="
-            selection.removing ? 'admin-button-danger' : 'admin-button-primary'
-          "
+          :class="selection.removing ? 'admin-button-danger' : 'admin-button-primary'"
           :disabled="busy"
           type="submit"
         >
           {{
             busy
-              ? "处理中…"
+              ? '处理中…'
               : selection.removing
-                ? "确认删除"
-                : selection.section === "channels"
-                  ? "保存并管理模型"
-                  : "保存模板"
+                ? '确认删除'
+                : selection.section === 'channels'
+                  ? '保存并管理模型'
+                  : '保存模板'
           }}
         </button>
       </footer>

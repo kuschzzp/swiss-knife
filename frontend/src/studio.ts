@@ -1,29 +1,61 @@
+/**
+ * 应用级工作室上下文：组合会话、草稿、模型目录、任务缓存与素材绑定。
+ * 会话版本号是所有异步结果的身份边界；退出或失效时集中清理私人状态。
+ */
 import { inject, ref } from 'vue'
 import type { InjectionKey } from 'vue'
-import { api, ApiError } from './api'
-import type { Session } from './api'
-import { useDraft } from './features/generation/useDraft'
-import { useJobs } from './features/generation/useJobs'
-import { useCatalog } from './features/generation/useCatalog'
+import { api, ApiError } from './api.ts'
+import type { Session, CaptchaVerification, RegistrationVerification } from './api.ts'
+import { useDraft } from './features/generation/useDraft.ts'
+import { useJobs } from './features/generation/useJobs.ts'
+import { useCatalog } from './features/generation/useCatalog.ts'
+import { useLibraryBindings } from './features/generation/useLibraryBindings.ts'
 
 export type AuthMode = 'login' | 'register'
 
+/** 每个应用根实例创建一次，由 provide/inject 共享，不使用跨实例模块级私人状态。 */
 export function createStudio() {
   const session = ref<Session>({ user: null, quota: null })
   const ready = ref(false)
   const authMode = ref<AuthMode | null>(null)
   const sessionError = ref('')
-  const railOpen = ref(true)
   let sessionVersion = 0
   let lastQuotaRefresh = 0
   const { models, modelsError, modelsLoading, loadModels } = useCatalog(
-    () => sessionVersion, () => draft.model, () => draft.templateRequiresReference, id => selectModel(id),
+    () => sessionVersion,
+    () => draft.model,
+    () => draft.templateRequiresReference,
+    (id) => selectModel(id),
   )
-  const { draft, selectedModel, resetDraft, applyTemplate, selectModel } = useDraft(models)
+  const draftContext = useDraft(models)
+  const {
+    draft,
+    selectedModel,
+    resetDraft,
+    applyTemplate,
+    selectModel,
+    appendReferences,
+    removeReference,
+  } = draftContext
+  const libraryBindings = useLibraryBindings(draftContext, models, () => sessionVersion)
   const { jobs, upsertJob, loadRecent, pollJobs } = useJobs(
-    session, () => sessionVersion, () => Date.now() - lastQuotaRefresh > 60_000,
-    async () => { lastQuotaRefresh = Date.now(); await refreshSession() },
+    session,
+    () => sessionVersion,
+    () => Date.now() - lastQuotaRefresh > 60_000,
+    async () => {
+      lastQuotaRefresh = Date.now()
+      await refreshSession()
+    },
   )
+  /** 私人状态只有一个清理入口，防止401、主动退出和被动换号出现遗漏。 */
+  function clearPrivateState() {
+    jobs.value = []
+    models.value = []
+    modelsLoading.value = false
+    resetDraft()
+  }
+
+  /** 读取会话并检测身份变化；版本号变动后，所有旧身份的异步结果均失效。 */
   async function refreshSession() {
     const version = sessionVersion
     const next = await api<Session>('session/')
@@ -32,32 +64,46 @@ export function createStudio() {
     const changed = previous && previous.username !== next.user?.username
     if (changed) {
       sessionVersion += 1
-      jobs.value = []
-      models.value = []
-      modelsLoading.value = false
-      resetDraft()
+      clearPrivateState()
     }
     session.value = next
     lastQuotaRefresh = Date.now()
     if (changed && next.user) void Promise.allSettled([loadModels(), loadRecent()])
   }
 
+  /** 会话确认与目录/历史加载分离，后台鉴权不必等待生图目录的网络延迟。 */
   async function initialize() {
     ready.value = false
     sessionError.value = ''
     try {
       await refreshSession()
-      if (session.value.user) await Promise.allSettled([loadModels(), loadRecent()])
     } catch (error) {
       sessionError.value = (error as Error).message
     } finally {
       ready.value = true
     }
+    // 身份已明确后再后台加载业务目录，避免模型或历史请求拖慢登录边界。
+    if (!sessionError.value && session.value.user)
+      void Promise.allSettled([loadModels(), loadRecent()])
   }
 
-  async function authenticate(mode: AuthMode | 'admin/login', username: string, password: string) {
+  /** 登录成功后更新身份版本与缓存；新账号不能继承上一个账号的私人草稿。 */
+  async function authenticate(
+    mode: AuthMode | 'admin/login',
+    username: string,
+    password: string,
+    verification: CaptchaVerification | RegistrationVerification,
+  ) {
     const previous = session.value.user?.username
-    session.value = await api<Session>(`${mode}/`, { username, password })
+    session.value = await api<Session>(`${mode}/`, {
+      username,
+      password,
+      captcha_id: verification.captcha_id,
+      captcha_answer: verification.captcha_answer,
+      ...(mode === 'register' && 'password_confirmation' in verification
+        ? { password_confirmation: verification.password_confirmation }
+        : {}),
+    })
     sessionVersion += 1
     jobs.value = []
     if (previous && previous !== session.value.user?.username) {
@@ -69,42 +115,68 @@ export function createStudio() {
     void Promise.allSettled([loadModels(), loadRecent()])
   }
 
+  /** 服务端注销成功后再清空客户端；注销请求失败时保留可重试状态。 */
   async function signOut() {
     await api('logout/', {})
     sessionVersion += 1
     session.value = { user: null, quota: null }
-    jobs.value = []
-    models.value = []
-    modelsLoading.value = false
-    resetDraft()
+    clearPrivateState()
   }
 
+  /** 已登录直接继续，否则打开前台登录弹窗并由调用方停止当前操作。 */
   function requireAccount() {
     if (session.value.user) return true
     authMode.value = 'login'
     return false
   }
 
+  /** 统一处理401；其他业务或网络错误由各功能显示，不误清空会话。 */
   function handleUnauthorized(error: unknown, openDialog = true) {
     if (error instanceof ApiError && error.status === 401) {
       sessionVersion += 1
       session.value = { user: null, quota: null }
-      jobs.value = []
-      models.value = []
-      modelsLoading.value = false
+      clearPrivateState()
       if (openDialog) authMode.value = 'login'
     }
   }
 
   return {
-    session, ready, sessionError, authMode, jobs, models, modelsError, modelsLoading, railOpen,
-    draft, selectedModel, initialize, authenticate, signOut, requireAccount, handleUnauthorized,
-    resetDraft, applyTemplate, selectModel, upsertJob, loadRecent, loadModels, refreshSession, pollJobs,
+    session,
+    identityVersion: () => sessionVersion,
+    ready,
+    sessionError,
+    authMode,
+    jobs,
+    models,
+    modelsError,
+    modelsLoading,
+    draft,
+    selectedModel,
+    initialize,
+    authenticate,
+    signOut,
+    requireAccount,
+    handleUnauthorized,
+    resetDraft,
+    applyTemplate,
+    selectModel,
+    appendReferences,
+    removeReference,
+    upsertJob,
+    loadRecent,
+    loadModels,
+    refreshSession,
+    pollJobs,
+    ...libraryBindings,
   }
 }
 
-export const studioKey: InjectionKey<ReturnType<typeof createStudio>> = Symbol('studio')
+/** 页面与功能组合函数依赖的稳定上下文类型，避免各处重复推导。 */
+export type StudioContext = ReturnType<typeof createStudio>
 
+export const studioKey: InjectionKey<StudioContext> = Symbol('studio')
+
+/** 页面与功能模块通过此入口获取同一个上下文，缺少应用提供者时尽早报错。 */
 export function useStudio() {
   const studio = inject(studioKey)
   if (!studio) throw new Error('Studio context is missing')

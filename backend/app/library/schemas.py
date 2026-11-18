@@ -1,0 +1,238 @@
+"""素材输入契约：后台导入与启动种子复用相同校验，模板变量仅作为普通文本字段。"""
+
+import re
+from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+CATEGORIES = ("人像", "角色", "电商", "海报", "风景", "图像编辑")
+CATEGORY = Literal["人像", "角色", "电商", "海报", "风景", "图像编辑"]
+ASSET_KIND = Literal["person", "product", "scene", "style", "pose", "other"]
+STATUS = Literal["published", "draft"]
+MAX_FIELDS = 24
+
+
+class StrictInput(BaseModel):
+    """素材输入共同基类：拒绝额外字段、规范空白并拒绝空字符。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def no_nul(cls, value):
+        """在字符串进入模板或持久化之前拒绝空字符。"""
+        if isinstance(value, str) and "\0" in value:
+            raise ValueError("不支持空字符。")
+        return value
+
+
+def validate_web_url(value: str, *, local: bool = False) -> str:
+    """来源只接受 HTTPS，封面额外接受受控站内目录；拒绝凭据、控制字符和路径穿越。"""
+    if not value:
+        return value
+    if (
+        local
+        and re.fullmatch(r"/(?:library|showcase)/[a-zA-Z0-9_./-]+", value)
+        and ".." not in value
+    ):
+        return value
+    try:
+        url = urlsplit(value)
+        valid = (
+            url.scheme == "https"
+            and url.hostname
+            and not url.username
+            and not url.password
+            and url.port != 0
+        )
+    except ValueError:
+        valid = False
+    if not valid or any(char.isspace() or ord(char) < 32 for char in value):
+        raise ValueError("请使用安全的 HTTPS 来源地址或站内素材路径。")
+    return value
+
+
+class TemplateField(StrictInput):
+    """可填变量定义；字段仅参与惰性文本替换，不解释为脚本。"""
+
+    key: str = Field(min_length=1, max_length=60, pattern=r"^[\w.-]+$")
+    label: str = Field(min_length=1, max_length=100)
+    type: Literal["text", "select", "textarea"] = "text"
+    default: str = Field(default="", max_length=1000)
+    options: list[str] = Field(default_factory=list, max_length=30)
+    required: bool = False
+
+    @field_validator("options")
+    @classmethod
+    def valid_options(cls, values):
+        """约束选项唯一性、非空和长度，防止无效选择字段进入目录。"""
+        if len(set(values)) != len(values) or any(
+            not value or len(value) > 200 for value in values
+        ):
+            raise ValueError("选项必须不重复且长度合理。")
+        return values
+
+    @model_validator(mode="after")
+    def select_default(self):
+        """选择型字段必须提供选项，非空默认值必须属于选项。"""
+        if self.type == "select" and (
+            not self.options or self.default and self.default not in self.options
+        ):
+            raise ValueError("选择字段需要选项，默认值须在选项中。")
+        return self
+
+
+class CatalogWrite(StrictInput):
+    """完整目录字段契约，管理员导入、更新合并和启动种子共同使用。"""
+
+    title: str = Field(min_length=1, max_length=180)
+    description: str = Field(default="", max_length=2000)
+    category: CATEGORY
+    tags: list[str] = Field(default_factory=list, max_length=30)
+    prompt: str = Field(min_length=1, max_length=20000)
+    fields: list[TemplateField] = Field(default_factory=list, max_length=MAX_FIELDS)
+    requires_reference: bool = False
+    cover_url: str = Field(default="", max_length=2000)
+    cover_kind: Literal["illustration", "example"] = "illustration"
+    source_name: str = Field(default="折光原创", min_length=1, max_length=120)
+    source_url: str = Field(default="", max_length=2000)
+    author: str = Field(default="", max_length=200)
+    license: str = Field(default="", max_length=180)
+    source_id: str = Field(default="", max_length=250)
+    source_revision: str = Field(default="", max_length=120)
+    status: STATUS = "draft"
+
+    @field_validator("cover_url")
+    @classmethod
+    def valid_cover(cls, value):
+        """封面可使用受控站内路径或安全 HTTPS 地址。"""
+        return validate_web_url(value, local=True)
+
+    @field_validator("source_url")
+    @classmethod
+    def valid_source(cls, value):
+        """原始来源只允许安全 HTTPS 地址。"""
+        return validate_web_url(value)
+
+    @field_validator("tags")
+    @classmethod
+    def valid_tags(cls, values):
+        """标签必须唯一、非空并限制长度，不允许空字符。"""
+        if len(set(values)) != len(values) or any(
+            not tag or len(tag) > 60 or "\0" in tag for tag in values
+        ):
+            raise ValueError("标签必须不重复且不超过60字符。")
+        return values
+
+    @model_validator(mode="after")
+    def valid_variables(self):
+        """字段名不允许重复；提示词引用的每个占位符都必须有对应表单定义。"""
+        keys = [field.key for field in self.fields]
+        if len(keys) != len(set(keys)):
+            raise ValueError("模板变量不能重复。")
+        placeholders = set(re.findall(r"\{\{\s*([\w.-]+)\s*\}\}", self.prompt))
+        if not placeholders <= set(keys):
+            raise ValueError("提示词中的变量必须配置对应字段。")
+        return self
+
+
+class CatalogRecord(CatalogWrite):
+    """包含稳定 ID 的完整目录契约，用于可重复导入。"""
+
+    id: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
+
+
+class ImportInput(StrictInput):
+    """管理员来源导入命令；HTTP 服务会强制将记录置为草稿。"""
+
+    source: Literal["banana", "gpt-image", "youmind", "tdeh"]
+    records: list[CatalogRecord] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        """整批导入时拒绝重复 ID，避免同批记录的覆盖顺序影响结果。"""
+        if len({row.id for row in self.records}) != len(self.records):
+            raise ValueError("同一批次的 ID 不能重复。")
+        return self
+
+
+class RecipeOptions(StrictInput):
+    """可重用的生成设置快照；恢复时仍需根据当前模型能力归一化。"""
+
+    model: str = Field(min_length=1, max_length=150)
+    size: str = Field(
+        min_length=1, max_length=24, pattern=r"^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$"
+    )
+    count: int = Field(default=1, ge=1, le=10)
+    quality: Literal["auto", "low", "medium", "high"] = "auto"
+    background: Literal["auto", "opaque", "transparent"] = "auto"
+
+
+class RecipeInput(StrictInput):
+    """私人配方写入命令；引用的素材还需要服务层核对所有权。"""
+
+    name: str = Field(min_length=1, max_length=120)
+    prompt: str = Field(min_length=1, max_length=20000)
+    options: RecipeOptions
+    reference_asset_id: UUID | None = None
+    reference_asset_ids: list[UUID] | None = Field(default=None, max_length=8)
+    reference_descriptions: list[str] = Field(default_factory=list, max_length=8)
+    required_reference_count: int | None = Field(default=None, ge=0, le=8)
+    requires_reference: bool = False
+    template_id: str | None = Field(default=None, max_length=120)
+    values: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def ordered_references(self):
+        """新旧字段并存时须指向同一首图；说明按图片顺序保存且限制体积。"""
+        ids = self.reference_asset_ids
+        if (
+            ids is not None
+            and self.reference_asset_id
+            and (not ids or ids[0] != self.reference_asset_id)
+        ):
+            raise ValueError("新旧参考图字段的首图不一致。")
+        count = len(ids) if ids is not None else int(self.reference_asset_id is not None)
+        required = self.required_reference_count
+        if required is not None and required < max(count, int(self.requires_reference)):
+            raise ValueError("配方需要的参考图数量不能少于已保存的图片数量。")
+        count = required if required is not None else max(count, int(self.requires_reference))
+        if self.reference_descriptions and len(self.reference_descriptions) != count:
+            raise ValueError("参考图说明必须与参考图数量一致。")
+        if any(len(value) > 1000 or "\0" in value for value in self.reference_descriptions):
+            raise ValueError("每张参考图说明不能超过1000字符或包含空字符。")
+        return self
+
+    @field_validator("values")
+    @classmethod
+    def bounded_values(cls, values):
+        """限制配方变量数量、键名和内容长度，保持与模板字段契约一致。"""
+        if len(values) > MAX_FIELDS or any(
+            not re.fullmatch(r"[\w.-]{1,60}", key) or len(value) > 1000 or "\0" in value
+            for key, value in values.items()
+        ):
+            raise ValueError("配方变量过多或超出长度限制。")
+        return values
+
+
+class CatalogUpdate(StrictInput):
+    """局部更新命令；只合并显式提供的字段，随后校验完整记录。"""
+
+    title: str | None = Field(default=None, min_length=1, max_length=180)
+    description: str | None = Field(default=None, max_length=2000)
+    category: CATEGORY | None = None
+    tags: list[str] | None = Field(default=None, max_length=30)
+    prompt: str | None = Field(default=None, min_length=1, max_length=20000)
+    fields: list[TemplateField] | None = Field(default=None, max_length=MAX_FIELDS)
+    requires_reference: bool | None = None
+    cover_url: str | None = Field(default=None, max_length=2000)
+    cover_kind: Literal["illustration", "example"] | None = None
+    source_name: str | None = Field(default=None, min_length=1, max_length=120)
+    source_url: str | None = Field(default=None, max_length=2000)
+    author: str | None = Field(default=None, max_length=200)
+    license: str | None = Field(default=None, max_length=180)
+    source_id: str | None = Field(default=None, max_length=250)
+    source_revision: str | None = Field(default=None, max_length=120)
+    status: STATUS | None = None

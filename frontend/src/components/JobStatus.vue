@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 任务状态的统一展示组件。状态名称复用格式化模块，图标只作视觉辅助。
+ */
 import { IconCheck, IconClock, IconLoader2, IconAlertCircle } from '@tabler/icons-vue'
 import { statusLabels } from '../api'
 import type { JobStatus } from '../api'

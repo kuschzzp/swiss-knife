@@ -1,35 +1,110 @@
 <script setup lang="ts">
+/**
+ * 通用图片预览弹窗：父组件持有选中的图片地址，组件只处理展示与焦点恢复。
+ */
 import { nextTick, ref, watch } from 'vue'
-import { IconDownload, IconX } from '@tabler/icons-vue'
+import { IconDownload, IconEdit, IconX } from '@tabler/icons-vue'
 
-const props = defineProps<{ url: string | null; download?: string; filename?: string; label: string }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{
+  url: string | null
+  download?: string
+  filename?: string
+  label: string
+  editable?: boolean
+  editBusy?: boolean
+}>()
+const emit = defineEmits<{ close: []; edit: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 let trigger: HTMLElement | null = null
-watch(() => props.url, async url => {
-  await nextTick()
-  if (url && !dialog.value?.open) {
-    trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    dialog.value?.showModal()
-  } else if (!url) {
-    dialog.value?.close()
-    trigger?.focus()
-    trigger = null
-  }
-})
+watch(
+  () => props.url,
+  async (url) => {
+    await nextTick()
+    if (url && !dialog.value?.open) {
+      trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      dialog.value?.showModal()
+    } else if (!url) {
+      dialog.value?.close()
+      trigger?.focus()
+      trigger = null
+    }
+  },
+)
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal image-viewer" aria-label="图片预览" @cancel.prevent="emit('close')" @click.self="emit('close')">
+  <dialog
+    ref="dialog"
+    class="modal image-viewer"
+    aria-label="图片预览"
+    @cancel.prevent="emit('close')"
+    @click.self="emit('close')"
+  >
     <div class="viewer-content">
       <div class="viewer-toolbar">
         <h2>{{ label }}</h2>
         <div class="button-row">
-          <a v-if="download" :href="download" :download="filename || ''" class="button secondary"><IconDownload /> 下载</a>
-          <button class="icon-button" type="button" aria-label="关闭图片预览" @click="emit('close')"><IconX /></button>
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="关闭图片预览"
+            @click="emit('close')"
+          >
+            <IconX />
+          </button>
         </div>
       </div>
-      <img v-if="url" :src="url" :alt="label">
+      <div class="viewer-image"><img v-if="url" :src="url" :alt="label" /></div>
+      <footer v-if="download || editable" class="viewer-footer">
+        <button
+          v-if="editable"
+          class="button primary"
+          type="button"
+          :disabled="editBusy"
+          @click="emit('edit')"
+        >
+          <IconEdit />{{ editBusy ? '正在读取原图…' : '编辑图片' }}
+        </button>
+        <a v-if="download" :href="download" :download="filename || ''" class="button secondary"
+          ><IconDownload /> 下载原图</a
+        >
+      </footer>
     </div>
   </dialog>
 </template>
+
+<style scoped>
+.image-viewer {
+  max-height: calc(100dvh - 26px);
+  overflow: hidden;
+}
+.viewer-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 54px);
+  min-height: 0;
+}
+.viewer-toolbar,
+.viewer-footer {
+  flex: none;
+}
+.viewer-toolbar h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.viewer-image {
+  min-height: 0;
+  overflow: auto;
+}
+.viewer-image img {
+  display: block;
+  max-height: min(72dvh, 900px);
+}
+.viewer-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+}
+</style>

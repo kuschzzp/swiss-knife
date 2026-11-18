@@ -1,9 +1,26 @@
-from datetime import date as CalendarDate, datetime
+"""站点核心持久化模型与数据库完整性约束。
+
+模型描述字段、关系和唯一性，不负责 HTTP 请求或渠道调用。配额、幂等请求
+和单默认模型由数据库约束兜底，应用服务在相应事务内执行业务规则。"""
+
+from datetime import date as CalendarDate
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    JSON, Boolean, CheckConstraint, Date, ForeignKey, Index, Integer, SmallInteger, String,
-    Text, UniqueConstraint, Uuid, text,
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -11,10 +28,13 @@ from .db import Base, UTCDateTime, utc_now
 
 
 def default_sizes() -> list[str]:
+    """为每个模型返回独立尺寸列表，避免多个 ORM 实例共享可变默认值。"""
     return ["1024x1024", "1536x1024", "1024x1536"]
 
 
 class User(Base):
+    """账号与角色信息；username_key 保存规范化后大小写无关的唯一身份。"""
+
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -27,6 +47,8 @@ class User(Base):
 
 
 class AuthSession(Base):
+    """服务端登录会话，仅保存高熵 Cookie 的摘要与有效期。"""
+
     __tablename__ = "auth_sessions"
 
     token_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -35,6 +57,8 @@ class AuthSession(Base):
 
 
 class AuthAttempt(Base):
+    """按动作和来源地址摘要维护尝试窗口，防止暴力登录或批量注册。"""
+
     __tablename__ = "auth_attempts"
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -43,6 +67,8 @@ class AuthAttempt(Base):
 
 
 class Channel(Base):
+    """一条生图渠道及其协议配置；密钥只存密文，优先级越大越优先执行。"""
+
     __tablename__ = "channels"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -56,13 +82,18 @@ class Channel(Base):
 
 
 class ImageModel(Base):
+    """渠道上的具体模型能力；同名上游模型可由多渠道承载，但每渠道只配置一次。"""
+
     __tablename__ = "image_models"
     __table_args__ = (
         UniqueConstraint("channel_id", "upstream_model", name="unique_model_per_channel"),
         CheckConstraint("max_images BETWEEN 1 AND 10", name="model_count_range"),
         Index(
-            "single_default_image_model", "is_default", unique=True,
-            postgresql_where=text("is_default"), sqlite_where=text("is_default = 1"),
+            "single_default_image_model",
+            "is_default",
+            unique=True,
+            postgresql_where=text("is_default"),
+            sqlite_where=text("is_default = 1"),
         ),
     )
 
@@ -81,6 +112,8 @@ class ImageModel(Base):
 
 
 class PromptTemplate(Base):
+    """旧版简易提示词模板，独立于扩展素材库，保留已有数据和 API 兼容性。"""
+
     __tablename__ = "prompt_templates"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -94,6 +127,8 @@ class PromptTemplate(Base):
 
 
 class StudioPolicy(Base):
+    """全站唯一的日配额配置行，数据库约束确保不能出现多套相互冲突的配置。"""
+
     __tablename__ = "studio_policy"
     __table_args__ = (
         CheckConstraint("id = 1", name="single_studio_policy"),
@@ -106,6 +141,8 @@ class StudioPolicy(Base):
 
 
 class DailyUsage(Base):
+    """日期与 scope 唯一的额度账本，将已用和已预留数量分开核算。"""
+
     __tablename__ = "daily_usage"
     __table_args__ = (
         UniqueConstraint("date", "scope", name="unique_daily_usage_scope"),
@@ -120,18 +157,26 @@ class DailyUsage(Base):
 
 
 class Job(Base):
+    """一次用户生成请求的不可变输入快照和可变执行状态。
+
+    request_id 在用户范围唯一；渠道名和模型名保存提交时快照，后续配置
+    编辑不会改写历史记录。uncertain 保留未知执行结果，禁止当作失败重试。"""
+
     __tablename__ = "jobs"
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="unique_user_job_request"),
         CheckConstraint("count BETWEEN 1 AND 10", name="job_count_range"),
         CheckConstraint(
-            "status IN ('queued', 'running', 'succeeded', 'failed', 'uncertain')", name="valid_job_status"
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'uncertain')",
+            name="valid_job_status",
         ),
         Index("job_status_created_idx", "status", "created_at"),
         Index("job_user_created_idx", "user_id", "created_at"),
     )
 
     class Status:
+        """任务允许的离散状态，与数据库 CheckConstraint 及前端展示约定保持一致。"""
+
         QUEUED = "queued"
         RUNNING = "running"
         SUCCEEDED = "succeeded"
@@ -155,6 +200,7 @@ class Job(Base):
     background: Mapped[str] = mapped_column(String(12), default="auto", server_default="auto")
     reference_digest: Mapped[str] = mapped_column(String(64), default="")
     reference_extension: Mapped[str] = mapped_column(String(4), default="")
+    reference_images: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
     quota_date: Mapped[CalendarDate] = mapped_column(Date)
     quota_exempt: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(12), default=Status.QUEUED)
@@ -169,6 +215,8 @@ class Job(Base):
 
 
 class GeneratedAsset(Base):
+    """已经安全落盘的任务图片元数据，同一任务内 position 唯一并决定展示顺序。"""
+
     __tablename__ = "generated_assets"
     __table_args__ = (UniqueConstraint("job_id", "position", name="unique_asset_position"),)
 

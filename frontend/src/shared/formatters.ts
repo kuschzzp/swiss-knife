@@ -1,4 +1,8 @@
-import type { Job, JobStatus } from '../domain/types'
+/**
+ * 不依赖界面的公共表示函数：任务状态、上海时区时间、图片尺寸与请求UUID。
+ */
+import type { Job, JobStatus } from '../domain/types.ts'
+import { imageRatio } from '../domain/imageSizes.ts'
 
 export const pending = (job: Job) => job.status === 'queued' || job.status === 'running'
 
@@ -12,28 +16,28 @@ export const statusLabels: Record<JobStatus, string> = {
 
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Shanghai',
   }).format(new Date(value))
 }
 
 export function formatSize(value: string) {
   if (value === 'auto') return '自动'
-  const match = /^(\d+)x(\d+)$/.exec(value)
+  const match = /^([1-9]\d*)x([1-9]\d*)$/.exec(value)
   if (!match) return value
   const width = Number(match[1])
   const height = Number(match[2])
-  function divisor(a: number, b: number): number {
-    return b === 0 ? a : divisor(b, a % b)
-  }
-  const common = divisor(width, height)
-  return common ? `${width / common}:${height / common} · ${width} × ${height}` : value
+  return `${imageRatio(value)} · ${width} × ${height}`
 }
 
 export function requestId() {
-  // randomUUID is unavailable on plain HTTP, which is useful for private test deployments.
+  // 普通HTTP测试环境可能缺少 randomUUID；保留相同的UUIDv4版本位与变体位。
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   bytes[6] = (bytes[6] & 15) | 64
   bytes[8] = (bytes[8] & 63) | 128
-  const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('')
+  const hex = [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }

@@ -1,4 +1,4 @@
-// Stable facade for views; transport, representations and formatting have separate owners.
-export * from './domain/types'
-export { api, ApiError } from './shared/http'
-export { pending, statusLabels, formatDate, formatSize, requestId } from './shared/formatters'
+/** 稳定兼容入口：历史页面可继续从此导入，实际实现分别归属领域类型、HTTP与表示层。 */
+export * from './domain/types.ts'
+export { api, ApiError } from './shared/http.ts'
+export { pending, statusLabels, formatDate, formatSize, requestId } from './shared/formatters.ts'

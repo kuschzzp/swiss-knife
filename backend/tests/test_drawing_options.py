@@ -2,16 +2,24 @@ import uuid
 from io import BytesIO
 
 from PIL import Image
+from support import (
+    ADMIN_API,
+    configure_routes,
+    create_channel,
+    csrf,
+    login_admin,
+    model_payload,
+    submit,
+)
 
 from app.models import ImageModel, Job
 from app.providers import GeneratedImage
 from app.worker import process_next_job
-from test_admin import ADMIN_API, client, create_channel, csrf, login_admin
-from test_admin_features import model_payload
-from test_routing import configure_routes, submit
 
 
-def test_options_route_as_one_capability_combination_and_preserve_retry_identity(client, monkeypatch):
+def test_options_route_as_one_capability_combination_and_preserve_retry_identity(
+    client, monkeypatch
+):
     login_admin(client)
     settings = client.app.state.settings
     (ten, model_id), (_, two_model), (_, premium_model) = configure_routes(client, settings)
@@ -30,8 +38,13 @@ def test_options_route_as_one_capability_combination_and_preserve_retry_identity
     assert all("channel_id" not in variant for variant in model["variants"])
 
     fields = {
-        "request_id": str(uuid.uuid4()), "model": model_id, "prompt": "参数组合",
-        "size": "1024x1024", "count": 2, "quality": "high", "background": "transparent",
+        "request_id": str(uuid.uuid4()),
+        "model": model_id,
+        "prompt": "参数组合",
+        "size": "1024x1024",
+        "count": 2,
+        "quality": "high",
+        "background": "transparent",
     }
     assert client.post("/api/jobs/", data=fields, headers=csrf(client)).status_code == 400
     fields["quality"] = "low"
@@ -44,7 +57,10 @@ def test_options_route_as_one_capability_combination_and_preserve_retry_identity
     retry = client.post("/api/jobs/", data=fields, headers=csrf(client))
     assert retry.status_code == 200 and retry.json()["id"] == created["id"]
     for changed in [{"quality": "auto"}, {"background": "auto"}]:
-        assert client.post("/api/jobs/", data={**fields, **changed}, headers=csrf(client)).status_code == 409
+        assert (
+            client.post("/api/jobs/", data={**fields, **changed}, headers=csrf(client)).status_code
+            == 409
+        )
 
     output = BytesIO()
     Image.new("RGBA", (8, 8), (0, 80, 255, 128)).save(output, "PNG")
@@ -63,12 +79,16 @@ def test_options_route_as_one_capability_combination_and_preserve_retry_identity
     assert detail["actual_count"] == 1
 
 
-def test_capabilities_are_explicit_configured_and_discovery_does_not_invent_them(client, monkeypatch):
+def test_capabilities_are_explicit_configured_and_discovery_does_not_invent_them(
+    client, monkeypatch
+):
     login_admin(client)
     channel = create_channel(client)
     body = model_payload(
-        channel["id"], quality_options=["low", "medium", "high"],
-        background_options=["opaque", "transparent"], sizes=["auto", "1024x1024"],
+        channel["id"],
+        quality_options=["low", "medium", "high"],
+        background_options=["opaque", "transparent"],
+        sizes=["auto", "1024x1024"],
     )
     result = client.post(f"{ADMIN_API}/models/", json=body, headers=csrf(client))
     assert result.status_code == 201, result.text
@@ -76,22 +96,49 @@ def test_capabilities_are_explicit_configured_and_discovery_does_not_invent_them
     created, _ = submit(client, model_id, size="auto")
     assert created["quality"] == created["background"] == "auto"
     for invalid in [{"quality": "max"}, {"background": "green"}]:
-        response = client.post("/api/jobs/", data={
-            "request_id": str(uuid.uuid4()), "model": model_id, "prompt": "测试", "size": "auto", **invalid,
-        }, headers=csrf(client))
+        response = client.post(
+            "/api/jobs/",
+            data={
+                "request_id": str(uuid.uuid4()),
+                "model": model_id,
+                "prompt": "测试",
+                "size": "auto",
+                **invalid,
+            },
+            headers=csrf(client),
+        )
         assert response.status_code == 422
-    monkeypatch.setattr("app.admin.services.channels.discover_catalog", lambda *_: {"models": [
-        {"upstream_model": "image-a", "image_candidate": True},
-        {"upstream_model": "image-b", "image_candidate": True},
-    ], "source": "remote", "notice": "test catalog"})
-    rows = client.post(f"{ADMIN_API}/channels/{channel['id']}/discover/", headers=csrf(client)).json()["models"]
+    monkeypatch.setattr(
+        "app.admin.services.channels.discover_catalog",
+        lambda *_: {
+            "models": [
+                {"upstream_model": "image-a", "image_candidate": True},
+                {"upstream_model": "image-b", "image_candidate": True},
+            ],
+            "source": "remote",
+            "notice": "test catalog",
+        },
+    )
+    rows = client.post(
+        f"{ADMIN_API}/channels/{channel['id']}/discover/", headers=csrf(client)
+    ).json()["models"]
     known, unknown = rows
     assert known["quality_options"] == ["low", "medium", "high"]
     assert known["background_options"] == ["opaque", "transparent"]
     assert unknown["quality_options"] == unknown["background_options"] == []
-    saved = client.put(f"{ADMIN_API}/channels/{channel['id']}/models/", json={"models": [{
-        key: value for key, value in body.items() if key != "channel_id"
-    }]}, headers=csrf(client))
+    saved = client.put(
+        f"{ADMIN_API}/channels/{channel['id']}/models/",
+        json={"models": [{key: value for key, value in body.items() if key != "channel_id"}]},
+        headers=csrf(client),
+    )
     assert saved.status_code == 200 and saved.json()["models"][0]["id"] == model_id
-    for invalid in [{"quality_options": ["low", "low"]}, {"background_options": ["transparent", "auto"]}]:
-        assert client.put(f"{ADMIN_API}/models/{model_id}/", json={**body, **invalid}, headers=csrf(client)).status_code == 422
+    for invalid in [
+        {"quality_options": ["low", "low"]},
+        {"background_options": ["transparent", "auto"]},
+    ]:
+        assert (
+            client.put(
+                f"{ADMIN_API}/models/{model_id}/", json={**body, **invalid}, headers=csrf(client)
+            ).status_code
+            == 422
+        )

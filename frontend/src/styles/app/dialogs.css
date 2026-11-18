@@ -1,0 +1,170 @@
+/* 登录弹窗与图片查看器；不改变各组件的焦点管理。 */
+.modal {
+  width: min(440px, calc(100% - 26px));
+  max-height: calc(100dvh - 26px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--white);
+  box-shadow: 0 20px 80px rgb(24 24 27 / 18%);
+}
+.modal[open] {
+  animation: dialog-arrive var(--motion-panel) var(--motion-ease) both;
+}
+.modal::backdrop {
+  background: rgb(24 24 27 / 28%);
+  backdrop-filter: blur(4px);
+  animation: overlay-in var(--motion-panel) ease both;
+}
+.auth-modal {
+  width: min(460px, calc(100% - 32px));
+  border-radius: 24px;
+}
+.auth-layout {
+  display: block;
+}
+.auth-heading-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.auth-description {
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.modal-content {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: clamp(22px, 4vw, 36px);
+}
+.modal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.modal-top h2 {
+  font-size: 24px;
+}
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #f4f4f5;
+}
+.segmented-control button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  color: var(--muted);
+  background: transparent;
+  font-weight: 650;
+  white-space: nowrap;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+.segmented-control button:hover:not(:disabled) {
+  color: var(--blue);
+}
+.segmented-control button[aria-pressed='true'] {
+  border-color: var(--line);
+  color: var(--blue);
+  background: #fff;
+  box-shadow: 0 2px 4px #2344751c;
+}
+.auth-tabs button {
+  flex: 1;
+  min-height: 37px;
+}
+.field-stack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 650;
+}
+.auth-input {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 45px;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  background: #fff;
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+.auth-input:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #e4f0ff;
+}
+.auth-input.has-error {
+  border-color: #c4534b;
+}
+.auth-input input {
+  flex: 1;
+  width: 0;
+  min-height: 43px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  font-weight: 500;
+  font-size: 16px;
+}
+.auth-input input::placeholder {
+  color: #a1a1aa;
+  font-size: 14px;
+}
+.auth-input .icon-button {
+  flex-basis: 34px;
+}
+.auth-submit {
+  min-height: 44px;
+  margin-top: 3px;
+}
+.image-viewer {
+  width: min(1080px, calc(100% - 26px));
+}
+.viewer-content {
+  padding: 13px;
+}
+.viewer-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.viewer-toolbar h2 {
+  font-size: 15px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.viewer-toolbar .button-row {
+  flex-wrap: nowrap;
+}
+.image-viewer img {
+  width: 100%;
+  max-height: 79dvh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f4f4f5;
+}

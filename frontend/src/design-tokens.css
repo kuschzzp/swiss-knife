@@ -1,5 +1,12 @@
+/* 全站共享的字体、颜色、间距和动效令牌；组件与后台主题在此基础上扩展。 */
 :root {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
   font-size: 14px;
   line-height: 1.55;
   color: #18181b;
@@ -21,5 +28,5 @@
   --surface-shadow: 0 2px 8px rgb(24 24 27 / 3%);
   --motion-fast: 160ms;
   --motion-panel: 250ms;
-  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

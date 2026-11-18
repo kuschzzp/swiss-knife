@@ -1,0 +1,46 @@
+"""生成提交的数据契约与业务拒绝异常，不包含路由或事务行为。"""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from uuid import UUID
+
+from ..files import UploadedReference
+
+
+class JobRejected(Exception):
+    """生成用例主动拒绝请求的异常，统一携带面向用户的原因和建议 HTTP 状态。"""
+
+    def __init__(self, message: str, status: int = 400):
+        """记录可映射为 HTTP 状态码的业务拒绝原因，异常本身不依赖 Web 框架。"""
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class JobInput:
+    """不可变的生成请求值对象，让路由校验后可在业务服务中安全传递完整参数。"""
+
+    request_id: UUID
+    model_id: int
+    prompt: str
+    size: str
+    count: int
+    reference: UploadedReference | None = None
+    quality: str = "auto"
+    background: str = "auto"
+    references: tuple[UploadedReference, ...] = ()
+
+    @property
+    def all_references(self) -> tuple[UploadedReference, ...]:
+        """保留旧单图构造契约；混合提交时旧图位于多图列表之前。"""
+        return ((self.reference,) if self.reference else ()) + tuple(self.references)
+
+    @property
+    def reference_digest(self) -> str:
+        """把参考图内容也纳入幂等指纹，避免仅替换图片仍复用同一请求编号。"""
+        images = self.all_references
+        if len(images) < 2:
+            return images[0].digest if images else ""
+        ordered = json.dumps([image.digest for image in images], separators=(",", ":"))
+        return hashlib.sha256(ordered.encode("ascii")).hexdigest()

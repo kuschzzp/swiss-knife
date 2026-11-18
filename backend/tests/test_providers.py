@@ -8,7 +8,13 @@ from unittest.mock import patch
 import httpx
 from PIL import Image
 
-from app.providers import GeneratedImage, ProviderError, ProviderUncertain, ReferenceImage, generate_images
+from app.providers import (
+    GeneratedImage,
+    ProviderError,
+    ProviderUncertain,
+    ReferenceImage,
+    generate_images,
+)
 
 
 class OpenAIProviderTests(TestCase):
@@ -55,9 +61,15 @@ class OpenAIProviderTests(TestCase):
             self.assertEqual(request.method, "POST")
             self.assertEqual(request.url.path, "/compatible/v1/images/generations")
             self.assertEqual(request.headers["authorization"], "Bearer test-secret")
-            self.assertEqual(json.loads(request.content), {
-                "model": "test-image", "prompt": "雪山", "size": "1024x1024", "n": 1,
-            })
+            self.assertEqual(
+                json.loads(request.content),
+                {
+                    "model": "test-image",
+                    "prompt": "雪山",
+                    "size": "1024x1024",
+                    "n": 1,
+                },
+            )
             return self.response(200, payload={"data": [self.encoded_image]})
 
         self.use_handler(handler)
@@ -87,12 +99,18 @@ class OpenAIProviderTests(TestCase):
                 self.assertEqual(payload["size"], "auto")
             else:
                 from email import message_from_bytes, policy
+
                 message = message_from_bytes(
-                    b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + request.content,
+                    b"Content-Type: "
+                    + request.headers["content-type"].encode()
+                    + b"\r\n\r\n"
+                    + request.content,
                     policy=policy.default,
                 )
                 fields = {
-                    part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
+                    part.get_param("name", header="content-disposition"): part.get_payload(
+                        decode=True
+                    )
                     for part in message.iter_parts()
                 }
                 self.assertEqual(fields["quality"], b"high")
@@ -101,14 +119,20 @@ class OpenAIProviderTests(TestCase):
             return self.response(200, payload={"data": [self.encoded_image]})
 
         self.use_handler(handler)
-        self.assertEqual(len(self.generate(size="auto", quality="low", background="transparent")), 1)
+        self.assertEqual(
+            len(self.generate(size="auto", quality="low", background="transparent")), 1
+        )
         reference = ReferenceImage(self.png, "snow.png", "image/png")
-        self.assertEqual(len(self.generate(reference=reference, quality="high", background="opaque")), 1)
+        self.assertEqual(
+            len(self.generate(reference=reference, quality="high", background="opaque")), 1
+        )
 
     def test_url_download_is_pinned_and_does_not_forward_provider_credentials(self):
         def handler(request):
             if request.method == "POST":
-                return self.response(200, payload={"data": [{"url": "https://cdn.example/image?token=abc"}]})
+                return self.response(
+                    200, payload={"data": [{"url": "https://cdn.example/image?token=abc"}]}
+                )
             self.assertEqual(request.url.host, "8.8.8.8")
             self.assertEqual(request.headers["host"], "cdn.example")
             self.assertEqual(request.url.query, b"token=abc")
@@ -141,9 +165,14 @@ class OpenAIProviderTests(TestCase):
 
     def test_partial_success_preserves_valid_images_and_caps_requested_count(self):
         invalid = {"b64_json": base64.b64encode(b"not an image").decode("ascii")}
-        self.use_handler(lambda request: self.response(200, payload={
-            "data": [invalid, self.encoded_image, self.encoded_image],
-        }))
+        self.use_handler(
+            lambda request: self.response(
+                200,
+                payload={
+                    "data": [invalid, self.encoded_image, self.encoded_image],
+                },
+            )
+        )
         self.assertEqual(len(self.generate(count=2)), 1)
 
     def test_large_response_is_rejected(self):
@@ -167,13 +196,19 @@ class OpenAIProviderTests(TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_cli_proxy_without_upstream_credentials_rejects_before_generation(self):
-        self.use_handler(lambda request: self.response(503, headers={"Content-Type": "application/json"}, payload={
-            "error": {
-                "message": "auth_not_found: no auth available (providers=codex, model=test-image)",
-                "type": "server_error",
-                "code": "internal_server_error",
-            },
-        }))
+        self.use_handler(
+            lambda request: self.response(
+                503,
+                headers={"Content-Type": "application/json"},
+                payload={
+                    "error": {
+                        "message": "auth_not_found: no auth available (providers=codex, model=test-image)",
+                        "type": "server_error",
+                        "code": "internal_server_error",
+                    },
+                },
+            )
+        )
         with self.assertRaises(ProviderError) as error:
             self.generate()
         self.assertFalse(error.exception.uncertain)
@@ -182,10 +217,15 @@ class OpenAIProviderTests(TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_unrecognized_gateway_error_is_still_uncertain(self):
-        self.use_handler(lambda request: self.response(
-            503, headers={"Content-Type": "application/json"},
-            payload={"error": {"code": "internal_server_error", "message": "Service unavailable"}},
-        ))
+        self.use_handler(
+            lambda request: self.response(
+                503,
+                headers={"Content-Type": "application/json"},
+                payload={
+                    "error": {"code": "internal_server_error", "message": "Service unavailable"}
+                },
+            )
+        )
         with self.assertRaises(ProviderUncertain):
             self.generate()
         self.assertEqual(len(self.calls), 1)

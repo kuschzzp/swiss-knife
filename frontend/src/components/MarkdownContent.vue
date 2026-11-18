@@ -1,29 +1,27 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import MarkdownIt from "markdown-it";
+/**
+ * 只读 Markdown 渲染器。
+ * 禁止原始HTML和远程图片，提示词只作为文本格式展示；外链始终隔离新窗口上下文。
+ */
+import { computed } from 'vue'
+import MarkdownIt from 'markdown-it'
 
-const props = defineProps<{ content: string }>();
+const props = defineProps<{ content: string }>()
 const markdown = new MarkdownIt({
   html: false,
   breaks: true,
   linkify: false,
   typographer: false,
-}).disable("image");
-const originalLink = markdown.renderer.rules.link_open;
-markdown.renderer.rules.link_open = (
-  tokens,
-  index,
-  options,
-  environment,
-  renderer,
-) => {
-  tokens[index].attrSet("target", "_blank");
-  tokens[index].attrSet("rel", "noopener noreferrer");
+}).disable('image')
+const originalLink = markdown.renderer.rules.link_open
+markdown.renderer.rules.link_open = (tokens, index, options, environment, renderer) => {
+  tokens[index].attrSet('target', '_blank')
+  tokens[index].attrSet('rel', 'noopener noreferrer')
   return originalLink
     ? originalLink(tokens, index, options, environment, renderer)
-    : renderer.renderToken(tokens, index, options);
-};
-const rendered = computed(() => markdown.render(props.content));
+    : renderer.renderToken(tokens, index, options)
+}
+const rendered = computed(() => markdown.render(props.content))
 </script>
 
 <template>

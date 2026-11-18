@@ -1,7 +1,16 @@
-"""Application-facing provider API; wire formats and HTTP policy stay internal."""
+"""业务层使用的生图协议稳定入口；具体厂商和 HTTP 策略封装在内部。"""
+
 from .capabilities import CAPABILITIES, PROTOCOL_CHOICES, validate_model_capabilities
 from .registry import generate_images
 from .types import GeneratedImage, ProviderError, ProviderUncertain, ReferenceImage
 
-__all__ = ["generate_images", "GeneratedImage", "ProviderError", "ProviderUncertain", "ReferenceImage",
-           "CAPABILITIES", "PROTOCOL_CHOICES", "validate_model_capabilities"]
+__all__ = [
+    "generate_images",
+    "GeneratedImage",
+    "ProviderError",
+    "ProviderUncertain",
+    "ReferenceImage",
+    "CAPABILITIES",
+    "PROTOCOL_CHOICES",
+    "validate_model_capabilities",
+]

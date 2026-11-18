@@ -1,26 +1,93 @@
 <script setup lang="ts">
-import { IconAperture, IconArrowLeft, IconArrowRight, IconBooks, IconChevronLeft, IconChevronRight, IconHistory, IconLoader2, IconLogout, IconPhoto, IconPlus, IconRefresh, IconSearch, IconServer2, IconUserShield } from '@tabler/icons-vue';
-import { formatDate, statusLabels } from '../api';
-import type { JobStatus } from '../api';
-import AdminEditor from '../components/AdminEditor.vue';
-import AdminDashboard from '../components/AdminDashboard.vue';
-import AdminJobDetail from '../components/AdminJobDetail.vue';
-import ChannelModelsDialog from '../components/ChannelModelsDialog.vue';
-import StudioSelect from '../components/StudioSelect.vue';
-import { useAdminConsole } from '../features/admin/useAdminConsole';
-import ChannelsSection from '../features/admin/components/ChannelsSection.vue';
-import TemplatesSection from '../features/admin/components/TemplatesSection.vue';
-import '../admin.css';
-const { sections, descriptions, canManage, section, overview, channels, models, templates, policy, jobs, policyDraft, editor, catalogChannel, detailId, status, searchDraft, search, dateFrom, dateTo, activeFrom, activeTo, channelFilter, page, loading, error, success, saveBusy, logoutBusy, statusOptions, channelOptions, policyChanged, today, link, manageError, load, applyFilters, clearFilters, savePolicy, toggleChannel, leave, saved, catalogSaved, session } = useAdminConsole();
+/** 后台管理页面壳层；功能导航、列表与弹窗在此组合，查询和保存行为集中在功能 composable。 */
+import {
+  IconAperture,
+  IconArrowLeft,
+  IconArrowRight,
+  IconChevronLeft,
+  IconChevronRight,
+  IconHistory,
+  IconLoader2,
+  IconLogout,
+  IconPhoto,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconUserShield,
+} from '@tabler/icons-vue'
+import { formatDate, statusLabels } from '../api'
+import type { JobStatus } from '../api'
+import AdminEditor from '../components/AdminEditor.vue'
+import AdminDashboard from '../components/AdminDashboard.vue'
+import AdminJobDetail from '../components/AdminJobDetail.vue'
+import ChannelModelsDialog from '../components/ChannelModelsDialog.vue'
+import StudioSelect from '../components/StudioSelect.vue'
+import { useAdminConsole } from '../features/admin/useAdminConsole'
+import ChannelsSection from '../features/admin/components/ChannelsSection.vue'
+import TemplatesSection from '../features/admin/components/TemplatesSection.vue'
+import AdminLibrarySection from '../features/admin/components/AdminLibrarySection.vue'
+import '../admin.css'
+const {
+  libraryRefresh,
+  sections,
+  descriptions,
+  canManage,
+  section,
+  overview,
+  channels,
+  models,
+  templates,
+  policy,
+  jobs,
+  policyDraft,
+  editor,
+  catalogChannel,
+  detailId,
+  status,
+  searchDraft,
+  search,
+  dateFrom,
+  dateTo,
+  activeFrom,
+  activeTo,
+  channelFilter,
+  page,
+  loading,
+  error,
+  success,
+  saveBusy,
+  logoutBusy,
+  statusOptions,
+  channelOptions,
+  policyChanged,
+  today,
+  link,
+  manageError,
+  load,
+  applyFilters,
+  clearFilters,
+  savePolicy,
+  toggleChannel,
+  leave,
+  saved,
+  catalogSaved,
+  session,
+} = useAdminConsole()
+/** 筛选控件只转换输入并重置分页；数据加载仍由管理用例监听。 */
+function changeStatus(value: string | number) {
+  status.value = value as JobStatus | ''
+  page.value = 1
+}
+function changeChannel(value: string | number) {
+  channelFilter.value = value === '' ? '' : Number(value)
+  page.value = 1
+}
 </script>
 
 <template>
   <div class="admin-console">
     <aside class="admin-rail">
-      <RouterLink
-        :to="link('dashboard')"
-        class="admin-brand"
-        aria-label="折光管理台首页"
+      <RouterLink :to="link('dashboard')" class="admin-brand" aria-label="折光管理台首页"
         ><span class="admin-brand-mark"><IconAperture /></span
         ><span><strong>折光</strong><small>管理台</small></span></RouterLink
       >
@@ -40,9 +107,7 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
             }}<IconChevronRight class="admin-nav-arrow" /></a
         ></RouterLink>
       </nav>
-      <div class="admin-rail-note">
-        <span class="admin-live-dot"></span> 图片创作管理中心
-      </div>
+      <div class="admin-rail-note"><span class="admin-live-dot"></span> 图片创作管理中心</div>
       <RouterLink :to="{ name: 'workspace' }" class="admin-rail-return"
         ><IconArrowLeft /> 返回创作台</RouterLink
       >
@@ -57,13 +122,8 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
         <div class="admin-account">
           <span class="admin-account-icon"><IconUserShield /></span
           ><span>{{ session.user?.username }}</span
-          ><button
-            class="admin-button"
-            type="button"
-            :disabled="logoutBusy"
-            @click="leave"
-          >
-            <IconLogout />{{ logoutBusy ? "正在退出…" : "退出登录" }}
+          ><button class="admin-button" type="button" :disabled="logoutBusy" @click="leave">
+            <IconLogout />{{ logoutBusy ? '正在退出…' : '退出登录' }}
           </button>
         </div>
       </header>
@@ -71,7 +131,8 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
         <div v-if="canManage" :key="section.id" class="admin-section">
           <div class="admin-page-header">
             <div class="admin-page-intro">
-              <div class="admin-page-title"><h1>{{ section.name }}</h1>
+              <div class="admin-page-title">
+                <h1>{{ section.name }}</h1>
                 <span v-if="section.id === 'dashboard'" class="admin-page-date">{{ today }}</span>
               </div>
               <p>{{ descriptions[section.id] }}</p>
@@ -96,24 +157,14 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                       : { section: 'templates', item: null }
                 "
               >
-                <IconPlus />{{
-                  section.id === "channels" ? "新增渠道" : "新增模板"
-                }}
+                <IconPlus />{{ section.id === 'channels' ? '新增渠道' : '新增模板' }}
               </button>
             </div>
           </div>
-          <p
-            v-if="error"
-            class="admin-feedback admin-feedback-error"
-            role="alert"
-          >
+          <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
             {{ error }}
           </p>
-          <p
-            v-if="success"
-            class="admin-feedback admin-feedback-success"
-            role="status"
-          >
+          <p v-if="success" class="admin-feedback admin-feedback-success" role="status">
             {{ success }}
           </p>
           <div
@@ -130,13 +181,27 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
             :policy="policy"
           />
 
-          <ChannelsSection v-else-if="section.id === 'channels' && !error"
-            :channels="channels" :models="models" :save-busy="saveBusy"
-            @edit="(item, removing) => editor = { section: 'channels', item, removing }"
-            @catalog="catalogChannel = $event" @toggle="toggleChannel" />
+          <AdminLibrarySection
+            v-else-if="section.id === 'library'"
+            :refresh-token="libraryRefresh"
+            @failed="manageError"
+          />
 
-          <TemplatesSection v-else-if="section.id === 'templates' && !error" :templates="templates"
-            @edit="(item, removing) => editor = { section: 'templates', item, removing }" />
+          <ChannelsSection
+            v-else-if="section.id === 'channels' && !error"
+            :channels="channels"
+            :models="models"
+            :save-busy="saveBusy"
+            @edit="(item, removing) => (editor = { section: 'channels', item, removing })"
+            @catalog="catalogChannel = $event"
+            @toggle="toggleChannel"
+          />
+
+          <TemplatesSection
+            v-else-if="section.id === 'templates' && !error"
+            :templates="templates"
+            @edit="(item, removing) => (editor = { section: 'templates', item, removing })"
+          />
 
           <section
             v-else-if="section.id === 'policy' && policy"
@@ -181,21 +246,14 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                   :disabled="!policyChanged || saveBusy"
                   type="submit"
                 >
-                  {{ saveBusy ? "正在保存…" : "保存配额" }}
+                  {{ saveBusy ? '正在保存…' : '保存配额' }}
                 </button>
               </div>
             </form>
           </section>
 
-          <section
-            v-else-if="section.id === 'jobs'"
-            class="admin-panel admin-jobs-panel"
-          >
-            <form
-              class="admin-job-filters"
-              novalidate
-              @submit.prevent="applyFilters"
-            >
+          <section v-else-if="section.id === 'jobs'" class="admin-panel admin-jobs-panel">
+            <form class="admin-job-filters" novalidate @submit.prevent="applyFilters">
               <label class="admin-search"
                 ><IconSearch /><input
                   v-model="searchDraft"
@@ -206,18 +264,12 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                 label="任务状态"
                 :model-value="status"
                 :options="statusOptions"
-                @update:model-value="
-                  status = $event as JobStatus | '';
-                  page = 1;
-                "
+                @update:model-value="changeStatus"
               /><StudioSelect
                 label="执行渠道"
                 :model-value="channelFilter"
                 :options="channelOptions"
-                @update:model-value="
-                  channelFilter = $event === '' ? '' : Number($event);
-                  page = 1;
-                "
+                @update:model-value="changeChannel"
               />
               <div class="admin-date-range">
                 <input
@@ -233,21 +285,15 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                   maxlength="10"
                 />
               </div>
-              <button class="admin-button admin-button-primary" type="submit">
-                筛选</button
-              ><button
-                class="admin-channel-toggle"
-                type="button"
-                @click="clearFilters"
-              >
+              <button class="admin-button admin-button-primary" type="submit">筛选</button
+              ><button class="admin-channel-toggle" type="button" @click="clearFilters">
                 重置
               </button>
             </form>
             <div class="admin-jobs-summary">
-              <span>{{
-                jobs ? `共 ${jobs.total} 条任务` : "正在读取任务"
-              }}</span
-              ><span>时间按北京时间显示</span>
+              <span>{{ jobs ? `共 ${jobs.total} 条任务` : '正在读取任务' }}</span><span
+                >时间按北京时间显示</span
+              >
             </div>
             <div v-if="loading" class="admin-loading" role="status">
               <IconLoader2 class="admin-spin" /> 正在读取任务
@@ -257,13 +303,7 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                 <span class="admin-symbol"><IconHistory /></span>
                 <h2>暂无匹配任务</h2>
                 <button
-                  v-if="
-                    status ||
-                    search ||
-                    activeFrom ||
-                    activeTo ||
-                    channelFilter !== ''
-                  "
+                  v-if="status || search || activeFrom || activeTo || channelFilter !== ''"
                   class="admin-button"
                   type="button"
                   @click="clearFilters"
@@ -294,30 +334,26 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                     <tr v-for="job in jobs.items" :key="job.id">
                       <th scope="row">
                         <div class="admin-job-identity">
-                          <img
-                            v-if="job.images[0]"
-                            :src="job.images[0].url"
-                            alt=""
-                          /><span v-else class="admin-job-placeholder"
+                          <img v-if="job.images[0]" :src="job.images[0].url" alt="" /><span
+                            v-else
+                            class="admin-job-placeholder"
                             ><IconPhoto
                           /></span>
                           <div>
-                            <strong>{{ job.model_name }}</strong
-                            ><span class="admin-job-prompt">{{
+                            <strong>{{ job.model_name }}</strong><span class="admin-job-prompt">{{
                               job.prompt
                             }}</span
                             ><code
                               >{{ job.id.slice(0, 8) }} ·
-                              {{
-                                job.has_reference ? "参考图" : "文生图"
-                              }}</code
+                              {{ job.has_reference ? '参考图' : '文生图' }}</code
                             >
                           </div>
                         </div>
                       </th>
                       <td>
-                        <strong>{{ job.username }}</strong
-                        ><small>{{ job.channel_name || "历史渠道" }}</small>
+                        <strong>{{ job.username }}</strong><small>{{
+                          job.channel_name || '历史渠道'
+                        }}</small>
                       </td>
                       <td>
                         <span class="admin-badge" :data-state="job.status">{{
@@ -325,9 +361,7 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                         }}</span>
                       </td>
                       <td class="admin-nowrap">
-                        {{ job.actual_count }} / {{ job.count }} 张<small>{{
-                          job.size
-                        }}</small>
+                        {{ job.actual_count }} / {{ job.count }} 张<small>{{ job.size }}</small>
                       </td>
                       <td class="admin-nowrap">
                         {{ formatDate(job.created_at) }}
@@ -335,7 +369,7 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
                       <td class="admin-nowrap">
                         {{
                           job.duration_seconds === null
-                            ? "—"
+                            ? '—'
                             : `${job.duration_seconds.toFixed(1)} 秒`
                         }}
                       </td>
@@ -356,9 +390,7 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
               <nav class="admin-pagination" aria-label="任务列表分页">
                 <span
                   >第 {{ page }} 页 / 共
-                  {{
-                    Math.max(1, Math.ceil(jobs.total / jobs.page_size))
-                  }}
+                  {{ Math.max(1, Math.ceil(jobs.total / jobs.page_size)) }}
                   页</span
                 ><button
                   class="admin-button"
@@ -393,10 +425,6 @@ const { sections, descriptions, canManage, section, overview, channels, models, 
       @close="catalogChannel = null"
       @saved="catalogSaved"
     />
-    <AdminJobDetail
-      v-if="detailId && canManage"
-      :id="detailId"
-      @close="detailId = null"
-    />
+    <AdminJobDetail v-if="detailId && canManage" :id="detailId" @close="detailId = null" />
   </div>
 </template>

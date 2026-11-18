@@ -1,0 +1,5 @@
+# 第三方依赖、构建结果和独立生成的图像资源不参与源码排版。
+node_modules/
+dist/
+public/
+package-lock.json

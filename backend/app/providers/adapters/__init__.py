@@ -1,1 +1,1 @@
-"""Vendor-specific wire formats; no persistence or quota decisions."""
+"""厂商线上格式适配层：只转换输入输出，不读用户数据库或处理配额。"""

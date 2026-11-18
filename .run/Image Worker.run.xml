@@ -4,9 +4,9 @@
     <option name="SDK_HOME" value="" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/backend" />
     <option name="IS_MODULE_SDK" value="true" />
-    <option name="SCRIPT_NAME" value="app.worker" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/backend/run_worker.py" />
     <option name="PARAMETERS" value="" />
-    <option name="MODULE_MODE" value="true" />
+    <option name="MODULE_MODE" value="false" />
     <method v="2" />
   </configuration>
 </component>

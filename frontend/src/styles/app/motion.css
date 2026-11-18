@@ -1,0 +1,72 @@
+/* 前台状态过渡和关键帧；减少动态效果的覆盖在响应式模块末尾。 */
+.spinner {
+  animation: spin 1s linear infinite;
+}
+.reveal-result {
+  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+}
+.panel-reveal-enter-active,
+.panel-reveal-leave-active {
+  transition:
+    opacity var(--motion-fast) ease,
+    transform var(--motion-panel) var(--motion-ease);
+}
+.panel-reveal-enter-from,
+.panel-reveal-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+.panel-reveal-leave-active {
+  pointer-events: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes surface-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px);
+  }
+}
+@keyframes dialog-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes nav-enter {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes card-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes art-reveal {
+  from {
+    opacity: 0.6;
+    transform: scale(1.035);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

@@ -2,55 +2,21 @@ import uuid
 from datetime import timedelta
 from io import BytesIO
 
-from PIL import Image
 import pytest
+from PIL import Image
 from sqlalchemy import select
+from support import configure_routes, csrf, login_admin, register_member, submit
 
 from app.db import utc_now
 from app.models import Channel, GeneratedAsset, ImageModel, Job, PromptTemplate, User
-from app.schema import SCHEMA_VERSION, bootstrap_database, schema_revision
-from app.secrets import encrypt_key
-from app.worker import process_next_job
 from app.providers import GeneratedImage
-from test_admin import client, csrf, login_admin
+from app.schema import SCHEMA_VERSION, bootstrap_database, schema_revision
+from app.worker import process_next_job
 
 
-def configure_routes(client, settings):
-    with client.app.state.session_factory.begin() as db:
-        channels = [
-            Channel(
-                name=name, priority=priority, base_url=f"https://{host}.example/v1",
-                api_key_ciphertext=encrypt_key("test-key", settings.channel_key),
-            )
-            for name, priority, host in [
-                ("channel10", 0, "ten"), ("channel2", 0, "two"), ("premium", 9, "premium"),
-            ]
-        ]
-        db.add_all(channels)
-        db.flush()
-        models = [
-            ImageModel(
-                channel_id=channel.id, name="Common image", upstream_model="image-a",
-                sizes=["1024x1024"], max_images=2, supports_reference=True,
-            )
-            for channel in channels
-        ]
-        db.add_all(models)
-        db.flush()
-        return [(channel.id, model.id) for channel, model in zip(channels, models)]
-
-
-def submit(client, model, **overrides):
-    fields = {
-        "request_id": str(uuid.uuid4()), "model": model, "prompt": "测试画面",
-        "size": "1024x1024", "count": 1, **overrides,
-    }
-    response = client.post("/api/jobs/", data=fields, headers=csrf(client))
-    assert response.status_code in {200, 202}, response.text
-    return response.json(), fields
-
-
-def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves_retry(client, monkeypatch):
+def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves_retry(
+    client, monkeypatch
+):
     login_admin(client)
     settings = client.app.state.settings
     (ten, model_id), (two, _), (premium, _) = configure_routes(client, settings)
@@ -60,7 +26,11 @@ def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves
     first, fields = submit(client, model_id)
     with client.app.state.session_factory.begin() as db:
         stored = db.get(Job, uuid.UUID(first["id"]))
-        assert (stored.model_id, stored.channel_id, stored.channel_name) == (model_id, premium, "premium")
+        assert (stored.model_id, stored.channel_id, stored.channel_name) == (
+            model_id,
+            premium,
+            "premium",
+        )
         db.get(Channel, premium).enabled = False
 
     retry = client.post("/api/jobs/", data=fields, headers=csrf(client))
@@ -101,10 +71,20 @@ def test_routing_filters_incompatible_channels_and_old_disabled_model_ids_contin
     created, _ = submit(client, model_id)
     with client.app.state.session_factory() as db:
         assert db.get(Job, uuid.UUID(created["id"])).channel_id == two
-    assert client.post("/api/jobs/", data={
-        "request_id": str(uuid.uuid4()), "model": model_id, "prompt": "测试",
-        "size": "1024x1024", "count": 2,
-    }, headers=csrf(client)).status_code == 400
+    assert (
+        client.post(
+            "/api/jobs/",
+            data={
+                "request_id": str(uuid.uuid4()),
+                "model": model_id,
+                "prompt": "测试",
+                "size": "1024x1024",
+                "count": 2,
+            },
+            headers=csrf(client),
+        ).status_code
+        == 400
+    )
     catalog = client.get("/api/models/").json()
     assert len(catalog) == 1
     assert set(catalog[0]["sizes"]) == {"1024x1024", "1536x1024"}
@@ -129,17 +109,25 @@ def test_previous_migration_preserves_existing_account_configuration_and_jobs(cl
         connection.exec_driver_sql("ALTER TABLE image_models DROP COLUMN background_options")
         connection.exec_driver_sql("ALTER TABLE jobs DROP COLUMN quality")
         connection.exec_driver_sql("ALTER TABLE jobs DROP COLUMN background")
-        connection.exec_driver_sql(f"UPDATE studio_schema_revision SET version = {revision} WHERE id = 1")
+        connection.exec_driver_sql(
+            f"UPDATE studio_schema_revision SET version = {revision} WHERE id = 1"
+        )
     bootstrap_database(engine, settings)
     bootstrap_database(engine, settings)
     with factory() as db:
         assert db.scalar(select(schema_revision.c.version)) == SCHEMA_VERSION
-        assert db.scalar(select(User.password_hash).where(User.is_superuser.is_(True))) == password_hash
+        assert (
+            db.scalar(select(User.password_hash).where(User.is_superuser.is_(True)))
+            == password_hash
+        )
         job = db.get(Job, uuid.UUID(created["id"]))
         assert job.channel_name == "premium"
         assert db.get(Channel, job.channel_id).priority == (0 if revision == 1 else 9)
         assert job.quality == job.background == "auto"
-        assert all(model.quality_options == model.background_options == [] for model in db.scalars(select(ImageModel)))
+        assert all(
+            model.quality_options == model.background_options == []
+            for model in db.scalars(select(ImageModel))
+        )
         assert all(template.example_image == "" for template in db.scalars(select(PromptTemplate)))
     assert all(item["example_image_url"] is None for item in client.get("/api/templates/").json())
 
@@ -154,23 +142,41 @@ def test_admin_can_download_another_users_unexpired_images_but_ordinary_users_ca
         db.add(other)
         db.flush()
         job = Job(
-            user_id=other.id, request_id=uuid.uuid4(), model_id=1, model_name="Old image",
-            upstream_model="image-a", prompt="旧图片", size="1024x1024", count=1,
-            quota_date=now.date(), status="succeeded", expires_at=now + timedelta(days=7),
+            user_id=other.id,
+            request_id=uuid.uuid4(),
+            model_id=1,
+            model_name="Old image",
+            upstream_model="image-a",
+            prompt="旧图片",
+            size="1024x1024",
+            count=1,
+            quota_date=now.date(),
+            status="succeeded",
+            expires_at=now + timedelta(days=7),
         )
         db.add(job)
         db.flush()
         asset = GeneratedAsset(
-            job_id=job.id, position=0, extension="png", content_type="image/png",
+            job_id=job.id,
+            position=0,
+            extension="png",
+            content_type="image/png",
         )
         db.add(asset)
         db.flush()
         from app.files import asset_path, write_private_file
-        write_private_file(asset_path(client.app.state.settings.media_root, asset), image_data.getvalue())
+
+        write_private_file(
+            asset_path(client.app.state.settings.media_root, asset), image_data.getvalue()
+        )
         image_id = asset.id
     assert client.get(f"/api/images/{image_id}/?download=1").content == image_data.getvalue()
-    registered = client.post("/api/register/", headers=csrf(client), json={
-        "username": "unrelated", "password": "test-unrelated-password",
-    })
+    registered = register_member(
+        client,
+        **{
+            "username": "unrelated",
+            "password": "test-unrelated-password",
+        },
+    )
     assert registered.status_code == 201
     assert client.get(f"/api/images/{image_id}/").status_code == 404

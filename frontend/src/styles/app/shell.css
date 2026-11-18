@@ -1,0 +1,312 @@
+/* 工作台外壳、顶部账号区、导航与通用页面面板。 */
+.layout-bound {
+  width: min(1440px, calc(100% - 48px));
+  margin-inline: auto;
+}
+.app-shell {
+  --rail-width: 208px;
+  min-height: 100dvh;
+  background: #fafafa;
+}
+.app-shell.nav-collapsed {
+  --rail-width: 72px;
+}
+.topbar {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  min-height: var(--header-height);
+  border-bottom: 1px solid var(--line);
+  background: rgb(255 255 255 / 96%);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: var(--header-height);
+  padding: 0 24px 0 14px;
+}
+.topbar-start,
+.topbar-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.topbar-start {
+  flex: 0 0 auto;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.brand-icon {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: white;
+  background: conic-gradient(from 30deg, #5499ff, #a888ee, #ed9ac0, #6fcddc, #5499ff);
+}
+.brand-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.brand-edition {
+  color: var(--muted);
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.topbar-account {
+  flex-shrink: 0;
+  gap: 10px;
+}
+.studio-navigation {
+  position: fixed;
+  z-index: 7;
+  top: var(--header-height);
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-width);
+  padding: 24px 12px 16px;
+  border-right: 1px solid var(--line);
+  background: #fff;
+  overflow: auto;
+  transition: width var(--motion-panel) var(--motion-ease);
+}
+.nav-group + .nav-group {
+  margin-top: 28px;
+}
+.nav-label {
+  margin: 0 12px 8px;
+  color: #909098;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  color: #52525b;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast),
+    transform var(--motion-fast);
+}
+.nav-link + .nav-link {
+  margin-top: 4px;
+}
+.nav-link svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.7;
+}
+.nav-link:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+.nav-link.active {
+  color: #0871ce;
+  background: #eaf5ff;
+  font-weight: 600;
+}
+.nav-copy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-footer {
+  margin-top: auto;
+  padding-top: 32px;
+}
+.rail-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 12px 0;
+  color: #909098;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.rail-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: #33b58e;
+}
+.nav-collapsed .studio-navigation .nav-copy,
+.nav-collapsed .studio-navigation .nav-label,
+.nav-collapsed .rail-note {
+  display: none;
+}
+.nav-collapsed .studio-navigation .nav-link {
+  justify-content: center;
+  padding-inline: 10px;
+}
+.header-menu {
+  position: relative;
+}
+.header-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  z-index: 9;
+  display: grid;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 8px 32px rgb(24 24 27 / 10%);
+}
+.header-popover .nav-link {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.quota {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quota svg {
+  width: 14px;
+  height: 14px;
+  color: var(--blue);
+}
+.quota strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.avatar-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f0e6fa;
+  color: #8452b8;
+  font-size: 13px;
+  font-weight: 600;
+  transition: box-shadow var(--motion-fast);
+}
+.avatar-button:hover {
+  box-shadow: 0 0 0 3px #f7f2fc;
+}
+.account-popover {
+  right: 0;
+  width: 205px;
+  max-width: 85vw;
+}
+.account-name {
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.account-action {
+  text-align: left;
+}
+.app-main {
+  min-width: 0;
+  width: auto;
+  max-width: 1680px;
+  margin-left: var(--rail-width);
+  padding: 0 clamp(20px, 2.5vw, 40px) 32px;
+  transition: margin-left var(--motion-panel) var(--motion-ease);
+}
+.app-main:focus-visible {
+  outline-offset: -2px;
+}
+.global-error {
+  margin-top: 16px;
+}
+.mobile-brand,
+.nav-scrim {
+  display: none;
+}
+
+.page-section {
+  min-width: 0;
+  padding-top: clamp(16px, 1.5vw, 20px);
+  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+}
+/* 页面标题只留给辅助技术，记录页的有效操作使用紧凑工具行。 */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.work-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--surface-shadow);
+}
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 53px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-heading h2 svg {
+  width: 17px;
+  height: 17px;
+  color: var(--blue);
+}
+.panel-heading .icon-button {
+  min-height: 30px;
+  height: 30px;
+  width: 30px;
+  flex-basis: 30px;
+}
+.stage-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

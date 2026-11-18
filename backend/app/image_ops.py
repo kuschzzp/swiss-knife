@@ -1,3 +1,8 @@
+"""本地图片工具入口与受限处理：抠图、等比放大和画质增强。
+
+这些操作不调用生图渠道、不占用生图额度，也不写入七天生成任务。单独限制
+输入输出像素；CPU 抠图用进程内信号量限制并发，防止多个大图耗尽内存。"""
+
 import io
 import logging
 from functools import lru_cache
@@ -19,18 +24,21 @@ background_slot = BoundedSemaphore(1)
 
 @lru_cache(maxsize=1)
 def background_session():
+    """延迟创建并复用唯一 CPU 抠图会话，避免每次请求重复加载模型。"""
     from rembg import new_session
 
     return new_session("u2netp", providers=["CPUExecutionProvider"])
 
 
 def remove_background(source):
+    """通过延迟导入调用本地抠图模型，保持其他工具不依赖模型已加载。"""
     from rembg import remove
 
     return remove(source, session=background_session())
 
 
 def open_upload(upload):
+    """限制真实图片格式、静态帧与像素数，按 EXIF 修正方向后转换为 RGBA。"""
     with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as image:
         if image.width * image.height > MAX_INPUT_PIXELS or getattr(image, "is_animated", False):
             raise ValueError
@@ -38,6 +46,7 @@ def open_upload(upload):
 
 
 def enhance(source):
+    """在 RGB 上增强对比度、色彩和锐度，同时保留原始透明通道。"""
     alpha = source.getchannel("A")
     image = ImageEnhance.Contrast(source.convert("RGB")).enhance(1.12)
     image = ImageEnhance.Color(image).enhance(1.08)
@@ -52,6 +61,7 @@ def process_image(
     image: Annotated[UploadFile | None, File()] = None,
     scale: Annotated[str, Form()] = "2",
 ):
+    """验证工具与输入限制后执行本地处理，抠图槽位在任何失败分支都必须释放。"""
     if operation not in {"remove-background", "upscale", "enhance"}:
         raise HTTPException(404, "找不到这个图片工具。")
     if image is None or (image.size is not None and image.size > MAX_UPLOAD_BYTES):
@@ -62,7 +72,13 @@ def process_image(
         raise HTTPException(400, "请选择不超过 12 MB 的 JPG、PNG 或 WebP 图片。")
     try:
         source = open_upload(io.BytesIO(data))
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+        SyntaxError,
+    ) as exc:
         raise HTTPException(400, "无法读取这张图片。请使用不超过 1200 万像素的静态图片。") from exc
 
     if operation == "upscale":

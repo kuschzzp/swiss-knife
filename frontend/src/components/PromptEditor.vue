@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from "vue";
+/**
+ * 提示词编辑器：普通文本为唯一数据源，预览通过安全 Markdown 组件生成。
+ * 格式工具只插入标记并维护选择区，不执行模板表达式，也不创建第二份提示词状态。
+ */
+import { computed, nextTick, ref, useId } from 'vue'
 import {
   IconArrowsDiagonal,
   IconArrowsDiagonalMinimize,
@@ -10,139 +14,140 @@ import {
   IconList,
   IconListNumbers,
   IconQuote,
-} from "@tabler/icons-vue";
-import MarkdownContent from "./MarkdownContent.vue";
+} from '@tabler/icons-vue'
+import MarkdownContent from './MarkdownContent.vue'
+import { MAX_PROMPT_LENGTH } from '../domain/prompt'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: string;
-    id?: string;
-    label?: string;
-    placeholder?: string;
-    disabled?: boolean;
-    maxLength?: number;
-    minHeight?: number;
+    modelValue: string
+    id?: string
+    label?: string
+    placeholder?: string
+    disabled?: boolean
+    maxLength?: number
+    minHeight?: number
   }>(),
   {
-    label: "提示词",
-    placeholder: "描述主体、构图、光线和细节，支持 Markdown…",
-    maxLength: 5000,
+    label: '提示词',
+    placeholder: '描述主体、构图、光线和细节，支持 Markdown…',
+    maxLength: MAX_PROMPT_LENGTH,
     minHeight: 280,
   },
-);
-const emit = defineEmits<{ "update:modelValue": [value: string] }>();
-const uid = useId();
-const editorId = computed(() => props.id || `prompt-editor-${uid}`);
-const textarea = ref<HTMLTextAreaElement>();
-const mode = ref<"write" | "preview">("write");
-const expanded = ref(false);
-const notice = ref("");
+)
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const uid = useId()
+const editorId = computed(() => props.id || `prompt-editor-${uid}`)
+const textarea = ref<HTMLTextAreaElement>()
+const mode = ref<'write' | 'preview'>('write')
+const expanded = ref(false)
+const notice = ref('')
 const tools = [
   {
-    name: "二级标题",
+    name: '二级标题',
     icon: IconH2,
-    before: "## ",
-    after: "",
-    sample: "画面要求",
+    before: '## ',
+    after: '',
+    sample: '画面要求',
     line: true,
   },
   {
-    name: "加粗",
+    name: '加粗',
     icon: IconBold,
-    before: "**",
-    after: "**",
-    sample: "重点",
+    before: '**',
+    after: '**',
+    sample: '重点',
     line: false,
   },
   {
-    name: "斜体",
+    name: '斜体',
     icon: IconItalic,
-    before: "*",
-    after: "*",
-    sample: "描述",
+    before: '*',
+    after: '*',
+    sample: '描述',
     line: false,
   },
   {
-    name: "无序列表",
+    name: '无序列表',
     icon: IconList,
-    before: "- ",
-    after: "",
-    sample: "构图要求",
+    before: '- ',
+    after: '',
+    sample: '构图要求',
     line: true,
   },
   {
-    name: "有序列表",
+    name: '有序列表',
     icon: IconListNumbers,
-    before: "1. ",
-    after: "",
-    sample: "第一项要求",
+    before: '1. ',
+    after: '',
+    sample: '第一项要求',
     line: true,
   },
   {
-    name: "引用",
+    name: '引用',
     icon: IconQuote,
-    before: "> ",
-    after: "",
-    sample: "参考说明",
+    before: '> ',
+    after: '',
+    sample: '参考说明',
     line: true,
   },
   {
-    name: "代码片段",
+    name: '代码片段',
     icon: IconCode,
-    before: "`",
-    after: "`",
-    sample: "细节",
+    before: '`',
+    after: '`',
+    sample: '细节',
     line: false,
   },
-];
+]
 
 function input(event: Event) {
-  notice.value = "";
-  emit("update:modelValue", (event.target as HTMLTextAreaElement).value);
+  notice.value = ''
+  emit('update:modelValue', (event.target as HTMLTextAreaElement).value)
 }
 
+/** 保留选区并插入Markdown标记；超长时拒绝修改，确认后再恢复光标选择区。 */
 async function format(tool: (typeof tools)[number]) {
-  if (props.disabled || mode.value !== "write") return;
-  const editor = textarea.value;
-  if (!editor) return;
-  const start = editor.selectionStart;
-  const end = editor.selectionEnd;
-  const selected = props.modelValue.slice(start, end) || tool.sample;
-  const prefix =
-    tool.line && start > 0 && props.modelValue[start - 1] !== "\n" ? "\n" : "";
-  const content = prefix + tool.before + selected + tool.after;
-  const updated =
-    props.modelValue.slice(0, start) + content + props.modelValue.slice(end);
+  if (props.disabled || mode.value !== 'write') return
+  const editor = textarea.value
+  if (!editor) return
+  const start = editor.selectionStart
+  const end = editor.selectionEnd
+  const selected = props.modelValue.slice(start, end) || tool.sample
+  const prefix = tool.line && start > 0 && props.modelValue[start - 1] !== '\n' ? '\n' : ''
+  const content = prefix + tool.before + selected + tool.after
+  const updated = props.modelValue.slice(0, start) + content + props.modelValue.slice(end)
   if (updated.length > props.maxLength) {
-    notice.value = `提示词最多 ${props.maxLength} 个字符。`;
-    return;
+    notice.value = `提示词最多 ${props.maxLength} 个字符。`
+    return
   }
-  emit("update:modelValue", updated);
-  await nextTick();
-  editor.focus();
+  emit('update:modelValue', updated)
+  await nextTick()
+  editor.focus()
   editor.setSelectionRange(
     start + prefix.length + tool.before.length,
     start + prefix.length + tool.before.length + selected.length,
-  );
+  )
 }
 
 function keyboard(event: KeyboardEvent) {
-  if (!(event.metaKey || event.ctrlKey)) return;
-  const key = event.key.toLowerCase();
-  const tool = key === "b" ? tools[1] : key === "i" ? tools[2] : undefined;
+  if (!(event.metaKey || event.ctrlKey)) return
+  const key = event.key.toLowerCase()
+  const tool = key === 'b' ? tools[1] : key === 'i' ? tools[2] : undefined
   if (tool) {
-    event.preventDefault();
-    void format(tool);
+    event.preventDefault()
+    void format(tool)
   }
 }
 
+/** 提供给父级的焦点契约，先返回编写模式再定位到真正的文本输入。 */
 async function focus() {
-  mode.value = "write";
-  await nextTick();
-  textarea.value?.focus();
+  mode.value = 'write'
+  await nextTick()
+  textarea.value?.focus()
 }
 
-defineExpose({ focus });
+defineExpose({ focus })
 </script>
 
 <template>
@@ -158,37 +163,19 @@ defineExpose({ focus });
   >
     <div class="prompt-editor-heading">
       <label :for="editorId">{{ label }}</label>
-      <span class="prompt-editor-count"
-        >{{ modelValue.length }} / {{ maxLength }}</span
-      >
+      <span class="prompt-editor-count">{{ modelValue.length }} / {{ maxLength }}</span>
     </div>
     <div class="prompt-editor-frame">
       <div class="prompt-editor-toolbar">
-        <div
-          class="prompt-editor-tabs"
-          role="group"
-          aria-label="提示词编辑模式"
-        >
-          <button
-            type="button"
-            :aria-pressed="mode === 'write'"
-            @click="mode = 'write'"
-          >
+        <div class="prompt-editor-tabs" role="group" aria-label="提示词编辑模式">
+          <button type="button" :aria-pressed="mode === 'write'" @click="mode = 'write'">
             编写
           </button>
-          <button
-            type="button"
-            :aria-pressed="mode === 'preview'"
-            @click="mode = 'preview'"
-          >
+          <button type="button" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">
             预览
           </button>
         </div>
-        <span
-          class="prompt-editor-format"
-          role="group"
-          aria-label="Markdown 格式"
-        >
+        <span class="prompt-editor-format" role="group" aria-label="Markdown 格式">
           <button
             v-for="tool in tools"
             :key="tool.name"
@@ -234,9 +221,7 @@ defineExpose({ focus });
         :aria-label="`${label}预览`"
       >
         <MarkdownContent v-if="modelValue.trim()" :content="modelValue" />
-        <span v-else class="prompt-editor-placeholder"
-          >编写内容后，在这里查看排版效果。</span
-        >
+        <span v-else class="prompt-editor-placeholder">编写内容后，在这里查看排版效果。</span>
       </div>
       <footer class="prompt-editor-footer">
         <span>Markdown</span><span>⌘ / Ctrl + B 加粗 · I 斜体</span>
@@ -311,7 +296,7 @@ defineExpose({ focus });
   padding-inline: 9px;
   font-weight: 550;
 }
-.prompt-editor-toolbar button[aria-pressed="true"] {
+.prompt-editor-toolbar button[aria-pressed='true'] {
   color: var(--blue);
   background: #fff;
   box-shadow: 0 1px 4px #21385e12;

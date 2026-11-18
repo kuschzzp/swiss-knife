@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 统一复选控件：保留原生 checkbox 的键盘、表单与读屏行为，装饰图形不参与语义。
+ */
 import { IconCheck } from '@tabler/icons-vue'
 
 const model = defineModel<boolean>({ required: true })
@@ -7,7 +10,7 @@ defineProps<{ disabled?: boolean }>()
 
 <template>
   <label class="studio-check" :class="{ 'studio-check-disabled': disabled }">
-    <input v-model="model" type="checkbox" :disabled="disabled">
+    <input v-model="model" type="checkbox" :disabled="disabled" />
     <span class="studio-check-box" aria-hidden="true"><IconCheck /></span>
     <span><slot /></span>
   </label>
@@ -26,7 +29,13 @@ defineProps<{ disabled?: boolean }>()
   font-weight: 590;
   cursor: pointer;
 }
-.studio-check input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.studio-check input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
 .studio-check-box {
   display: grid;
   place-items: center;
@@ -36,15 +45,37 @@ defineProps<{ disabled?: boolean }>()
   border-radius: 5px;
   color: #fff;
   background: #fff;
-  transition: border-color .16s, background-color .16s, box-shadow .16s;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s,
+    box-shadow 0.16s;
 }
-.studio-check-box svg { width: 13px; height: 13px; opacity: 0; }
-.studio-check:hover .studio-check-box { border-color: var(--blue); }
-.studio-check input:checked + .studio-check-box { border-color: var(--blue); background: var(--blue); }
-.studio-check input:checked + .studio-check-box svg { opacity: 1; }
-.studio-check input:focus-visible + .studio-check-box { outline: 2px solid var(--blue); outline-offset: 2px; }
-.studio-check-disabled { opacity: .58; cursor: not-allowed; }
+.studio-check-box svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0;
+}
+.studio-check:hover .studio-check-box {
+  border-color: var(--blue);
+}
+.studio-check input:checked + .studio-check-box {
+  border-color: var(--blue);
+  background: var(--blue);
+}
+.studio-check input:checked + .studio-check-box svg {
+  opacity: 1;
+}
+.studio-check input:focus-visible + .studio-check-box {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.studio-check-disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
 @media (prefers-reduced-motion: reduce) {
-  .studio-check-box { transition: none; }
+  .studio-check-box {
+    transition: none;
+  }
 }
 </style>

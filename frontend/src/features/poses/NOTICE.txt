@@ -1,0 +1,12 @@
+Pose editor implementation and procedural mannequin geometry are original to this project.
+No external body model, pose dataset, image or source implementation is redistributed.
+
+Interaction research references:
+- ZhUyU1997/open-pose-editor (MIT): https://github.com/ZhUyU1997/open-pose-editor
+  Referenced the separation of camera views, joint editing and PNG export workflows.
+- iamtyroon/poseify: https://github.com/iamtyroon/poseify
+  Referenced the browser pose-studio workflow and procedural scene approach.
+
+Rendering dependency: Three.js (MIT), https://github.com/mrdoob/three.js
+The package's original license is retained by npm and included in its distribution.
+OrbitControls is imported from the installed Three.js addons package.

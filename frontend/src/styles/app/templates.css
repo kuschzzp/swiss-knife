@@ -1,0 +1,157 @@
+/* 提示词模板卡片和详情页；字段逻辑由功能模块管理。 */
+.templates-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(265px, 1fr);
+  gap: clamp(14px, 1.8vw, 24px);
+  align-items: start;
+}
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.template-card {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--white);
+  box-shadow: 0 2px 7px #1c335609;
+  text-align: left;
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-panel),
+    transform var(--motion-panel) var(--motion-ease);
+}
+.template-card:hover {
+  transform: translateY(-2px);
+  border-color: #c5c5cc;
+  box-shadow: var(--surface-shadow);
+}
+.template-card[aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow:
+    0 0 0 2px #e6f2ff,
+    var(--surface-shadow);
+}
+.template-card-image {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+}
+.template-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--panel);
+  transition: transform 0.45s var(--motion-ease);
+}
+.template-card:hover img {
+  transform: scale(1.025);
+}
+.template-no-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  color: #909098;
+  background-color: #f7f7f8;
+  background-image: none;
+  background-size: 12px 12px;
+  font-size: 12px;
+}
+.template-no-cover svg {
+  width: 32px;
+  height: 32px;
+  color: #a1a1aa;
+  stroke-width: 1.4;
+}
+.template-card-tag,
+.template-card-selected {
+  position: absolute;
+  top: 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  border-radius: 8px;
+  color: #fff;
+  background: #152846e8;
+  font-size: 12px;
+}
+.template-card-tag {
+  left: 10px;
+  padding: 2px 8px;
+}
+.template-card-selected {
+  right: 10px;
+  justify-content: center;
+  width: 28px;
+  background: var(--blue);
+}
+.template-card-selected svg {
+  width: 16px;
+  height: 16px;
+}
+.template-card-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 13px;
+  overflow-wrap: anywhere;
+}
+.template-card-body > svg {
+  color: #71717a;
+}
+.template-detail-body {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+}
+.template-detail-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.template-detail-identity .option-chip {
+  flex: none;
+}
+.template-detail-cover {
+  width: 100%;
+  max-height: 250px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: var(--panel);
+}
+.template-detail h3 {
+  font-size: 18px;
+}
+.template-prompt {
+  max-height: 430px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.template-reference {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.template-detail .primary {
+  width: 100%;
+  white-space: normal;
+}

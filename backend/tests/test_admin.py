@@ -3,64 +3,23 @@ from datetime import timedelta
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
-import pytest
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
 from PIL import Image
+from support import (
+    ADMIN,
+    ADMIN_API,
+    CHANNEL_DATA,
+    create_channel,
+    csrf,
+    login_admin,
+    login_payload,
+    register_member,
+)
 
 from app.db import utc_now
-from app.main import create_app
 from app.models import Channel, DailyUsage, Job, User
 from app.providers import GeneratedImage
 from app.secrets import decrypt_key
-from app.settings import Settings
 from app.worker import clean_storage, process_next_job
-
-ADMIN = {"username": "studio-admin", "password": "test-admin-password"}
-ADMIN_API = "/api/admin"
-CHANNEL_DATA = {
-    "name": "测试渠道",
-    "base_url": "https://images.example.test/v1/",
-    "protocol": "openai",
-    "reference_field": "image[]",
-    "enabled": True,
-}
-
-
-@pytest.fixture
-def client(tmp_path):
-    settings = Settings(
-        _env_file=None,
-        database_url=f"sqlite:///{tmp_path / 'admin.sqlite3'}",
-        secret_key="admin-test-signing-key-000000000000",
-        channel_key=Fernet.generate_key().decode(),
-        media_root=tmp_path / "media",
-        admin_username=ADMIN["username"],
-        admin_password=ADMIN["password"],
-        allowed_hosts="testserver",
-        secure_cookies=False,
-    )
-    with TestClient(create_app(settings)) as browser:
-        yield browser
-
-
-def csrf(client):
-    return {"X-CSRFToken": client.cookies["csrftoken"]}
-
-
-def login_admin(client):
-    client.get("/api/session/")
-    response = client.post(f"{ADMIN_API}/login/", json=ADMIN, headers=csrf(client))
-    assert response.status_code == 200, response.text
-    assert response.json()["user"]["is_superuser"]
-
-
-def create_channel(client):
-    response = client.post(
-        f"{ADMIN_API}/channels/", json={**CHANNEL_DATA, "api_key": "test-private-key"}, headers=csrf(client),
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
 
 
 def test_admin_requires_superuser_and_csrf(client):
@@ -69,21 +28,27 @@ def test_admin_requires_superuser_and_csrf(client):
     client.get("/api/session/")
     assert client.post(f"{ADMIN_API}/login/", json=ADMIN).status_code == 403
     wrong = client.post(
-        f"{ADMIN_API}/login/", json={**ADMIN, "password": "incorrect-password"}, headers=csrf(client),
+        f"{ADMIN_API}/login/",
+        json=login_payload(client, "admin/login", **{**ADMIN, "password": "incorrect-password"}),
+        headers=csrf(client),
     )
     assert wrong.status_code == 401
     creator = {"username": "creator", "password": "test-creator-password"}
-    signup = client.post(
-        "/api/register/", json=creator, headers=csrf(client),
-    )
+    signup = register_member(client, **creator)
     assert signup.status_code in {200, 201}, signup.text
     assert client.get(f"{ADMIN_API}/dashboard/").status_code == 403
     session_token = client.cookies["sessionid"]
-    assert client.post(f"{ADMIN_API}/login/", json=creator, headers=csrf(client)).status_code == 403
+    payload = login_payload(client, "admin/login", **creator)
+    assert client.post(f"{ADMIN_API}/login/", json=payload, headers=csrf(client)).status_code == 403
     assert client.cookies["sessionid"] == session_token
     login_admin(client)
     assert client.get(f"{ADMIN_API}/dashboard/").status_code == 200
-    assert client.post(f"{ADMIN_API}/channels/", json={**CHANNEL_DATA, "api_key": "hidden"}).status_code == 403
+    assert (
+        client.post(
+            f"{ADMIN_API}/channels/", json={**CHANNEL_DATA, "api_key": "hidden"}
+        ).status_code
+        == 403
+    )
     assert client.get(f"{ADMIN_API}/channels/").json() == []
     assert client.post("/api/logout/", headers=csrf(client)).status_code == 200
     assert client.get(f"{ADMIN_API}/dashboard/").status_code == 401
@@ -103,8 +68,10 @@ def test_channel_key_is_write_only_and_blank_edit_preserves_it(client):
     assert channel["base_url"] == CHANNEL_DATA["base_url"].rstrip("/")
     assert channel["has_api_key"]
     assert "api_key" not in channel and "api_key_ciphertext" not in channel
-    channel_path = f'{ADMIN_API}/channels/{channel["id"]}/'
-    response = client.put(channel_path, json={**CHANNEL_DATA, "api_key": "", "enabled": False}, headers=csrf(client))
+    channel_path = f"{ADMIN_API}/channels/{channel['id']}/"
+    response = client.put(
+        channel_path, json={**CHANNEL_DATA, "api_key": "", "enabled": False}, headers=csrf(client)
+    )
     assert response.status_code == 200, response.text
     assert response.json()["has_api_key"] and not response.json()["enabled"]
 
@@ -131,16 +98,29 @@ def test_model_switch_preserves_a_single_default_and_protects_channel(client):
     endpoint = f"{ADMIN_API}/models/"
     first = client.post(endpoint, json=payload, headers=csrf(client))
     second = client.post(
-        endpoint, json={**payload, "upstream_model": "image-b", "name": "模型 B"}, headers=csrf(client),
+        endpoint,
+        json={**payload, "upstream_model": "image-b", "name": "模型 B"},
+        headers=csrf(client),
     )
     assert first.status_code == second.status_code == 201, (first.text, second.text)
     first_id, second_id = first.json()["id"], second.json()["id"]
-    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [second_id]
+    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [
+        second_id
+    ]
     assert client.post(endpoint, json=payload, headers=csrf(client)).status_code == 409
-    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [second_id]
-    assert client.put(f"{endpoint}{first_id}/", json=payload, headers=csrf(client)).status_code == 200
-    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [first_id]
-    assert client.delete(f"{ADMIN_API}/channels/{channel_id}/", headers=csrf(client)).status_code == 409
+    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [
+        second_id
+    ]
+    assert (
+        client.put(f"{endpoint}{first_id}/", json=payload, headers=csrf(client)).status_code == 200
+    )
+    assert [model["id"] for model in client.get(endpoint).json() if model["is_default"]] == [
+        first_id
+    ]
+    assert (
+        client.delete(f"{ADMIN_API}/channels/{channel_id}/", headers=csrf(client)).status_code
+        == 409
+    )
 
 
 def test_template_admin_updates_public_catalog(client):
@@ -155,7 +135,9 @@ def test_template_admin_updates_public_catalog(client):
     path = f"{endpoint}{template_id}/"
     response = client.put(path, json={**body, "enabled": False}, headers=csrf(client))
     assert response.status_code == 200 and not response.json()["enabled"]
-    assert not any(template["id"] == template_id for template in client.get("/api/templates/").json())
+    assert not any(
+        template["id"] == template_id for template in client.get("/api/templates/").json()
+    )
     assert client.delete(path, headers=csrf(client)).status_code == 204
 
 
@@ -197,31 +179,59 @@ def test_policy_and_job_dashboard_use_current_database_state(client):
     assert client.get(f"{ADMIN_API}/jobs/?status=failed").json()["items"] == []
 
 
-def test_reference_job_reserves_quota_and_serves_private_images_until_expiration(client, monkeypatch):
+def test_reference_job_reserves_quota_and_serves_private_images_until_expiration(
+    client, monkeypatch
+):
     login_admin(client)
     channel_id = create_channel(client)["id"]
-    response = client.post(f"{ADMIN_API}/models/", headers=csrf(client), json={
-        "channel_id": channel_id, "upstream_model": "image-a", "name": "模型 A",
-        "sizes": ["1024x1024"], "max_images": 2, "supports_reference": True,
-    })
+    response = client.post(
+        f"{ADMIN_API}/models/",
+        headers=csrf(client),
+        json={
+            "channel_id": channel_id,
+            "upstream_model": "image-a",
+            "name": "模型 A",
+            "sizes": ["1024x1024"],
+            "max_images": 2,
+            "supports_reference": True,
+        },
+    )
     assert response.status_code == 201, response.text
     model_id = response.json()["id"]
-    assert client.put(f"{ADMIN_API}/policy/", headers=csrf(client), json={
-        "daily_user_limit": 2, "daily_site_limit": 2,
-    }).status_code == 200
+    assert (
+        client.put(
+            f"{ADMIN_API}/policy/",
+            headers=csrf(client),
+            json={
+                "daily_user_limit": 2,
+                "daily_site_limit": 2,
+            },
+        ).status_code
+        == 200
+    )
 
     def register(username):
-        assert client.post("/api/register/", headers=csrf(client), json={
-            "username": username, "password": "test-creator-password",
-        }).status_code == 201
+        assert (
+            register_member(
+                client,
+                **{
+                    "username": username,
+                    "password": "test-creator-password",
+                },
+            ).status_code
+            == 201
+        )
 
     register("creator")
     output = BytesIO()
     Image.new("RGB", (8, 8), "blue").save(output, format="PNG")
     png = output.getvalue()
     submission = {
-        "request_id": str(uuid.uuid4()), "model": model_id,
-        "prompt": "蓝色静物", "size": "1024x1024", "count": 2,
+        "request_id": str(uuid.uuid4()),
+        "model": model_id,
+        "prompt": "蓝色静物",
+        "size": "1024x1024",
+        "count": 2,
     }
     files = {"reference": ("reference.png", png, "image/png")}
     queued = client.post("/api/jobs/", headers=csrf(client), data=submission, files=files)
@@ -229,7 +239,9 @@ def test_reference_job_reserves_quota_and_serves_private_images_until_expiration
     job_id = queued.json()["id"]
     retry = client.post("/api/jobs/", headers=csrf(client), data=submission, files=files)
     assert retry.status_code == 200 and retry.json()["id"] == job_id
-    blocked = client.post("/api/jobs/", headers=csrf(client), data={**submission, "request_id": str(uuid.uuid4())})
+    blocked = client.post(
+        "/api/jobs/", headers=csrf(client), data={**submission, "request_id": str(uuid.uuid4())}
+    )
     assert blocked.status_code == 429
     assert client.get("/api/session/").json()["quota"]["remaining"] == 0
 

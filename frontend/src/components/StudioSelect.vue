@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 统一选择控件：支持禁用项、方向键、首尾定位、输入前缀检索与弹层定位。
+ * 可用时使用浏览器 top layer 避免被父容器裁剪；关闭时移除所有临时全局监听。
+ */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { IconCheck, IconChevronDown } from '@tabler/icons-vue'
 
@@ -6,14 +10,17 @@ type Value = string | number
 type Option = { value: Value; label: string; disabled?: boolean }
 
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<{
-  modelValue: Value
-  options: Option[]
-  label?: string
-  id?: string
-  placeholder?: string
-  disabled?: boolean
-}>(), { placeholder: '请选择' })
+const props = withDefaults(
+  defineProps<{
+    modelValue: Value
+    options: Option[]
+    label?: string
+    id?: string
+    placeholder?: string
+    disabled?: boolean
+  }>(),
+  { placeholder: '请选择' },
+)
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
 const uid = useId()
 const listId = `studio-options-${uid}`
@@ -24,17 +31,22 @@ const active = ref(-1)
 const placement = ref<'above' | 'below'>('below')
 const geometry = ref({})
 const useTopLayer = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
-const selected = computed(() => props.options.findIndex(option => option.value === props.modelValue))
-const unavailable = computed(() => props.disabled || !props.options.some(option => !option.disabled))
+const selected = computed(() =>
+  props.options.findIndex((option) => option.value === props.modelValue),
+)
+const unavailable = computed(
+  () => props.disabled || !props.options.some((option) => !option.disabled),
+)
 let search = ''
 let lastKeyTime = 0
 
 function edgeOption(fromEnd = false) {
-  if (!fromEnd) return props.options.findIndex(option => !option.disabled)
-  const offset = [...props.options].reverse().findIndex(option => !option.disabled)
+  if (!fromEnd) return props.options.findIndex((option) => !option.disabled)
+  const offset = [...props.options].reverse().findIndex((option) => !option.disabled)
   return offset === -1 ? -1 : props.options.length - 1 - offset
 }
 
+/** 根据可用视口空间决定向上或向下展开，避免长菜单超出窗口。 */
 function positionMenu() {
   if (!trigger.value) return
   const bounds = trigger.value.getBoundingClientRect()
@@ -59,7 +71,8 @@ function revealActive() {
   if (!menu || !option) return
   const menuBounds = menu.getBoundingClientRect()
   const optionBounds = option.getBoundingClientRect()
-  if (optionBounds.bottom > menuBounds.bottom) menu.scrollTop += optionBounds.bottom - menuBounds.bottom + 4
+  if (optionBounds.bottom > menuBounds.bottom)
+    menu.scrollTop += optionBounds.bottom - menuBounds.bottom + 4
   if (optionBounds.top < menuBounds.top) menu.scrollTop -= menuBounds.top - optionBounds.top + 4
 }
 
@@ -77,11 +90,13 @@ function close() {
   window.removeEventListener('scroll', positionMenu, true)
 }
 
+/** 先确定可用的活动项，再等待DOM挂载后打开顶层弹层并绑定监听。 */
 async function show(fromEnd = false) {
   if (unavailable.value || open.value) return
-  active.value = selected.value >= 0 && !props.options[selected.value]?.disabled
-    ? selected.value
-    : edgeOption(fromEnd)
+  active.value =
+    selected.value >= 0 && !props.options[selected.value]?.disabled
+      ? selected.value
+      : edgeOption(fromEnd)
   positionMenu()
   open.value = true
   await nextTick()
@@ -93,6 +108,7 @@ async function show(fromEnd = false) {
   window.addEventListener('scroll', positionMenu, true)
 }
 
+/** 循环遍历时跳过禁用项，键盘焦点不能落在不可选择的能力组合上。 */
 function move(step: number) {
   const size = props.options.length
   for (let offset = 1; offset <= size; offset++) {
@@ -111,6 +127,7 @@ function choose(index: number) {
   emit('update:modelValue', option.value)
 }
 
+/** 处理原生选择器惯用键位；Escape 只关闭本控件，避免连带关闭外层对话框。 */
 async function keydown(event: KeyboardEvent) {
   if (event.key === 'Tab') {
     if (open.value) close()
@@ -138,7 +155,8 @@ async function keydown(event: KeyboardEvent) {
     }
     return
   }
-  if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+  if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
+    return
   event.preventDefault()
   if (!open.value) await show()
   const time = Date.now()
@@ -158,32 +176,59 @@ async function keydown(event: KeyboardEvent) {
   }
 }
 
-watch(unavailable, disabled => { if (disabled && open.value) close() })
-onBeforeUnmount(() => { if (open.value) close() })
+watch(unavailable, (disabled) => {
+  if (disabled && open.value) close()
+})
+onBeforeUnmount(() => {
+  if (open.value) close()
+})
 </script>
 
 <template>
   <div class="studio-select">
     <button
-      :id="id" ref="trigger" v-bind="$attrs" class="studio-select-trigger" type="button" role="combobox"
-      :disabled="unavailable" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open"
+      :id="id"
+      ref="trigger"
+      v-bind="$attrs"
+      class="studio-select-trigger"
+      type="button"
+      role="combobox"
+      :disabled="unavailable"
+      :aria-label="label"
+      aria-haspopup="listbox"
+      :aria-expanded="open"
       :aria-controls="open ? listId : undefined"
       :aria-activedescendant="open && options[active] ? `${listId}-${active}` : undefined"
-      @click="open ? close() : show()" @keydown="keydown" @blur="close"
+      @click="open ? close() : show()"
+      @keydown="keydown"
+      @blur="close"
     >
       <span>{{ options[selected]?.label ?? placeholder }}</span>
       <IconChevronDown aria-hidden="true" />
     </button>
     <ul
-      v-if="open" :id="listId" ref="popup" class="studio-select-popup" role="listbox"
-      :aria-label="label || '可选值'" :popover="useTopLayer ? 'manual' : undefined"
-      :data-placement="placement" :style="geometry"
+      v-if="open"
+      :id="listId"
+      ref="popup"
+      class="studio-select-popup"
+      role="listbox"
+      :aria-label="label || '可选值'"
+      :popover="useTopLayer ? 'manual' : undefined"
+      :data-placement="placement"
+      :style="geometry"
     >
       <li
-        v-for="(option, index) in options" :id="`${listId}-${index}`" :key="option.value"
-        class="studio-select-option" role="option" :aria-selected="selected === index"
-        :aria-disabled="option.disabled || undefined" :data-active="active === index"
-        @pointermove="!option.disabled && (active = index)" @mousedown.prevent @click="choose(index)"
+        v-for="(option, index) in options"
+        :id="`${listId}-${index}`"
+        :key="option.value"
+        class="studio-select-option"
+        role="option"
+        :aria-selected="selected === index"
+        :aria-disabled="option.disabled || undefined"
+        :data-active="active === index"
+        @pointermove="!option.disabled && (active = index)"
+        @mousedown.prevent
+        @click="choose(index)"
       >
         <span>{{ option.label }}</span>
         <IconCheck v-if="selected === index" aria-hidden="true" />
@@ -193,7 +238,10 @@ onBeforeUnmount(() => { if (open.value) close() })
 </template>
 
 <style scoped>
-.studio-select { position: relative; min-width: 0; }
+.studio-select {
+  position: relative;
+  min-width: 0;
+}
 .studio-select-trigger {
   display: flex;
   align-items: center;
@@ -209,17 +257,34 @@ onBeforeUnmount(() => { if (open.value) close() })
   font: inherit;
   font-weight: 500;
   text-align: start;
-  transition: border-color .16s, box-shadow .16s;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
 }
 .studio-select-trigger:hover:not(:disabled),
-.studio-select-trigger[aria-expanded="true"] {
+.studio-select-trigger[aria-expanded='true'] {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px var(--blue-tint);
 }
-.studio-select-trigger:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.studio-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-select-trigger > svg { width: 16px; height: 16px; flex: none; color: var(--muted, #71717a); transition: transform .16s; }
-.studio-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.studio-select-trigger:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.studio-select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-select-trigger > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted, #71717a);
+  transition: transform 0.16s;
+}
+.studio-select-trigger[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
 .studio-select-popup {
   position: absolute;
   z-index: 8;
@@ -235,10 +300,15 @@ onBeforeUnmount(() => { if (open.value) close() })
   color: var(--ink, #18181b);
   box-shadow: 0 8px 32px rgb(24 24 27 / 10%);
   list-style: none;
-  animation: studio-select-enter .15s ease-out both;
+  animation: studio-select-enter 0.15s ease-out both;
 }
-.studio-select-popup[data-placement="above"] { inset: auto 0 calc(100% + 6px); }
-.studio-select-popup[popover] { position: fixed; inset: auto; }
+.studio-select-popup[data-placement='above'] {
+  inset: auto 0 calc(100% + 6px);
+}
+.studio-select-popup[popover] {
+  position: fixed;
+  inset: auto;
+}
 .studio-select-option {
   display: flex;
   align-items: center;
@@ -253,16 +323,40 @@ onBeforeUnmount(() => { if (open.value) close() })
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.studio-select-option[data-active="true"] { background: #f4f4f5; }
-.studio-select-option[aria-selected="true"] { color: var(--blue); font-weight: 700; }
-.studio-select-option[aria-disabled="true"] { color: var(--muted, #71717a); opacity: .65; cursor: default; }
-.studio-select-option svg { width: 15px; height: 15px; flex: none; }
+.studio-select-option[data-active='true'] {
+  background: #f4f4f5;
+}
+.studio-select-option[aria-selected='true'] {
+  color: var(--blue);
+  font-weight: 700;
+}
+.studio-select-option[aria-disabled='true'] {
+  color: var(--muted, #71717a);
+  opacity: 0.65;
+  cursor: default;
+}
+.studio-select-option svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
 @keyframes studio-select-enter {
-  from { opacity: 0; translate: 0 -3px; }
-  to { opacity: 1; translate: 0; }
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .studio-select-trigger, .studio-select-trigger > svg { transition: none; }
-  .studio-select-popup { animation: none; }
+  .studio-select-trigger,
+  .studio-select-trigger > svg {
+    transition: none;
+  }
+  .studio-select-popup {
+    animation: none;
+  }
 }
 </style>

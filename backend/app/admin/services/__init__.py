@@ -1,1 +1,1 @@
-"""Use cases own transactions and queries; routes own HTTP dependencies."""
+"""后台应用服务：拥有查询和事务，路由只处理请求与权限依赖。"""

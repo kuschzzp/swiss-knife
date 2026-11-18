@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+/** 渠道模型目录弹窗；组件仅组织输入，发现、能力编辑与批量保存由 useChannelCatalog 协调。 */
+import { onMounted, onUnmounted, ref } from 'vue'
 import {
   IconAdjustments,
   IconCheck,
@@ -8,28 +9,55 @@ import {
   IconSearch,
   IconServer2,
   IconX,
-} from "@tabler/icons-vue";
-import { useChannelCatalog } from "../features/admin/useChannelCatalog";
-import type { AdminChannel } from "../admin-api";
-import StudioCheck from "./StudioCheck.vue";
+} from '@tabler/icons-vue'
+import { useChannelCatalog } from '../features/admin/useChannelCatalog'
+import type { AdminChannel } from '../admin-api'
+import StudioCheck from './StudioCheck.vue'
 
-const props = defineProps<{ channel: AdminChannel }>();
-const emit = defineEmits<{ close: []; saved: [] }>();
-const dialog = ref<HTMLDialogElement>();
-const { rows, query, loading, saving, error, expanded, notice, source, manualId, limits, editable, shown, count, allShown, discover, addManual, setDefault, changeSizes, qualityChoices, backgroundChoices, toggleQuality, toggleBackground, save } = useChannelCatalog(props.channel, () => emit("saved"));
-let opener: HTMLElement | null = null;
+const props = defineProps<{ channel: AdminChannel }>()
+const emit = defineEmits<{ close: []; saved: [] }>()
+const dialog = ref<HTMLDialogElement>()
+const {
+  rows,
+  query,
+  loading,
+  saving,
+  error,
+  expanded,
+  notice,
+  sizeNotice,
+  source,
+  manualId,
+  limits,
+  editable,
+  shown,
+  count,
+  allShown,
+  discover,
+  addManual,
+  setDefault,
+  changeSizes,
+  addCommonSizes,
+  canSuggestCommonImageSizes,
+  qualityChoices,
+  backgroundChoices,
+  toggleQuality,
+  toggleBackground,
+  save,
+} = useChannelCatalog(props.channel, () => emit('saved'))
+let opener: HTMLElement | null = null
 function close() {
-  if (!saving.value) emit("close");
+  if (!saving.value) emit('close')
 }
 onMounted(() => {
-  opener = document.activeElement as HTMLElement;
-  dialog.value?.showModal();
-  void discover();
-});
+  opener = document.activeElement as HTMLElement
+  dialog.value?.showModal()
+  void discover()
+})
 onUnmounted(() => {
-  dialog.value?.close();
-  if (opener?.isConnected) opener.focus();
-});
+  dialog.value?.close()
+  if (opener?.isConnected) opener.focus()
+})
 </script>
 
 <template>
@@ -75,26 +103,36 @@ onUnmounted(() => {
         </div>
         <p class="admin-catalog-note">
           {{ notice || '勾选需要提供给用户的模型；是否支持生图仍需核对。' }}
-          {{ source === 'builtin' ? '参考列表' : source === 'remote' ? '远程目录' : '手动配置' }} · 协议单次最多 {{ limits.max_images }} 张。
+          {{ source === 'builtin' ? '参考列表' : source === 'remote' ? '远程目录' : '手动配置' }} ·
+          协议单次最多 {{ limits.max_images }} 张。
         </p>
         <form class="admin-catalog-toolbar" @submit.prevent="addManual">
-          <label class="admin-search"><input v-model="manualId" aria-label="手动模型 ID" placeholder="上游模型 ID / 推理接入点" maxlength="150" :disabled="saving || loading" /></label>
-          <button type="submit" class="admin-button" :disabled="saving || loading || !editable || !manualId.trim()">手动添加模型</button>
+          <label class="admin-search"
+            ><input
+              v-model="manualId"
+              aria-label="手动模型 ID"
+              placeholder="上游模型 ID / 推理接入点"
+              maxlength="150"
+              :disabled="saving || loading"
+          /></label>
+          <button
+            type="submit"
+            class="admin-button"
+            :disabled="saving || loading || !editable || !manualId.trim()"
+          >
+            手动添加模型
+          </button>
         </form>
-        <p
-          v-if="error"
-          class="admin-feedback admin-feedback-error"
-          role="alert"
-        >
+        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
           {{ error }}
         </p>
+        <p v-if="sizeNotice" class="admin-catalog-note" role="status">{{ sizeNotice }}</p>
         <div v-if="loading" class="admin-loading" role="status">
           <IconLoader2 class="admin-spin" /> 正在读取渠道模型
         </div>
         <template v-else-if="rows.length">
           <div class="admin-catalog-summary">
-            <StudioCheck v-model="allShown" :disabled="saving"
-              >选择当前列表</StudioCheck
+            <StudioCheck v-model="allShown" :disabled="saving">选择当前列表</StudioCheck
             ><span>已启用 {{ count }} / {{ rows.length }} 个模型</span>
           </div>
           <div class="admin-catalog-list">
@@ -111,16 +149,8 @@ onUnmounted(() => {
                   >{{ row.upstream_model }}</StudioCheck
                 >
                 <div class="admin-catalog-tags">
-                  <span
-                    v-if="row.missing"
-                    class="admin-badge"
-                    data-state="failed"
-                    >目录已移除</span
-                  >
-                  <span
-                    v-else-if="row.image_candidate"
-                    class="admin-badge"
-                    data-state="queued"
+                  <span v-if="row.missing" class="admin-badge" data-state="failed">目录已移除</span>
+                  <span v-else-if="row.image_candidate" class="admin-badge" data-state="queued"
                     >图像模型</span
                   >
                   <span v-else class="admin-badge">能力待确认</span>
@@ -131,7 +161,7 @@ onUnmounted(() => {
                     :disabled="saving || row.missing"
                     @click="setDefault(row)"
                   >
-                    {{ row.is_default ? "默认模型" : "设为默认" }}
+                    {{ row.is_default ? '默认模型' : '设为默认' }}
                   </button>
                   <button
                     class="admin-icon-button"
@@ -139,12 +169,7 @@ onUnmounted(() => {
                     :aria-label="`配置模型 ${row.upstream_model}`"
                     :aria-expanded="expanded === row.upstream_model"
                     :disabled="saving"
-                    @click="
-                      expanded =
-                        expanded === row.upstream_model
-                          ? null
-                          : row.upstream_model
-                    "
+                    @click="expanded = expanded === row.upstream_model ? null : row.upstream_model"
                   >
                     <IconAdjustments />
                   </button>
@@ -155,10 +180,7 @@ onUnmounted(() => {
                 class="admin-catalog-settings admin-form-fields"
               >
                 <label
-                  >显示名称<input
-                    v-model="row.name"
-                    maxlength="100"
-                    :disabled="saving"
+                  >显示名称<input v-model="row.name" maxlength="100" :disabled="saving"
                 /></label>
                 <label
                   >单次最多张数<input
@@ -175,50 +197,70 @@ onUnmounted(() => {
                     :disabled="saving"
                     @change="changeSizes(row, $event)"
                 /></label>
-                <StudioCheck v-model="row.supports_reference" :disabled="saving || !limits.reference"
+                <div v-if="canSuggestCommonImageSizes(row.upstream_model)" class="admin-field-wide">
+                  <button
+                    class="admin-button"
+                    type="button"
+                    :disabled="saving || !editable || row.missing || row.sizes.length >= 20"
+                    @click="addCommonSizes(row)"
+                  >
+                    追加常用画幅到草稿
+                  </button>
+                  <p class="admin-form-hint">
+                    GPT Image 2 系列尺寸建议：自动、1:1、2:3 / 3:2、3:4 / 4:3、4:5 / 5:4、9:16 /
+                    16:9、21:9。保留现有尺寸，最多 20 项；仅修改草稿，不自动保存或验证上游权限。
+                  </p>
+                </div>
+                <StudioCheck
+                  v-model="row.supports_reference"
+                  :disabled="saving || !limits.reference"
                   >支持参考图</StudioCheck
                 >
                 <fieldset class="admin-capability-group admin-field-wide">
                   <legend>可选质量</legend>
                   <div class="admin-capability-options">
-                    <StudioCheck v-for="option in qualityChoices" :key="option.value"
-                      :model-value="row.quality_options.includes(option.value)" :disabled="saving || !limits.quality_options.includes(option.value)"
-                      @update:model-value="toggleQuality(row, option.value, $event)">{{ option.label }}</StudioCheck>
+                    <StudioCheck
+                      v-for="option in qualityChoices"
+                      :key="option.value"
+                      :model-value="row.quality_options.includes(option.value)"
+                      :disabled="saving || !limits.quality_options.includes(option.value)"
+                      @update:model-value="toggleQuality(row, option.value, $event)"
+                      >{{ option.label }}</StudioCheck
+                    >
                   </div>
                 </fieldset>
                 <fieldset class="admin-capability-group admin-field-wide">
                   <legend>可选背景</legend>
                   <div class="admin-capability-options">
-                    <StudioCheck v-for="option in backgroundChoices" :key="option.value"
-                      :model-value="row.background_options.includes(option.value)" :disabled="saving || !limits.background_options.includes(option.value)"
-                      @update:model-value="toggleBackground(row, option.value, $event)">{{ option.label }}</StudioCheck>
+                    <StudioCheck
+                      v-for="option in backgroundChoices"
+                      :key="option.value"
+                      :model-value="row.background_options.includes(option.value)"
+                      :disabled="saving || !limits.background_options.includes(option.value)"
+                      @update:model-value="toggleBackground(row, option.value, $event)"
+                      >{{ option.label }}</StudioCheck
+                    >
                   </div>
                 </fieldset>
-                <p class="admin-form-hint admin-field-wide">仅开启渠道已验证支持的能力。未勾选时，创作台使用自动设置。</p>
+                <p class="admin-form-hint admin-field-wide">
+                  仅开启渠道已验证支持的能力。未勾选时，创作台使用自动设置。
+                </p>
               </div>
             </article>
           </div>
-          <p v-if="!shown.length" class="admin-catalog-note">
-            没有匹配的模型，试试其他关键词。
-          </p>
+          <p v-if="!shown.length" class="admin-catalog-note">没有匹配的模型，试试其他关键词。</p>
         </template>
         <div v-else-if="!error" class="admin-empty">渠道尚未返回模型。</div>
       </div>
       <footer class="admin-dialog-footer">
-        <button
-          class="admin-button"
-          type="button"
-          :disabled="saving"
-          @click="close"
-        >
-          取消</button
+        <button class="admin-button" type="button" :disabled="saving" @click="close">取消</button
         ><button
           class="admin-button admin-button-primary"
           type="button"
           :disabled="loading || saving || !editable"
           @click="save"
         >
-          <IconCheck /> {{ saving ? "正在保存…" : "保存启用模型" }}
+          <IconCheck /> {{ saving ? '正在保存…' : '保存启用模型' }}
         </button>
       </footer>
     </div>

@@ -1,67 +1,112 @@
 # 折光 · AI 图片工作台
 
-面向公开注册用户的图片生成站点。支持提示词与参考图生图、Markdown 提示词模板、七日生成记录与下载，以及本地 CPU 抠图、放大和增强。管理员可以管理生图渠道、模型能力、模板和每日额度。
+Vue 3 + TypeScript 前端，FastAPI + SQLAlchemy 后端。支持提示词生图、最多8张参考图、真实案例素材、姿势图库与编辑、个人素材、创作配方和七日生成记录。普通用户默认每天50张，管理员可调整个人和全站额度。
 
-前端使用 Vue 3、TypeScript、Vite；后端使用 FastAPI、SQLAlchemy；生产数据库使用 PostgreSQL。任务由独立 Worker 处理，图片保存在本地媒体卷。当前实现不依赖 Django、Redis 或 Celery。
+## 从 GitHub 拉取后第一次启动
 
-## 开始使用
-
-需要 Python **3.12.x**、uv、Node.js **22** 和 npm。根目录 `.python-version` 标明开发版本，后端依赖与前端依赖分别通过 `backend/uv.lock`、`frontend/package-lock.json` 锁定。
+本地开发使用 **Python 3.12、Node.js ≥22.16 且 <23、uv、npm、Git**。下面的命令适用于 macOS / Linux；uv 会按需准备 Python 3.12。本地默认使用 SQLite，无需安装 PostgreSQL 或 Docker。
 
 ```bash
-cp .env.example .env
+git clone https://github.com/kuschzzp/swiss-knife.git
+cd swiss-knife
+
+# 严格按锁文件安装，统一创建仓库根目录 .venv
 UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project backend --locked --python 3.12
-```
 
-先按 [配置说明](docs/configuration.md) 填写密钥、数据库和初始管理员信息。然后在三个终端分别启动：
+# 创建本机 .env，自动生成密钥与初始管理员密码
+.venv/bin/python backend/main.py --init-env
 
-```bash
-# 终端一：仓库根目录
-cd backend
-../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-```bash
-# 终端二：仓库根目录
-cd backend
-../.venv/bin/python -m app.worker
-```
-
-```bash
-# 终端三：仓库根目录
+# 安装前端依赖
 cd frontend
 npm ci
+cd ..
+```
+
+初始化只创建配置，已有 `.env` 时会拒绝覆盖。首次启动 Web 会自动创建 `backend/studio.sqlite3`、数据库表、初始管理员和内置素材目录。管理员账号和随机密码分别查看根目录 `.env` 的 `STUDIO_ADMIN_USERNAME`、`STUDIO_ADMIN_PASSWORD`。
+
+依次在三个终端运行：
+
+```bash
+# 终端一，在仓库根目录启动后端
+.venv/bin/python backend/main.py
+```
+
+```bash
+# 终端二，在仓库根目录启动图片任务进程
+.venv/bin/python backend/run_worker.py
+```
+
+```bash
+# 终端三，启动前端
+cd frontend
 npm run dev
 ```
 
-访问 [创作台](http://localhost:5173/create) 与 [管理台](http://localhost:5173/admin)。管理员由环境配置初始化；普通用户在前台注册。PyCharm 可直接使用仓库中的 `.run/` 配置，详见 [本地开发](docs/getting-started.md)。
+- 创作台：<http://localhost:5173/create>
+- 管理后台：<http://localhost:5173/admin>
+- 后端健康检查：<http://localhost:8000/healthz/>
 
-也可以使用 Docker Compose：配置根目录 `.env` 后执行 `docker compose up --build -d`，默认仅监听本机 [8080 端口](http://localhost:8080)。公开访问、HTTPS、备份与更新见 [部署说明](docs/deployment.md)。
+只查看页面时，启动 Web 和前端即可。实际生图还需要 Worker；登录管理后台，在“渠道与模型”配置自己的服务地址与 Key，拉取并启用模型。
 
-## 渠道与模型
+新拉取的代码不包含个人账号、渠道密钥、私人素材或历史图片。这些数据由各自的数据库与媒体目录保存。
 
-后台内置 OpenAI、Google Gemini、阿里云百炼千问、火山方舟 Seedream、硅基流动和自定义 OpenAI 兼容渠道预设。预设填写服务地址与协议，不自动开通模型、不附带密钥，也不保证账号拥有相应模型权限。
+## 在 PyCharm 中运行
 
-保存渠道后，读取目录并勾选模型，配置尺寸、参考图、单次张数、质量和背景能力。不同厂商使用独立协议适配器；内置参考列表与上游返回的目录会分别标明来源。具体接口、限制和添加新渠道的方法见 [渠道接入指南](docs/channels.md)。
+1. 先完成上面的依赖安装和 `.env` 初始化，然后在 PyCharm 中打开 **swiss-knife 仓库根目录**。
+2. 添加已有解释器，选择根目录 `.venv/bin/python`。后端模块如单独显示解释器设置，也选择同一个环境。
+3. 在顶部运行配置中启动 **FastAPI**；实际生图时再启动 **Image Worker**。如果配置未被识别，可以直接右键运行对应入口文件。
+4. 前端在 PyCharm 底部 Terminal 执行 `cd frontend`、`npm run dev`，也可以在 `frontend/package.json` 中运行 `dev` 脚本。
 
-同一上游模型可以配置多个渠道，前台合并展示。后端选择能完整满足本次参数的最高优先级渠道；不会拼接不同渠道的能力，也不会在结果不确定时自动重试。普通用户默认每日 50 张，全站普通用户合计默认每日 1000 张，均可在后台修改；超级管理员不受配额限制。
+| 共享运行配置 | 入口 | 用途 |
+| --- | --- | --- |
+| FastAPI | [backend/main.py](backend/main.py) | Web 服务 |
+| Image Worker | [backend/run_worker.py](backend/run_worker.py) | 领取并执行生图任务 |
+| Backend Tests | `python -m pytest`，工作目录 `backend` | 后端隔离测试 |
+| Quality Checks | [tools/check.py](tools/check.py) | 完整质量检查 |
 
-## 文档
+`.idea/` 是本机 IDE 状态，不进入仓库；`.run/` 中的共享运行配置随代码保存。Python 依赖安装命令中的 `UV_PROJECT_ENVIRONMENT` 用来固定根目录 `.venv`，后续更新依赖时也使用相同命令。
 
-- [本地开发与 PyCharm](docs/getting-started.md)：环境、进程、调试和测试。
-- [环境配置](docs/configuration.md)：全部配置项、密钥、数据库与管理员初始化。
-- [渠道接入](docs/channels.md)：预设、协议、目录来源与模型能力。
-- [API 说明](docs/api.md)：会话、CSRF、任务、模板、后台接口和错误码。
-- [代码架构与扩展](docs/architecture.md)：模块职责、调用链和适配器扩展步骤。
-- [部署与更新](docs/deployment.md)：Compose、反向代理、备份、发布与回滚。
-- [运维与故障排查](docs/operations.md)：任务状态、配额、清理和常见问题。
-- [控制台设计说明](docs/design/2026-11-14-console-redesign.md)：当前视觉规范与交互范围。
-
-## 验证
+## 日常开发
 
 ```bash
-(cd backend && PYTHONDONTWRITEBYTECODE=1 ../.venv/bin/python -m pytest -q)
-(cd frontend && npm test && npm run build)
+# 后端代码变化时自动重启
+.venv/bin/python backend/main.py --reload
+
+# 更新 Python 依赖环境，仍使用锁文件与同一个虚拟环境
+UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project backend --locked --python 3.12
+
+# 质量检查：不调用真实生图服务
+make check
 ```
 
-后端测试使用隔离的临时 SQLite；协议测试使用 MockTransport，不调用付费生图服务。它们不能替代 PostgreSQL 并发验证或厂商真实账号验证。复杂浏览器验收按项目协作约定另行执行。
+只检查一侧可运行 `make check-backend` 或 `make check-frontend`。也可以直接执行 `.venv/bin/python tools/check.py`。后端测试使用隔离数据库与模拟上游，检查结束自动回收临时目录。
+
+依赖审计可在 `frontend` 中运行 `npm audit`。截至2026-11-18，开发工具链的间接依赖 picomatch 存在[尚无修复版本的 ReDoS 通告](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)，安装时可能显示6条连锁告警；需在上游发布修复后更新锁文件。功能测试通过不代表依赖审计已清零。
+
+后端默认端口为8000。更换端口时运行 `backend/main.py --port 8001`，并在 `frontend/.env.local` 中设置 `BACKEND_URL=http://127.0.0.1:8001`。
+
+常见情况：
+
+- **页面打不开**：确认前端终端已经显示5173地址；网站入口由前端提供。
+- **任务一直排队**：确认 Image Worker 正在运行，并与 Web 读取同一份根目录 `.env`。
+- **启动时仍连接旧数据库**：检查根目录 `.env` 的 `DATABASE_URL`，本地默认值见 `.env.example`。
+- **第一次看到空模型列表**：登录管理后台配置渠道和模型。
+- **更改 `.env` 后未生效**：重启 Web 和 Worker；已存在管理员的密码不会因修改初始化配置而自动变更。
+
+## Docker 部署
+
+先执行本地配置初始化，填写 `.env` 中的 `POSTGRES_PASSWORD`。Compose 会使用独立 PostgreSQL 和媒体卷，数据库配置与本地 SQLite 分开。
+
+```bash
+docker compose up --build -d
+```
+
+默认访问 <http://localhost:8080>。需要直接对外监听时，将 `STUDIO_BIND_HOST` 设为 `0.0.0.0`，并在 `STUDIO_ALLOWED_HOSTS` 中加入域名或 IP；保留 `localhost,127.0.0.1` 供容器健康检查使用。更新前备份数据库、媒体和 `.env`。
+
+## 仓库内容
+
+`backend/app/` 按认证、生成任务、渠道协议、素材和后台管理分包；`frontend/src/features/` 按功能组织页面状态与组件。
+
+`frontend/public/library/` 包含素材库实际使用的案例图片、缩略图和来源信息，是应用运行资源，首次拉取约需额外400 MB。保留原作者与来源，不包含参考站点的程序。
+
+虚拟环境、`node_modules`、构建产物、`.env`、本机 IDE 配置、数据库、用户上传图片、调试截图和日志由 `.gitignore` 排除。重新拉取后按首次启动步骤安装即可。

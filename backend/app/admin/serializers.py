@@ -1,10 +1,13 @@
-"""Stable API representations; secrets are deliberately excluded."""
+"""后台响应表示：显式挑选返回字段，不输出渠道密钥或加密密文。"""
+
 from dataclasses import asdict
-from ..models import Channel, ImageModel, PromptTemplate, StudioPolicy, Job
+
+from ..models import Channel, ImageModel, Job, PromptTemplate, StudioPolicy
 from ..providers import CAPABILITIES
 
 
 def serialize_channel(channel: Channel) -> dict:
+    """仅返回渠道元数据与 has_api_key 布尔值，不序列化密钥或密文。"""
     return {
         "id": channel.id,
         "name": channel.name,
@@ -19,6 +22,7 @@ def serialize_channel(channel: Channel) -> dict:
 
 
 def serialize_model(model: ImageModel) -> dict:
+    """输出模型自身能力，不将不同渠道的参数拼接为虚构组合。"""
     return {
         "id": model.id,
         "name": model.name,
@@ -35,6 +39,7 @@ def serialize_model(model: ImageModel) -> dict:
 
 
 def serialize_template(template: PromptTemplate) -> dict:
+    """将私有示例文件引用转换为带权限验证的站内 API 地址。"""
     return {
         "id": template.id,
         "name": template.name,
@@ -43,15 +48,22 @@ def serialize_template(template: PromptTemplate) -> dict:
         "requires_reference": template.requires_reference,
         "enabled": template.enabled,
         "order": template.order,
-        "example_image_url": f"/api/templates/{template.id}/example/" if template.example_image else None,
+        "example_image_url": f"/api/templates/{template.id}/example/"
+        if template.example_image
+        else None,
     }
 
 
 def serialize_policy(policy: StudioPolicy) -> dict:
-    return {"daily_user_limit": policy.daily_user_limit, "daily_site_limit": policy.daily_site_limit}
+    """仅输出可公开给管理页面的每日额度配置。"""
+    return {
+        "daily_user_limit": policy.daily_user_limit,
+        "daily_site_limit": policy.daily_site_limit,
+    }
 
 
 def serialize_job(job: Job, username: str) -> dict:
+    """构造历史任务快照与图片入口；渠道已删除时仍使用任务记录中的名称。"""
     images = []
     for image in job.images:
         url = f"/api/images/{image.id}/"
@@ -74,7 +86,8 @@ def serialize_job(job: Job, username: str) -> dict:
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "duration_seconds": (
             max(0, (job.finished_at - job.started_at).total_seconds())
-            if job.started_at and job.finished_at else None
+            if job.started_at and job.finished_at
+            else None
         ),
         "has_reference": bool(job.reference_extension),
         "actual_count": len(images),

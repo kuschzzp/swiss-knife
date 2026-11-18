@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+/** 运营概览的展示组件；将后端统计映射为趋势与状态图，不从图表反算业务配额。 */
+import { computed, ref } from 'vue'
 import {
   IconArrowUpRight,
   IconChartAreaLine,
@@ -8,108 +9,94 @@ import {
   IconPhoto,
   IconServer2,
   IconUsers,
-} from "@tabler/icons-vue";
-import type { AdminOverview, AdminPolicy } from "../admin-api";
-import { statusLabels } from "../api";
+} from '@tabler/icons-vue'
+import type { AdminOverview, AdminPolicy } from '../admin-api'
+import { statusLabels } from '../api'
 
-const props = defineProps<{ overview: AdminOverview; policy: AdminPolicy }>();
-const hover = ref<number | null>(null);
-const number = new Intl.NumberFormat("zh-CN");
+const props = defineProps<{ overview: AdminOverview; policy: AdminPolicy }>()
+const hover = ref<number | null>(null)
+const number = new Intl.NumberFormat('zh-CN')
 const colors: Record<string, string> = {
-  succeeded: "#2a9d82",
-  failed: "#e77587",
-  uncertain: "#d5a146",
-  queued: "#7da2e5",
-  running: "#4d63d8",
-};
-const total = computed(() =>
-  props.overview.statuses.reduce((sum, item) => sum + item.count, 0),
-);
+  succeeded: '#2a9d82',
+  failed: '#e77587',
+  uncertain: '#d5a146',
+  queued: '#7da2e5',
+  running: '#4d63d8',
+}
+const total = computed(() => props.overview.statuses.reduce((sum, item) => sum + item.count, 0))
 const peak = computed(() =>
-  Math.max(
-    1,
-    ...props.overview.trend.flatMap((day) => [
-      day.succeeded,
-      day.failed,
-      day.submitted,
-    ]),
-  ),
-);
+  Math.max(1, ...props.overview.trend.flatMap((day) => [day.succeeded, day.failed, day.submitted])),
+)
 const points = computed(() =>
   props.overview.trend.map((day, index) => ({
     ...day,
     x: 38 + (index * 624) / Math.max(1, props.overview.trend.length - 1),
     y: 172 - (day.succeeded / peak.value) * 134,
   })),
-);
-const line = computed(() =>
-  points.value.map((point) => `${point.x},${point.y}`).join(" "),
-);
+)
+const line = computed(() => points.value.map((point) => `${point.x},${point.y}`).join(' '))
 const area = computed(() =>
   points.value.length
-    ? `M${points.value[0].x},172 L${line.value.replaceAll(" ", " L")} L${points.value[points.value.length - 1].x},172 Z`
-    : "",
-);
+    ? `M${points.value[0].x},172 L${line.value.replaceAll(' ', ' L')} L${points.value[points.value.length - 1].x},172 Z`
+    : '',
+)
 const segments = computed(() => {
-  let offset = 0;
+  let offset = 0
   return props.overview.statuses
     .filter((item) => item.count)
     .map((item) => {
-      const length = total.value ? (item.count / total.value) * 100 : 0;
+      const length = total.value ? (item.count / total.value) * 100 : 0
       const result = {
         ...item,
         color: colors[item.status],
         dash: `${length} ${100 - length}`,
         offset: -offset,
-      };
-      offset += length;
-      return result;
-    });
-});
-const used = computed(
-  () => props.overview.daily_site_used + props.overview.daily_site_reserved,
-);
+      }
+      offset += length
+      return result
+    })
+})
+// 已消耗与已预留都占用今天可提交的额度，不能只显示已完成图片数。
+const used = computed(() => props.overview.daily_site_used + props.overview.daily_site_reserved)
 const usagePercent = computed(() =>
   props.policy.daily_site_limit
     ? Math.min(100, (used.value / props.policy.daily_site_limit) * 100)
     : 0,
-);
+)
 const cards = computed(() => [
   {
-    name: "累计用户",
+    name: '累计用户',
     value: number.format(props.overview.users),
     icon: IconUsers,
-    tone: "blue",
-    caption: "已注册账号",
+    tone: 'blue',
+    caption: '已注册账号',
   },
   {
-    name: "近 7 天出图",
+    name: '近 7 天出图',
     value: number.format(props.overview.total_images),
     icon: IconPhoto,
-    tone: "green",
-    caption: "成功保存的图片",
+    tone: 'green',
+    caption: '成功保存的图片',
   },
   {
-    name: "近 7 天成功率",
+    name: '近 7 天成功率',
     value:
-      props.overview.success_rate === null
-        ? "—"
-        : `${props.overview.success_rate.toFixed(1)}%`,
+      props.overview.success_rate === null ? '—' : `${props.overview.success_rate.toFixed(1)}%`,
     icon: IconCheck,
-    tone: "violet",
-    caption: "已结束生成任务",
+    tone: 'violet',
+    caption: '已结束生成任务',
   },
   {
-    name: "平均生成耗时",
+    name: '平均生成耗时',
     value:
       props.overview.average_duration_seconds === null
-        ? "—"
+        ? '—'
         : `${Math.round(props.overview.average_duration_seconds)} 秒`,
     icon: IconClock,
-    tone: "amber",
-    caption: "已结束任务平均耗时",
+    tone: 'amber',
+    caption: '已结束任务平均耗时',
   },
-]);
+])
 </script>
 
 <template>
@@ -120,9 +107,7 @@ const cards = computed(() => [
       :style="{ '--metric-delay': `${index * 35}ms` }"
     >
       <div class="admin-metric-heading">
-        <span class="admin-symbol" :data-tone="card.tone"
-          ><component :is="card.icon"
-        /></span>
+        <span class="admin-symbol" :data-tone="card.tone"><component :is="card.icon" /></span>
         <h2>{{ card.name }}</h2>
       </div>
       <strong>{{ card.value }}</strong>
@@ -140,19 +125,13 @@ const cards = computed(() => [
         ><span><i class="chart-key chart-failed"></i>失败任务</span
         ><strong
           >{{
-            number.format(
-              overview.trend.reduce((sum, day) => sum + day.submitted, 0),
-            )
+            number.format(overview.trend.reduce((sum, day) => sum + day.submitted, 0))
           }}
           次提交</strong
         >
       </div>
       <div class="admin-trend-chart">
-        <svg
-          viewBox="0 0 700 220"
-          role="img"
-          aria-label="近七天成功与失败任务趋势"
-        >
+        <svg viewBox="0 0 700 220" role="img" aria-label="近七天成功与失败任务趋势">
           <defs>
             <linearGradient id="admin-trend-fill" x1="0" y1="0" x2="0" y2="1">
               <stop stop-color="#1677ff" stop-opacity=".28" />
@@ -168,12 +147,7 @@ const cards = computed(() => [
               stroke="#efeff2"
               stroke-dasharray="4 5"
             />
-            <text
-              x="28"
-              :y="176 - fraction * 134"
-              text-anchor="end"
-              class="chart-label"
-            >
+            <text x="28" :y="176 - fraction * 134" text-anchor="end" class="chart-label">
               {{ Math.round(peak * fraction) }}
             </text>
           </g>
@@ -225,15 +199,10 @@ const cards = computed(() => [
             />
           </g>
         </svg>
-        <div
-          v-if="hover !== null && points[hover]"
-          class="admin-chart-tooltip"
-          role="status"
-        >
-          <strong>{{ points[hover].date }}</strong
-          ><span
-            >成功 {{ points[hover].succeeded }} · 失败
-            {{ points[hover].failed }} · 出图 {{ points[hover].images }}</span
+        <div v-if="hover !== null && points[hover]" class="admin-chart-tooltip" role="status">
+          <strong>{{ points[hover].date }}</strong><span
+            >成功 {{ points[hover].succeeded }} · 失败 {{ points[hover].failed }} · 出图
+            {{ points[hover].images }}</span
           >
         </div>
       </div>
@@ -246,14 +215,7 @@ const cards = computed(() => [
       <div class="admin-donut-layout">
         <div class="admin-donut">
           <svg viewBox="0 0 140 140" aria-hidden="true">
-            <circle
-              cx="70"
-              cy="70"
-              r="52"
-              fill="none"
-              stroke="#f1f1f4"
-              stroke-width="14"
-            />
+            <circle cx="70" cy="70" r="52" fill="none" stroke="#f1f1f4" stroke-width="14" />
             <circle
               v-for="segment in segments"
               :key="segment.status"
@@ -270,8 +232,7 @@ const cards = computed(() => [
             />
           </svg>
           <div>
-            <strong>{{ number.format(total) }}</strong
-            ><span>任务总数</span>
+            <strong>{{ number.format(total) }}</strong><span>任务总数</span>
           </div>
         </div>
         <ul class="admin-status-legend">
@@ -297,8 +258,7 @@ const cards = computed(() => [
       <div v-else class="admin-model-bars">
         <div v-for="item in overview.model_usage" :key="item.model">
           <div>
-            <span>{{ item.model }}</span
-            ><strong>{{ item.count }}</strong>
+            <span>{{ item.model }}</span><strong>{{ item.count }}</strong>
           </div>
           <div class="admin-model-track">
             <span
@@ -313,33 +273,26 @@ const cards = computed(() => [
     <section class="admin-panel admin-panel-inset">
       <header class="admin-panel-header">
         <h2>今日运行</h2>
-        <RouterLink
-          class="admin-inline-link"
-          :to="{ name: 'admin', query: { tab: 'jobs' } }"
+        <RouterLink class="admin-inline-link" :to="{ name: 'admin', query: { tab: 'jobs' } }"
           >查看任务 <IconArrowUpRight
         /></RouterLink>
       </header>
       <div class="admin-runtime-grid">
         <div>
-          <strong>{{ overview.queued }}</strong
-          ><span>排队中</span>
+          <strong>{{ overview.queued }}</strong><span>排队中</span>
         </div>
         <div>
-          <strong>{{ overview.running }}</strong
-          ><span>生成中</span>
+          <strong>{{ overview.running }}</strong><span>生成中</span>
         </div>
         <div>
-          <strong>{{ overview.succeeded_today }}</strong
-          ><span>今日完成</span>
+          <strong>{{ overview.succeeded_today }}</strong><span>今日完成</span>
         </div>
         <div>
-          <strong>{{ overview.failed_today }}</strong
-          ><span>今日失败</span>
+          <strong>{{ overview.failed_today }}</strong><span>今日失败</span>
         </div>
       </div>
       <div class="admin-usage-heading">
-        <span>普通用户每日站点额度</span
-        ><strong>{{ used }} / {{ policy.daily_site_limit }}</strong>
+        <span>普通用户每日站点额度</span><strong>{{ used }} / {{ policy.daily_site_limit }}</strong>
       </div>
       <div
         class="admin-meter"
@@ -354,9 +307,7 @@ const cards = computed(() => [
       <div class="admin-runtime-footer">
         <span><IconServer2 /> {{ overview.channels }} 个渠道</span
         ><span>{{ overview.models }} 个配置模型</span
-        ><RouterLink :to="{ name: 'admin', query: { tab: 'policy' } }"
-          >调整配额</RouterLink
-        >
+        ><RouterLink :to="{ name: 'admin', query: { tab: 'policy' } }">调整配额</RouterLink>
       </div>
     </section>
   </div>

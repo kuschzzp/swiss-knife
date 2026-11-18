@@ -1,4 +1,7 @@
-"""Validated, persistent example images for prompt templates."""
+"""旧提示词模板示例图的私有存储与受控读取。
+
+示例图与七日任务目录分离，替换时由后台服务协调数据库引用和文件补偿。
+这里只接受服务端生成的文件名，不允许管理员输入任意媒体路径。"""
 
 import io
 import logging
@@ -23,12 +26,14 @@ IMAGE_NAME = re.compile(r"[0-9a-f]{32}\.webp")
 
 
 def example_path(media_root: Path, filename: str) -> Path | None:
+    """只接受服务端生成的 WebP 文件名，不允许路径分隔符或相对路径穿越。"""
     if not IMAGE_NAME.fullmatch(filename):
         return None
     return media_root / "templates" / filename
 
 
 def remove_example(media_root: Path, filename: str) -> None:
+    """尽力删除已替换的模板图；删除失败记录日志，不回滚已成功更新的模板。"""
     path = example_path(media_root, filename)
     if path is None:
         return
@@ -39,6 +44,7 @@ def remove_example(media_root: Path, filename: str) -> None:
 
 
 def store_example(upload: UploadFile, media_root: Path) -> str:
+    """复用参考图校验，去除方向和元数据差异并写成统一 WebP；返回随机文件名。"""
     try:
         source = read_reference(upload)
         with Image.open(io.BytesIO(source.data)) as image:
@@ -46,7 +52,9 @@ def store_example(upload: UploadFile, media_root: Path) -> str:
             output = io.BytesIO()
             normalized.save(output, format="WEBP", quality=90, method=4)
     except (ValueError, OSError) as exc:
-        raise HTTPException(400, "请上传不超过 10 MB、2000 万像素的静态 JPEG、PNG 或 WebP 图片。") from exc
+        raise HTTPException(
+            400, "请上传不超过 10 MB、2000 万像素的静态 JPEG、PNG 或 WebP 图片。"
+        ) from exc
     filename = uuid4().hex + ".webp"
     write_private_file(media_root / "templates" / filename, output.getvalue())
     return filename
@@ -59,6 +67,7 @@ def template_example(
     user: Annotated[User, Depends(require_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    """登录后读取模板示例；停用模板仅管理员可访问，缺失文件统一返回 404。"""
     template = db.get(PromptTemplate, template_id)
     if template is None or (not template.enabled and not user.is_superuser):
         raise HTTPException(404, "模板示例图不存在。")

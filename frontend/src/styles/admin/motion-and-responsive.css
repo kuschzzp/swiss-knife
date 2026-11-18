@@ -1,0 +1,185 @@
+/* 后台业务动效和断点覆盖；必须位于基础与业务规则之后。 */
+@keyframes admin-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes admin-chart-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes admin-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes admin-bar-enter {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes admin-skeleton {
+  to {
+    background-position: -220% 0;
+  }
+}
+@media (max-width: 1180px) {
+  .admin-chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-donut-layout {
+    grid-template-columns: 150px minmax(120px, 1fr);
+    min-height: 180px;
+    justify-content: start;
+    max-width: 450px;
+  }
+  .admin-template-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-channel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  .admin-rail-note {
+    display: none;
+  }
+  .admin-rail .admin-rail-return {
+    display: none;
+  }
+  .admin-chart-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr);
+  }
+  .admin-page-date {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .admin-chart-grid,
+  .admin-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .admin-section-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .admin-template-form-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-template-cover-editor {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-template-cover-editor > .admin-field-label,
+  .admin-template-cover-editor > .admin-form-hint {
+    grid-column: 1 / -1;
+  }
+  .admin-cover-upload {
+    aspect-ratio: 16 / 9;
+    max-width: 230px;
+  }
+  .admin-template-cover-editor > .admin-button {
+    align-self: end;
+  }
+  .admin-task-properties {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .admin-task-timeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .admin-catalog-toolbar {
+    flex-wrap: wrap;
+  }
+  .admin-catalog-toolbar .admin-search {
+    flex: 1;
+  }
+  .admin-catalog-row {
+    align-items: flex-start;
+  }
+  .admin-catalog-tags {
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+  .admin-catalog-tags .admin-badge {
+    display: none;
+  }
+  .admin-page-skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .admin-template-gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-channel-card {
+    padding: 15px;
+  }
+  .admin-job-filters {
+    padding: 12px;
+  }
+  .admin-job-filters > .studio-select {
+    flex: 1;
+  }
+  .admin-date-range {
+    width: 100%;
+  }
+  .admin-date-range input {
+    min-width: 0;
+    flex: 1;
+  }
+  .admin-trend-panel,
+  .admin-status-panel {
+    padding: 15px 13px 6px;
+  }
+  .admin-chart-legend {
+    gap: 10px;
+  }
+  .admin-chart-legend strong {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-metrics article,
+  .admin-channel-card,
+  .admin-template-card,
+  .admin-page-skeleton > div,
+  .admin-model-track span {
+    animation: none;
+  }
+  .admin-chart-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .admin-channel-card,
+  .admin-template-card,
+  .admin-template-cover img,
+  .admin-icon-button {
+    transition: none;
+  }
+  .admin-catalog-settings {
+    animation: none;
+  }
+  .admin-console .admin-button:hover:not(:disabled),
+  .admin-icon-button:hover:not(:disabled),
+  .admin-console .admin-button:active:not(:disabled),
+  .admin-icon-button:active:not(:disabled) {
+    transform: none;
+  }
+}
