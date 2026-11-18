@@ -29,13 +29,14 @@ dist/
 *.sqlite3
 *.sqlite3-*
 *.log
-/backend/media/
+/swiss-knife-backend/media/
 /backups/
 /.local/
 
-# 本机IDE和浏览器调试状态；.run内的共享启动配置保留
+# 本机IDE和浏览器调试状态；启动步骤统一维护在各模块的start.md
 /.idea/
 /.vscode/
+/.run/
 .playwright-cli/
 .DS_Store
 

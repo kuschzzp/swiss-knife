@@ -14,5 +14,5 @@ check-frontend:
 
 # 只做排版，不静默修改业务逻辑；格式化后再运行 make check。
 format:
-	$(PYTHON) -m ruff format --no-cache backend tools
-	cd frontend && npm run format
+	$(PYTHON) -m ruff format --no-cache swiss-knife-backend tools
+	cd swiss-knife-frontend && npm run format

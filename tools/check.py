@@ -27,14 +27,23 @@ def backend_checks() -> None:
     """使用当前解释器执行 Ruff 和隔离数据库测试，防止误用系统 Python。"""
     run_check(
         "Python 静态检查",
-        [sys.executable, "-m", "ruff", "check", "--no-cache", "backend", "tools"],
+        [sys.executable, "-m", "ruff", "check", "--no-cache", "swiss-knife-backend", "tools"],
     )
     run_check(
         "Python 格式检查",
-        [sys.executable, "-m", "ruff", "format", "--no-cache", "--check", "backend", "tools"],
+        [
+            sys.executable,
+            "-m",
+            "ruff",
+            "format",
+            "--no-cache",
+            "--check",
+            "swiss-knife-backend",
+            "tools",
+        ],
     )
     # pytest 默认保留最近几次的临时数据库；统一入口改为检查结束即回收。
-    with tempfile.TemporaryDirectory(prefix="refraction-tests-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="swiss-knife-tests-") as temporary:
         run_check(
             "后端测试",
             [
@@ -47,7 +56,7 @@ def backend_checks() -> None:
                 "--basetemp",
                 temporary,
             ],
-            ROOT / "backend",
+            ROOT / "swiss-knife-backend",
         )
 
 
@@ -56,9 +65,9 @@ def frontend_checks() -> None:
     npm = shutil.which("npm")
     if npm is None:
         raise RuntimeError("没有找到 npm，请先安装项目规定的 Node.js 22。")
-    if not (ROOT / "frontend/node_modules").is_dir():
-        raise RuntimeError("缺少前端依赖，请先在 frontend 目录运行 npm ci。")
-    run_check("前端格式、测试、类型与构建", [npm, "run", "check"], ROOT / "frontend")
+    if not (ROOT / "swiss-knife-frontend/node_modules").is_dir():
+        raise RuntimeError("缺少前端依赖，请先在 swiss-knife-frontend 目录运行 npm ci。")
+    run_check("前端格式、测试、类型与构建", [npm, "run", "check"], ROOT / "swiss-knife-frontend")
 
 
 def main() -> int:

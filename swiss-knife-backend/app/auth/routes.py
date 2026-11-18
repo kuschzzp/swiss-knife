@@ -1,0 +1,146 @@
+"""认证HTTP路由：签发验证码、登录、注册和退出；复用统一认证与会话服务。"""
+
+import hmac
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth.challenges import consume_challenge, issue_challenge
+from app.auth.passwords import hash_password, normalize_username
+from app.auth.schemas import LoginCredentials, RegistrationCredentials
+from app.auth.service import allow_auth_attempt, authenticate_user
+from app.auth.sessions import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    current_user,
+    require_csrf,
+    revoke_session,
+    session_payload,
+    session_token,
+    set_csrf,
+    start_session,
+    valid_csrf,
+)
+from app.persistence.database import get_db
+from app.persistence.models import User
+
+router = APIRouter(prefix="/api")
+
+
+@router.get("/login/captcha/")
+def login_captcha(request: Request, response: Response, db: Session = Depends(get_db)):
+    """普通登录验证码单独签发，与注册和后台挑战互不接受。"""
+    allow_auth_attempt(request, db, "login-captcha", 30)
+    return issue_challenge(request, response, db, "login")
+
+
+@router.get("/admin/login/captcha/")
+def admin_login_captcha(request: Request, response: Response, db: Session = Depends(get_db)):
+    """后台登录验证码使用独立浏览器令牌与签名用途。"""
+    allow_auth_attempt(request, db, "admin-login-captcha", 30)
+    return issue_challenge(request, response, db, "admin/login")
+
+
+@router.get("/register/captcha/")
+def registration_captcha(request: Request, response: Response, db: Session = Depends(get_db)):
+    """签发可刷新的短期图形验证码，发放限流与登录尝试计数相互独立。"""
+    allow_auth_attempt(request, db, "captcha", 30)
+    return issue_challenge(request, response, db)
+
+
+@router.get("/session/")
+def session(
+    request: Request,
+    response: Response,
+    user: User | None = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """读取会话并按需补签 CSRF；匿名用户也需要先访问此入口再注册或登录。"""
+    if not valid_csrf(request, request.cookies.get(CSRF_COOKIE, "")):
+        set_csrf(request, response, session_token(request))
+    return session_payload(db, user)
+
+
+@router.post("/register/", status_code=201, dependencies=[Depends(require_csrf)])
+def register(
+    credentials: RegistrationCredentials,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """创建普通用户并建立会话；预留管理员名不可注册，唯一约束处理并发重名。"""
+    allow_auth_attempt(request, db, "register", 10)
+    if not hmac.compare_digest(
+        credentials.password.encode(), credentials.password_confirmation.encode()
+    ):
+        raise HTTPException(400, "两次输入的密码不一致。")
+    consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer)
+    try:
+        username = normalize_username(credentials.username)
+        username_key = username.casefold()
+        if username_key == normalize_username(request.app.state.settings.admin_username).casefold():
+            raise ValueError("这个用户名已被使用。")
+        password_hash = hash_password(credentials.password)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    user = User(username=username, username_key=username_key, password_hash=password_hash)
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "这个用户名已被使用。") from exc
+    start_session(request, response, db, user)
+    return session_payload(db, user)
+
+
+@router.post("/login/", dependencies=[Depends(require_csrf)])
+def login(
+    credentials: LoginCredentials,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """普通用户登录入口；权限角色由已验证的数据库账号决定。"""
+    allow_auth_attempt(request, db, "login", 30)
+    consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer, "login")
+    user = authenticate_user(credentials, request, db)
+    start_session(request, response, db, user)
+    return session_payload(db, user)
+
+
+@router.post("/admin/login/", dependencies=[Depends(require_csrf)])
+def login_admin(
+    credentials: LoginCredentials,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """后台登录入口；确认超级管理员身份后再建立会话，拒绝普通账号。"""
+    # 共用登录尝试窗口，避免前后台切换使密码猜测额度翻倍。
+    allow_auth_attempt(request, db, "login", 30)
+    consume_challenge(
+        request, db, credentials.captcha_id, credentials.captcha_answer, "admin/login"
+    )
+    user = authenticate_user(credentials, request, db)
+    if not user.is_superuser:
+        raise HTTPException(403, "请使用管理员账号登录。")
+    start_session(request, response, db, user)
+    return session_payload(db, user)
+
+
+@router.post("/logout/", dependencies=[Depends(require_csrf)])
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """撤销服务端会话并清除 Cookie，同时重新签发匿名 CSRF 供下一次登录使用。"""
+    revoke_session(request, db)
+    db.commit()
+    response.delete_cookie(
+        SESSION_COOKIE,
+        httponly=True,
+        secure=request.app.state.settings.secure_cookies,
+        samesite="lax",
+    )
+    set_csrf(request, response, "")
+    return session_payload(db, None)

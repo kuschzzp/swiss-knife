@@ -1,8 +1,8 @@
 # Python 统一使用 3.12 语法和四空格缩进；长提示词/矢量路径由业务决定长度。
 target-version = "py312"
 line-length = 100
-src = ["backend"]
-extend-exclude = [".venv", ".local", "frontend/node_modules", "frontend/dist"]
+src = ["swiss-knife-backend"]
+extend-exclude = [".venv", ".local", "swiss-knife-frontend/node_modules", "swiss-knife-frontend/dist"]
 
 [lint]
 # 检查无效/冗余代码、导入顺序和过时语法，不强迫逐行描述显而易见的代码。

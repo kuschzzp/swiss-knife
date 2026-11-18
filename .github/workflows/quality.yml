@@ -39,7 +39,7 @@ jobs:
           version: '0.12.19'
           enable-cache: false
       - name: 安装锁定的开发依赖
-        run: uv sync --project backend --locked --python '${{ matrix.python }}'
+        run: uv sync --project swiss-knife-backend --locked --python '${{ matrix.python }}'
       - name: 静态检查、排版检查与后端测试
         run: .venv/bin/python tools/check.py --backend-only
 
@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: frontend
+        working-directory: swiss-knife-frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -58,7 +58,7 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: swiss-knife-frontend/package-lock.json
       - name: 安装锁定的开发依赖
         run: npm ci
       - name: 排版、单元测试、类型检查与构建
