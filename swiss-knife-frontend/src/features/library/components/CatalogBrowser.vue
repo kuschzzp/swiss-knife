@@ -1,7 +1,13 @@
 <script setup lang="ts">
 /** 完整素材库的搜索、来源/题材筛选与分页；只按需加载当前页缩略图。 */
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { IconSearch, IconChevronLeft, IconChevronRight, IconSearchOff } from '@tabler/icons-vue'
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
+import {
+  IconSearch,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconSearchOff,
+} from '@tabler/icons-vue'
 import { useLibraryCatalog } from '../useLibraryCatalog'
 import type { ApplyMode, LibraryItem, TemplateValues } from '../types'
 import { useStudio } from '../../../studio'
@@ -18,6 +24,11 @@ const emit = defineEmits<{
   failed: [cause: unknown]
 }>()
 const { draft } = useStudio()
+// 两个素材入口复用此组件，筛选面板每次进入均收起；收起只改变展示，不清空条件。
+const filtersOpen = ref(false)
+const filtersId = `catalog-filters-${useId()}`
+const filtersTrigger = ref<HTMLButtonElement>()
+const searchInput = ref<HTMLInputElement>()
 const detail = ref<InstanceType<typeof TemplateDetail> | null>(null)
 const { result, loading, error, favoriteBusy, load, toggleFavorite } = useLibraryCatalog((cause) =>
   emit('failed', cause),
@@ -31,6 +42,27 @@ const query = ref(''),
 let timer: ReturnType<typeof setTimeout> | undefined
 const categories = computed(() => result.value?.facets.categories || [])
 const sources = computed(() => result.value?.facets.sources || [])
+const activeFilters = computed(() => [search.value, category.value, source.value].filter(Boolean))
+const filterSummary = computed(() => activeFilters.value.join(' · '))
+async function toggleFilters() {
+  filtersOpen.value = !filtersOpen.value
+  if (filtersOpen.value) {
+    await nextTick()
+    searchInput.value?.focus()
+  }
+}
+function closeFilters() {
+  filtersOpen.value = false
+  filtersTrigger.value?.focus()
+}
+function resetFilters() {
+  clearTimeout(timer)
+  query.value = ''
+  search.value = ''
+  category.value = ''
+  source.value = ''
+  page.value = 1
+}
 const sourceLabel = (name: string) =>
   name === 'Banana Prompt Quicker'
     ? 'Banana'
@@ -75,41 +107,81 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 </script>
 <template>
   <section class="catalog-browser" :class="{ compact }">
-    <div class="catalog-search-row">
-      <label class="catalog-search"
-        ><IconSearch /><input
-          v-model="query"
-          type="search"
-          placeholder="搜索画面、风格、作者或提示词…"
-          aria-label="搜索灵感素材" /></label
-      ><span>{{ result?.total ?? '—' }} 个案例</span>
+    <div class="catalog-toolbar">
+      <button
+        ref="filtersTrigger"
+        class="button secondary small catalog-filter-toggle"
+        type="button"
+        :aria-expanded="filtersOpen"
+        :aria-controls="filtersId"
+        @click="toggleFilters"
+      >
+        <IconSearch />搜索与筛选<span v-if="activeFilters.length" class="catalog-filter-count">{{
+          activeFilters.length
+        }}</span
+        ><IconChevronDown :class="{ expanded: filtersOpen }" />
+      </button>
+      <span
+        v-if="!filtersOpen && filterSummary"
+        class="catalog-filter-summary"
+        :title="filterSummary"
+        >{{ filterSummary }}</span
+      >
+      <button
+        v-if="activeFilters.length || query.trim()"
+        class="text-button"
+        type="button"
+        @click="resetFilters"
+      >
+        重置
+      </button>
+      <span class="catalog-result-count">{{ result?.total ?? '—' }} 个案例</span>
     </div>
-    <div class="catalog-filter-stack">
-      <div class="catalog-categories" role="group" aria-label="灵感分类">
-        <span>题材</span
-        ><button type="button" :aria-pressed="!category" @click="selectCategory('')">全部</button
-        ><button
-          v-for="item in categories"
-          :key="item.name"
-          type="button"
-          :aria-pressed="category === item.name"
-          @click="selectCategory(item.name)"
-        >
-          {{ item.name }}<small>{{ item.count }}</small>
-        </button>
+    <div
+      :id="filtersId"
+      v-show="filtersOpen"
+      class="catalog-filters-panel"
+      role="region"
+      aria-label="素材搜索与筛选"
+      @keydown.esc.prevent.stop="closeFilters"
+    >
+      <div class="catalog-search-row">
+        <label class="catalog-search"
+          ><IconSearch /><input
+            ref="searchInput"
+            v-model="query"
+            type="search"
+            placeholder="搜索画面、风格、作者或提示词…"
+            aria-label="搜索灵感素材"
+        /></label>
       </div>
-      <div class="catalog-sources" role="group" aria-label="素材来源">
-        <span>来源</span
-        ><button type="button" :aria-pressed="!source" @click="selectSource('')">全部来源</button
-        ><button
-          v-for="item in sources"
-          :key="item.name"
-          type="button"
-          :aria-pressed="source === item.name"
-          @click="selectSource(item.name)"
-        >
-          {{ sourceLabel(item.name) }}<small>{{ item.count }}</small>
-        </button>
+      <div class="catalog-filter-stack">
+        <div class="catalog-categories" role="group" aria-label="灵感分类">
+          <span>题材</span
+          ><button type="button" :aria-pressed="!category" @click="selectCategory('')">全部</button
+          ><button
+            v-for="item in categories"
+            :key="item.name"
+            type="button"
+            :aria-pressed="category === item.name"
+            @click="selectCategory(item.name)"
+          >
+            {{ item.name }}<small>{{ item.count }}</small>
+          </button>
+        </div>
+        <div class="catalog-sources" role="group" aria-label="素材来源">
+          <span>来源</span
+          ><button type="button" :aria-pressed="!source" @click="selectSource('')">全部来源</button
+          ><button
+            v-for="item in sources"
+            :key="item.name"
+            type="button"
+            :aria-pressed="source === item.name"
+            @click="selectSource(item.name)"
+          >
+            {{ sourceLabel(item.name) }}<small>{{ item.count }}</small>
+          </button>
+        </div>
       </div>
     </div>
     <p v-if="error" class="inline-message error" role="alert">
@@ -185,6 +257,56 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   gap: 20px;
   min-width: 0;
 }
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.catalog-filter-toggle {
+  flex: none;
+}
+.catalog-filter-toggle > svg:last-child {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--motion-fast);
+}
+.catalog-filter-toggle > svg.expanded {
+  transform: rotate(180deg);
+}
+.catalog-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--blue-tint);
+  color: var(--blue);
+  font-size: 11px;
+}
+.catalog-filter-summary {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.catalog-result-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.catalog-filters-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
 .catalog-search-row {
   display: flex;
   align-items: center;
@@ -217,11 +339,6 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   color: var(--ink);
   font: inherit;
   font-size: 13px;
-}
-.catalog-search-row > span {
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
 }
 .catalog-filter-stack {
   display: grid;
@@ -326,8 +443,10 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   .catalog-search input {
     font-size: 16px;
   }
-  .catalog-search-row > span {
-    display: none;
+  .catalog-filter-summary {
+    flex-basis: 100%;
+    order: 1;
+    max-width: 100%;
   }
   .catalog-categories > span,
   .catalog-sources > span {

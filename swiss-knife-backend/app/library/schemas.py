@@ -1,4 +1,4 @@
-"""素材输入契约：后台导入与启动种子复用相同校验，模板变量仅作为普通文本字段。"""
+"""订阅来源、目录与私人配方的输入契约；远程提示词只作为普通文本处理。"""
 
 import re
 from typing import Literal
@@ -7,10 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-CATEGORIES = ("人像", "角色", "电商", "海报", "风景", "图像编辑")
-CATEGORY = Literal["人像", "角色", "电商", "海报", "风景", "图像编辑"]
 ASSET_KIND = Literal["person", "product", "scene", "style", "pose", "other"]
-STATUS = Literal["published", "draft"]
+STATUS = Literal["published", "hidden"]
 MAX_FIELDS = 24
 
 
@@ -28,15 +26,9 @@ class StrictInput(BaseModel):
         return value
 
 
-def validate_web_url(value: str, *, local: bool = False) -> str:
-    """来源只接受 HTTPS，封面额外接受受控站内目录；拒绝凭据、控制字符和路径穿越。"""
+def validate_web_url(value: str) -> str:
+    """目录只接受 HTTPS；拒绝嵌入凭据、控制字符和非法端口。"""
     if not value:
-        return value
-    if (
-        local
-        and re.fullmatch(r"/(?:library|showcase)/[a-zA-Z0-9_./-]+", value)
-        and ".." not in value
-    ):
         return value
     try:
         url = urlsplit(value)
@@ -50,7 +42,7 @@ def validate_web_url(value: str, *, local: bool = False) -> str:
     except ValueError:
         valid = False
     if not valid or any(char.isspace() or ord(char) < 32 for char in value):
-        raise ValueError("请使用安全的 HTTPS 来源地址或站内素材路径。")
+        raise ValueError("请使用安全的 HTTPS 来源地址。")
     return value
 
 
@@ -85,11 +77,11 @@ class TemplateField(StrictInput):
 
 
 class CatalogWrite(StrictInput):
-    """完整目录字段契约，管理员导入、更新合并和启动种子共同使用。"""
+    """完整目录字段契约，订阅同步与后台更新合并共同使用。"""
 
     title: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=2000)
-    category: CATEGORY
+    category: str = Field(min_length=1, max_length=40)
     tags: list[str] = Field(default_factory=list, max_length=30)
     prompt: str = Field(min_length=1, max_length=20000)
     fields: list[TemplateField] = Field(default_factory=list, max_length=MAX_FIELDS)
@@ -102,13 +94,13 @@ class CatalogWrite(StrictInput):
     license: str = Field(default="", max_length=180)
     source_id: str = Field(default="", max_length=250)
     source_revision: str = Field(default="", max_length=120)
-    status: STATUS = "draft"
+    status: STATUS = "published"
 
     @field_validator("cover_url")
     @classmethod
     def valid_cover(cls, value):
-        """封面可使用受控站内路径或安全 HTTPS 地址。"""
-        return validate_web_url(value, local=True)
+        """封面只使用远程 HTTPS 地址。"""
+        return validate_web_url(value)
 
     @field_validator("source_url")
     @classmethod
@@ -144,18 +136,20 @@ class CatalogRecord(CatalogWrite):
     id: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
 
 
-class ImportInput(StrictInput):
-    """管理员来源导入命令；HTTP 服务会强制将记录置为草稿。"""
+class SourceInput(StrictInput):
+    """管理员订阅配置；0 关闭定时更新，启停另外控制前台是否展示。"""
 
-    source: Literal["banana", "gpt-image", "youmind", "tdeh"]
-    records: list[CatalogRecord] = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=120)
+    url: str = Field(min_length=1, max_length=2000)
+    homepage: str = Field(default="", max_length=2000)
+    enabled: bool = True
+    sync_interval_hours: int = Field(default=24, ge=0, le=720)
 
-    @model_validator(mode="after")
-    def unique_ids(self):
-        """整批导入时拒绝重复 ID，避免同批记录的覆盖顺序影响结果。"""
-        if len({row.id for row in self.records}) != len(self.records):
-            raise ValueError("同一批次的 ID 不能重复。")
-        return self
+    @field_validator("url", "homepage")
+    @classmethod
+    def valid_url(cls, value):
+        """配置只接受 HTTPS；连接阶段还会校验公网地址并固定 DNS 结果。"""
+        return validate_web_url(value)
 
 
 class RecipeOptions(StrictInput):
@@ -222,7 +216,7 @@ class CatalogUpdate(StrictInput):
 
     title: str | None = Field(default=None, min_length=1, max_length=180)
     description: str | None = Field(default=None, max_length=2000)
-    category: CATEGORY | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=40)
     tags: list[str] | None = Field(default=None, max_length=30)
     prompt: str | None = Field(default=None, min_length=1, max_length=20000)
     fields: list[TemplateField] | None = Field(default=None, max_length=MAX_FIELDS)

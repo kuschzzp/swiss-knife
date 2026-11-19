@@ -1,16 +1,15 @@
 """后端 Web 启动入口：在 PyCharm 运行本文件，或在本目录执行 python main.py。
 
-首次开发可执行 --init-env 创建仅保存在本机的配置。生成任务由旁边的
+首次本地启动会自动创建缺失的 .env，--init-env 可单独生成配置。生成任务由旁边的
 run_worker.py 独立处理。本文件统一提供 Web 应用工厂和命令行启动，不在导入时
 连接数据库；开发重载子进程和隔离测试都使用同一个 create_app 工厂。
 """
 
 import argparse
+import logging
 import os
-import re
-import secrets
 from contextlib import asynccontextmanager
-from pathlib import Path
+from time import perf_counter
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -22,9 +21,16 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import admin
 from app.auth import routes as auth
+from app.core.bootstrap import prepare_runtime
+from app.core.configuration import configuration_error_fields
+from app.core.environment import initialize_environment
+from app.core.logging import configure_logging, log_event
+from app.core.paths import BACKEND_DIRECTORY
+from app.core.request_logging import RequestLoggingMiddleware
 from app.core.settings import Settings
 from app.generation import routes as public
 from app.generation.contracts import JobRejected
+from app.generation.maintenance import monitor_job_timeouts
 from app.library import admin_router as library_admin_router
 from app.library import router as library_router
 from app.media import routes as image_ops
@@ -32,38 +38,69 @@ from app.media import template_assets
 from app.persistence.database import build_engine, build_session_factory
 from app.persistence.schema import bootstrap_database
 
-BACKEND_DIRECTORY = Path(__file__).resolve().parent
-PROJECT_DIRECTORY = BACKEND_DIRECTORY.parent
+LOGGER = logging.getLogger("app.web")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """装配 Web 应用，供 Uvicorn 工厂模式与测试共用；数据库只在生命周期内连接。"""
-    settings = settings if settings is not None else Settings()
+    try:
+        settings = settings if settings is not None else Settings()
+    except Exception as error:
+        log_event(
+            LOGGER,
+            logging.ERROR,
+            "config.invalid",
+            "Web 工厂无法读取运行配置",
+            exc_info=True,
+            **configuration_error_fields(error),
+        )
+        # 重载子进程也会重新读.env；禁止未捕获ValidationError直接回显原始配置值。
+        raise RuntimeError("运行配置无效，请检查根目录.env和config.invalid日志事件。") from None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """启动时校验配置、迁移数据库，结束时释放引擎；初始化失败也必须关闭连接池。"""
-        settings.validate_runtime()
-        engine = build_engine(settings.database_url)
+        started = perf_counter()
+        engine = None
+        log_event(LOGGER, logging.INFO, "web.starting", "Web 正在初始化数据库与内置数据")
         try:
+            settings.validate_runtime()
+            engine = build_engine(settings.database_url, settings.database_type)
             bootstrap_database(engine, settings)
             app.state.session_factory = build_session_factory(engine)
-            yield
+            log_event(
+                LOGGER,
+                logging.INFO,
+                "web.ready",
+                "Web 初始化完成，可以接收请求",
+                database_backend=engine.dialect.name,
+                media_root=settings.media_root,
+                duration_ms=(perf_counter() - started) * 1000,
+            )
+            async with monitor_job_timeouts(app.state.session_factory, settings):
+                yield
+        except Exception as error:
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "web.lifecycle_failed",
+                "Web 初始化或运行生命周期失败",
+                exc_info=True,
+                duration_ms=(perf_counter() - started) * 1000,
+                **configuration_error_fields(error),
+            )
+            raise
         finally:
-            engine.dispose()
+            if engine is not None:
+                engine.dispose()
+            log_event(LOGGER, logging.INFO, "web.stopped", "Web 已释放数据库连接并停止")
 
     app = FastAPI(title="折光", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.host_names, www_redirect=False)
 
-    @app.middleware("http")
-    async def response_headers(request: Request, call_next):
-        """禁止浏览器猜测内容类型，并阻止包含身份或私有图片的 API 响应被共享缓存。"""
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path.startswith("/api/"):
-            response.headers["Cache-Control"] = "private, no-store"
-        return response
+    # 放在 Host 中间件外层，让拒绝请求也有编号、状态和耗时；响应头统一在这里补齐。
+    app.add_middleware(RequestLoggingMiddleware)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc: StarletteHTTPException):
@@ -81,6 +118,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """把提交用例的业务异常转换成 HTTP 错误，保持生成模块无需依赖 FastAPI。"""
         return JSONResponse({"error": str(exc)}, status_code=exc.status)
 
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, _exc: Exception):
+        """框架最外层生成安全500响应；保留原异常传播并补齐与控制台对应的请求编号。"""
+        headers = {
+            "X-Request-ID": getattr(request.state, "request_id", ""),
+            "X-Content-Type-Options": "nosniff",
+        }
+        if request.url.path.startswith("/api/"):
+            headers["Cache-Control"] = "private, no-store"
+        return JSONResponse(
+            {"error": "服务暂时异常，请稍后重试。"}, status_code=500, headers=headers
+        )
+
     @app.get("/healthz/")
     def health(request: Request):
         """主动执行轻量数据库查询，避免只检查进程存活却忽略数据库不可用。"""
@@ -88,6 +138,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with request.app.state.session_factory() as db:
                 db.execute(text("SELECT 1"))
         except DBAPIError:
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "database.health_failed",
+                "健康检查发现数据库不可用",
+                exc_info=True,
+            )
             return JSONResponse({"error": "数据库暂不可用。"}, status_code=503)
         return {"status": "ok"}
 
@@ -101,48 +158,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-def initialize_environment(destination: Path = PROJECT_DIRECTORY / ".env") -> None:
-    """生成可直接本地开发的私有配置，保留现有配置、避免默认共享密码。
-
-    文件用独占创建和 0600 权限写入，已存在时拒绝覆盖。这里仅创建配置；
-    数据库与初始管理员仍由应用现有生命周期统一初始化。
-    """
-    from cryptography.fernet import Fernet
-
-    template = (PROJECT_DIRECTORY / ".env.example").read_text(encoding="utf-8")
-    values = {
-        "DATABASE_URL": "sqlite:///./studio.sqlite3",
-        "STUDIO_SECRET_KEY": secrets.token_urlsafe(48),
-        "STUDIO_CHANNEL_KEY": Fernet.generate_key().decode(),
-        "STUDIO_ADMIN_USERNAME": "studio-admin",
-        "STUDIO_ADMIN_PASSWORD": secrets.token_urlsafe(18),
-    }
-    for key, value in values.items():
-        template = re.sub(rf"^{key}=.*$", f"{key}={value}", template, flags=re.MULTILINE)
-    descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
-            output.write(template)
-    except Exception:
-        destination.unlink(missing_ok=True)
-        raise
-
-
 def main() -> None:
     """解析本地启动参数，固定工作目录后交给 Uvicorn 管理应用生命周期。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help="监听地址，默认仅本机")
     parser.add_argument("--port", default=8000, type=int, help="HTTP端口，默认8000")
     parser.add_argument("--reload", action="store_true", help="开发时监听代码变化并重启")
-    parser.add_argument("--init-env", action="store_true", help="首次创建本机.env，不启动服务")
+    parser.add_argument("--init-env", action="store_true", help="可选：仅创建本机.env，不启动服务")
     options = parser.parse_args()
     if options.init_env:
+        configure_logging(service="web")
         try:
             initialize_environment()
         except FileExistsError:
             parser.error("根目录.env已存在，已保留原配置；如需调整请直接编辑该文件。")
-        print("已创建根目录.env。初始管理员账号与随机密码请在本机.env中查看。")
-        print("现在可以在后端目录运行 main.py 启动Web，再运行 run_worker.py。")
+        except Exception:
+            log_event(
+                LOGGER, logging.ERROR, "config.create_failed", "无法创建本机配置文件", exc_info=True
+            )
+            raise SystemExit(1) from None
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "config.created",
+            "已创建根目录.env，管理员账号与随机密码请在本机该文件中查看；接下来启动Web和Worker",
+        )
         return
     if not 1 <= options.port <= 65535:
         parser.error("端口必须在1到65535之间。")
@@ -151,13 +191,22 @@ def main() -> None:
     os.chdir(BACKEND_DIRECTORY)
     import uvicorn
 
-    try:
-        Settings().validate_runtime()
-    except RuntimeError as error:
-        parser.error(f"启动配置未准备好：{error}。首次使用可执行 --init-env。")
+    settings, config = prepare_runtime("web")
+    log_event(
+        LOGGER,
+        logging.INFO,
+        "web.launching",
+        "准备启动 Web 监听",
+        host=options.host,
+        port=options.port,
+        reload=options.reload,
+        working_directory=BACKEND_DIRECTORY,
+    )
     uvicorn.run(
         "main:create_app",
         factory=True,
+        log_config=config,
+        access_log=False,
         app_dir=str(BACKEND_DIRECTORY),
         host=options.host,
         port=options.port,

@@ -26,11 +26,12 @@ RUN uv sync --locked --no-dev --no-cache \
     && mkdir -p /app/media /opt/models \
     && chown studio:studio /app/media /opt/models
 
-# app/ 内包含业务代码及素材目录的 JSON 元数据。
+# app/ 内包含业务代码及素材订阅源配置；第三方素材在运行时同步到数据库。
 # .env、虚拟环境、用户数据库与媒体已由根目录 .dockerignore 排除出构建上下文。
 COPY swiss-knife-backend/app/ app/
 
 # 本地与容器共用后端根目录的两个入口，避免维护两套启动流程。
+# 镜像不复制 .env.example；Compose 已注入完整配置时，入口不会尝试在镜像中创建 .env。
 COPY swiss-knife-backend/main.py swiss-knife-backend/run_worker.py ./
 
 # 某些本地推理库会写用户缓存，固定到非 root 用户可写的主目录。

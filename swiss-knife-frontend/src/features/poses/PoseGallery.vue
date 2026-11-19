@@ -36,7 +36,6 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
     <header class="pose-gallery-heading">
       <div>
         <h1>姿势图库</h1>
-        <p>选一个动作开始，也可以创建自己的姿势。</p>
       </div>
       <button class="button primary" type="button" :disabled="busy" @click="emit('create')">
         <IconPlus />新增姿势
@@ -190,12 +189,6 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
   letter-spacing: -0.6px;
   font-weight: 650;
 }
-.pose-gallery-heading p {
-  margin-top: 7px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--muted);
-}
 .pose-gallery-heading > .button {
   flex: none;
 }
@@ -335,10 +328,6 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
   }
   .pose-gallery-heading h1 {
     font-size: 20px;
-  }
-  .pose-gallery-heading p {
-    max-width: 180px;
-    font-size: 11px;
   }
   .pose-gallery-heading .button {
     min-height: 40px;

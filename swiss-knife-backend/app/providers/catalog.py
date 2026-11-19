@@ -1,13 +1,14 @@
 """按协议发现模型目录；发现不会启用模型，也不代表生图权限已验证。"""
 
-import json
+import logging
 import re
 from time import monotonic
 
-import httpx
+from app.core.logging import log_context, log_event
+from app.providers.sdk import call_sdk
+from app.providers.types import ProviderError
 
-from app.providers.presets import hints_for_protocol
-from app.providers.transport import read_bounded
+LOGGER = logging.getLogger(__name__)
 
 MAX_CATALOG_BYTES = 4 * 1024 * 1024
 MAX_CATALOG_MODELS = 2000
@@ -19,68 +20,56 @@ class CatalogError(Exception):
     pass
 
 
-def discover_catalog(base_url: str, api_key: str, protocol: str = "openai") -> dict:
-    """按协议读取远程或内置目录；远程分页共享总字节、数量与时间限制，避免无限分页和过大响应。"""
-    if protocol in {"qwen_image", "seedream"}:
-        return {
-            "models": [
-                {"upstream_model": name, "image_candidate": True}
-                for name in hints_for_protocol(protocol)
-            ],
-            "source": "builtin",
-            "notice": "内置参考列表：没有向上游验证密钥或模型权限，请在厂商控制台核对并按需手动添加。",
-        }
-    if protocol not in {"openai", "siliconflow", "gemini"}:
+def _discover_catalog(base_url: str, api_key: str, protocol: str = "openai") -> dict:
+    """按协议读取远程目录；所有分页共享字节、数量与时间限制。"""
+    if protocol not in {"openai", "gemini"}:
         raise CatalogError("当前协议不支持模型目录。")
-    headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
-    headers.update(
-        {"x-goog-api-key": api_key}
-        if protocol == "gemini"
-        else {"Authorization": f"Bearer {api_key}"}
-    )
     records = []
-    token = None
     tokens = set()
     deadline = monotonic() + 20
-    remaining = MAX_CATALOG_BYTES
+
+    async def load(client, state):
+        # 两类模型目录都使用官方资源接口；Google的Pager负责后续pageToken序列化。
+        pager = (
+            await client.models.list(config={"page_size": 200})
+            if protocol == "gemini"
+            else await client.models.list()
+        )
+        for page_index in range(10):
+            payload = state.payload
+            batch = (
+                payload.get("models" if protocol == "gemini" else "data")
+                if isinstance(payload, dict)
+                else None
+            )
+            if not isinstance(batch, list) or len(records) + len(batch) > MAX_CATALOG_MODELS:
+                raise ProviderError("渠道返回了无效或过大的模型目录。")
+            records.extend(batch)
+            token = payload.get("nextPageToken") if protocol == "gemini" else None
+            if not token:
+                return
+            if not isinstance(token, str) or len(token) > 2048 or token in tokens:
+                raise ProviderError("模型目录分页无效。")
+            tokens.add(token)
+            if page_index == 9:
+                raise ProviderError("模型目录分页过多，请手动配置模型。")
+            await pager.next_page()
+        raise ProviderError("模型目录分页过多，请手动配置模型。")
+
     try:
-        with httpx.Client(
-            timeout=httpx.Timeout(15, connect=5), trust_env=False, follow_redirects=False
-        ) as client:
-            for _ in range(10):
-                with client.stream(
-                    "GET",
-                    base_url.rstrip("/") + "/models",
-                    headers=headers,
-                    params={"pageSize": 200, **({"pageToken": token} if token else {})}
-                    if protocol == "gemini"
-                    else None,
-                ) as response:
-                    if response.status_code in {401, 403}:
-                        raise CatalogError("渠道鉴权失败，请检查 API Key。")
-                    if not response.is_success:
-                        raise CatalogError(f"渠道未能返回模型目录（HTTP {response.status_code}）。")
-                    data = read_bounded(response, remaining, deadline)
-                    remaining -= len(data)
-                    payload = json.loads(data)
-                batch = (
-                    payload.get("models" if protocol == "gemini" else "data")
-                    if isinstance(payload, dict)
-                    else None
-                )
-                if not isinstance(batch, list) or len(records) + len(batch) > MAX_CATALOG_MODELS:
-                    raise CatalogError("渠道返回了无效或过大的模型目录。")
-                records.extend(batch)
-                token = payload.get("nextPageToken") if protocol == "gemini" else None
-                if not token:
-                    break
-                if not isinstance(token, str) or len(token) > 2048 or token in tokens:
-                    raise CatalogError("模型目录分页无效。")
-                tokens.add(token)
-            else:
-                raise CatalogError("模型目录分页过多，请手动配置模型。")
-    except (httpx.HTTPError, ValueError, RecursionError) as exc:
-        raise CatalogError("无法读取渠道模型目录，请检查地址和网络。") from exc
+        call_sdk(
+            protocol,
+            "models.list",
+            base_url,
+            api_key,
+            {},
+            load,
+            deadline=deadline,
+            maximum=MAX_CATALOG_BYTES,
+            catalog=True,
+        )
+    except ProviderError as exc:
+        raise CatalogError(exc.message) from None
     models = {}
     for record in records:
         model_id = (
@@ -109,8 +98,38 @@ def discover_catalog(base_url: str, api_key: str, protocol: str = "openai") -> d
     return {
         "models": list(models.values()),
         "source": "remote",
-        "notice": "来自上游模型目录；是否支持生图和各项参数仍需按模型文档确认。",
+        "notice": "已读取目录，生图权限需另行确认。",
     }
+
+
+def discover_catalog(base_url: str, api_key: str, protocol: str = "openai") -> dict:
+    """为模型发现记录来源、数量和总耗时，不打印渠道地址、认证头或分页令牌。"""
+    started = monotonic()
+    with log_context(protocol=protocol):
+        log_event(LOGGER, logging.INFO, "provider.catalog_started", "开始读取渠道模型目录")
+        try:
+            catalog = _discover_catalog(base_url, api_key, protocol)
+        except Exception:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "provider.catalog_failed",
+                "渠道模型目录读取失败",
+                exc_info=True,
+                reason="catalog_read_failed",
+                duration_ms=round((monotonic() - started) * 1000, 2),
+            )
+            raise
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "provider.catalog_completed",
+            "渠道模型目录读取完成",
+            source=catalog["source"],
+            model_count=len(catalog["models"]),
+            duration_ms=round((monotonic() - started) * 1000, 2),
+        )
+        return catalog
 
 
 def discover_models(base_url: str, api_key: str, protocol: str = "openai") -> list[dict]:

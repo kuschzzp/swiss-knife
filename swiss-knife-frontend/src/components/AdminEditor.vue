@@ -1,17 +1,11 @@
 <script setup lang="ts">
-/** 渠道与传统模板的编辑用例弹窗；维护独立草稿及临时示例图，完成后才通知管理台刷新。 */
+/** 模板编辑与删除确认入口；渠道基础编辑委托独立抽屉，避免维护重复草稿。 */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash, IconX } from '@tabler/icons-vue'
 import { adminApi } from '../admin-api'
-import type {
-  AdminChannel,
-  AdminEditorSelection,
-  AdminTemplate,
-  ChannelInput,
-  TemplateInput,
-} from '../admin-api'
+import type { AdminChannel, AdminEditorSelection, AdminTemplate, TemplateInput } from '../admin-api'
 import StudioCheck from './StudioCheck.vue'
-import ChannelFields from '../features/admin/components/ChannelFields.vue'
+import ChannelEditorDrawer from '../features/admin/components/ChannelEditorDrawer.vue'
 import PromptEditor from './PromptEditor.vue'
 import { useObjectUrl } from '../shared/useObjectUrl'
 
@@ -42,15 +36,6 @@ const title = computed(
 )
 const channelItem = props.selection.section === 'channels' ? props.selection.item : null
 const templateItem = props.selection.section === 'templates' ? props.selection.item : null
-const channel = ref<ChannelInput>({
-  name: channelItem?.name ?? '',
-  protocol: channelItem?.protocol ?? 'openai',
-  base_url: channelItem?.base_url ?? '',
-  priority: channelItem?.priority ?? 0,
-  api_key: '',
-  reference_field: channelItem?.reference_field ?? 'image',
-  enabled: channelItem?.enabled ?? true,
-})
 const template = ref<TemplateInput>({
   name: templateItem?.name ?? '',
   category: templateItem?.category ?? '',
@@ -120,20 +105,12 @@ async function submit(event: SubmitEvent) {
       if (live) emit('saved', `已删除${label.value}。`)
       return
     }
-    const body =
-      section === 'channels'
-        ? {
-            ...channel.value,
-            name: channel.value.name.trim(),
-            base_url: channel.value.base_url.trim(),
-            api_key: channel.value.api_key.trim(),
-          }
-        : {
-            ...template.value,
-            name: template.value.name.trim(),
-            category: template.value.category.trim(),
-            prompt: template.value.prompt.trim(),
-          }
+    const body = {
+      ...template.value,
+      name: template.value.name.trim(),
+      category: template.value.category.trim(),
+      prompt: template.value.prompt.trim(),
+    }
     const saved = await adminApi<AdminChannel | AdminTemplate>(
       savedRecord.value ? `${section}/${savedRecord.value.id}/` : `${section}/`,
       savedRecord.value ? 'PUT' : 'POST',
@@ -171,7 +148,7 @@ async function submit(event: SubmitEvent) {
 }
 onMounted(() => {
   opener = document.activeElement as HTMLElement
-  dialog.value?.showModal()
+  if (props.selection.section !== 'channels' || props.selection.removing) dialog.value?.showModal()
 })
 onUnmounted(() => {
   live = false
@@ -181,7 +158,14 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <ChannelEditorDrawer
+    v-if="selection.section === 'channels' && !selection.removing"
+    :item="channelItem"
+    @close="emit('close')"
+    @saved="emit('saved', $event)"
+  />
   <dialog
+    v-else
     ref="dialog"
     class="admin-dialog"
     :class="{
@@ -212,93 +196,84 @@ onUnmounted(() => {
         <div v-if="selection.removing" class="admin-delete-message">
           <p>确定删除「{{ selection.item?.name }}」？</p>
           <p v-if="selection.section === 'channels'">
-            请先移除该渠道关联的模型。停用渠道可保留模型配置。
+            将同时删除该渠道的密钥和全部本地模型配置，历史生成记录与图片会保留。有待处理任务时需等待任务结束后再删除。此操作无法撤销。
           </p>
           <p v-else>模板和示例图将从模板库中移除。</p>
         </div>
         <fieldset v-else class="admin-form-fields" :disabled="busy">
-          <ChannelFields
-            v-if="selection.section === 'channels'"
-            v-model="channel"
-            :item="channelItem"
-            :busy="busy"
-          />
-          <template v-else>
-            <div class="admin-template-form-main admin-field-wide">
-              <div class="admin-template-fields">
-                <div class="admin-form-fields">
-                  <label
-                    >模板名称<input
-                      v-model="template.name"
-                      required
-                      maxlength="100"
-                      placeholder="例如 产品陈列"
-                      autofocus /></label
-                  ><label
-                    >分类<input
-                      v-model="template.category"
-                      required
-                      maxlength="60"
-                      placeholder="例如 商品"
-                  /></label>
-                </div>
-                <PromptEditor
-                  id="admin-template-prompt"
-                  ref="promptEditor"
-                  v-model="template.prompt"
-                  label="模板提示词"
-                  placeholder="用 Markdown 组织主体、风格、构图与细节要求…"
-                  :disabled="busy"
-                  :min-height="340"
-                />
+          <div class="admin-template-form-main admin-field-wide">
+            <div class="admin-template-fields">
+              <div class="admin-form-fields">
+                <label
+                  >模板名称<input
+                    v-model="template.name"
+                    required
+                    maxlength="100"
+                    placeholder="例如 产品陈列"
+                    autofocus /></label
+                ><label
+                  >分类<input
+                    v-model="template.category"
+                    required
+                    maxlength="60"
+                    placeholder="例如 商品"
+                /></label>
               </div>
-              <aside class="admin-template-cover-editor">
-                <span class="admin-field-label">示例图</span
-                ><button
-                  class="admin-cover-upload"
-                  type="button"
-                  :disabled="busy"
-                  @click="fileInput?.click()"
-                >
-                  <img v-if="exampleUrl" :src="exampleUrl" alt="模板示例图预览" /><span v-else
-                    ><IconPhotoPlus /><strong>上传示例图</strong
-                    ><small>PNG / JPEG / WebP · 10 MB 内</small></span
-                  ><span v-if="exampleUrl" class="admin-cover-change">更换示例图</span></button
-                ><input
-                  ref="fileInput"
-                  class="file-input"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  aria-label="上传模板示例图"
-                  @change="chooseFile"
-                /><button
-                  v-if="exampleUrl"
-                  class="admin-button"
-                  type="button"
-                  :disabled="busy"
-                  @click="clearImage"
-                >
-                  <IconTrash /> 移除示例图
-                </button>
-                <p class="admin-form-hint">未上传示例图时，前台显示空白封面占位。</p>
-              </aside>
+              <PromptEditor
+                id="admin-template-prompt"
+                ref="promptEditor"
+                v-model="template.prompt"
+                label="模板提示词"
+                placeholder="用 Markdown 组织主体、风格、构图与细节要求…"
+                :disabled="busy"
+                :min-height="340"
+              />
             </div>
-            <label
-              >显示顺序<input
-                v-model.number="template.order"
-                type="number"
-                min="0"
-                max="2147483647"
-                step="1"
-                required
-            /></label>
-            <div class="admin-checks">
-              <StudioCheck v-model="template.enabled" :disabled="busy">启用模板</StudioCheck
-              ><StudioCheck v-model="template.requires_reference" :disabled="busy"
-                >需要参考图</StudioCheck
+            <aside class="admin-template-cover-editor">
+              <span class="admin-field-label">示例图</span
+              ><button
+                class="admin-cover-upload"
+                type="button"
+                :disabled="busy"
+                @click="fileInput?.click()"
               >
-            </div>
-          </template>
+                <img v-if="exampleUrl" :src="exampleUrl" alt="模板示例图预览" /><span v-else
+                  ><IconPhotoPlus /><strong>上传示例图</strong
+                  ><small>PNG / JPEG / WebP · 10 MB 内</small></span
+                ><span v-if="exampleUrl" class="admin-cover-change">更换示例图</span></button
+              ><input
+                ref="fileInput"
+                class="file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="上传模板示例图"
+                @change="chooseFile"
+              /><button
+                v-if="exampleUrl"
+                class="admin-button"
+                type="button"
+                :disabled="busy"
+                @click="clearImage"
+              >
+                <IconTrash /> 移除示例图
+              </button>
+            </aside>
+          </div>
+          <label
+            >显示顺序<input
+              v-model.number="template.order"
+              type="number"
+              min="0"
+              max="2147483647"
+              step="1"
+              required
+          /></label>
+          <div class="admin-checks">
+            <StudioCheck v-model="template.enabled" :disabled="busy">启用模板</StudioCheck
+            ><StudioCheck v-model="template.requires_reference" :disabled="busy"
+              >需要参考图</StudioCheck
+            >
+          </div>
         </fieldset>
         <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
           {{ error }}
@@ -319,15 +294,7 @@ onUnmounted(() => {
           :disabled="busy"
           type="submit"
         >
-          {{
-            busy
-              ? '处理中…'
-              : selection.removing
-                ? '确认删除'
-                : selection.section === 'channels'
-                  ? '保存并管理模型'
-                  : '保存模板'
-          }}
+          {{ busy ? '处理中…' : selection.removing ? '确认删除' : '保存模板' }}
         </button>
       </footer>
     </form>

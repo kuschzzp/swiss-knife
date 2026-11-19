@@ -155,7 +155,6 @@ onUnmounted(() => {
             <IconPhoto aria-hidden="true" /><strong>处理结果会显示在这里</strong>
           </div>
         </div>
-        <p class="editor-note">{{ resultUrl ? 'PNG 图片' : '处理后的图片可下载为 PNG' }}</p>
       </section>
     </div>
 

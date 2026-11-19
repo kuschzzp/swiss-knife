@@ -60,7 +60,7 @@ export interface PromptTemplate {
   example_image_url: string | null
 }
 
-/** uncertain代表上游执行结果不明确；界面不得把它当作可安全自动重试的确定失败。 */
+/** uncertain 仅兼容历史响应，界面统一显示失败；服务端会收敛为 failed。 */
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'uncertain'
 
 export interface JobImage {

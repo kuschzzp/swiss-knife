@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query, Response
 
-from app.library import catalog
+from app.library import catalog, media
 from app.library.models import CatalogFavorite
 from app.library.routes.dependencies import Account, Db, ItemId, mutation
 
@@ -44,3 +44,19 @@ def favorite(item_id: ItemId, db: Db, user: Account):
 def unfavorite(item_id: ItemId, db: Db, user: Account):
     """取消当前用户对指定条目的收藏；通过服务保持重复请求幂等，不影响其他用户。"""
     return catalog.favorite_item(db, user.id, item_id, False)
+
+
+@router.post("/items/{item_id}/references/{index}/", dependencies=mutation)
+def add_reference(
+    item_id: ItemId,
+    index: Annotated[int, Path(ge=0, le=7)],
+    db: Db,
+    user: Account,
+):
+    """按需返回经过校验的图片字节，前端转换为 File 后沿用正常上传流程。"""
+    image = media.reference_image(db, item_id, index)
+    return Response(
+        content=image.data,
+        media_type=image.content_type,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )

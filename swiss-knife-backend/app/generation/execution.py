@@ -16,12 +16,13 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.auth.challenges import clean_expired_challenges
+from app.core.logging import log_context, log_event
 from app.core.security import decrypt_key
 from app.core.settings import Settings
 from app.generation.constants import RETENTION
 from app.generation.quota import settle_quota
 from app.generation.retention import (
-    UNCERTAIN_MESSAGE,
+    FAILED_MESSAGE,
     clean_expired_jobs,
     clean_orphan_directories,
     clean_stale_jobs,
@@ -56,6 +57,17 @@ def claim_job(db: Session) -> Job | None:
     job.status = Job.Status.RUNNING
     job.started_at = utc_now()
     db.commit()
+    log_event(
+        LOGGER,
+        logging.INFO,
+        "job.claimed",
+        "Worker已领取生成任务",
+        job_id=str(job.id),
+        channel_id=str(job.channel_id),
+        model=job.upstream_model,
+        user_id=str(job.user_id),
+        requested_count=job.count,
+    )
     return job
 
 
@@ -68,30 +80,66 @@ def mark_finished(
 ) -> bool:
     """在新事务内锁定任务并写入终态。
 
-    只允许运行中任务完成一次；确定结果按已保存张数结算，不确定结果保持
-    原额度预留，防止错误释放额度后再次触发可能重复计费的请求。"""
+    只允许运行中任务完成一次；按实际保存张数结算额度。没有图片即失败并
+    释放预留，旧调用方传入 uncertain 时也统一转为失败，不新增待确认终态。"""
+    if status == Job.Status.UNCERTAIN:
+        status = Job.Status.FAILED
     with factory.begin() as db:
         current = db.scalar(select(Job).where(Job.id == job.id).with_for_update())
         if current is None or current.status != Job.Status.RUNNING:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "job.settlement_skipped",
+                "任务已结束或不存在，跳过重复结算",
+                job_id=str(job.id),
+                status=status,
+                reason="not_running",
+            )
             return False
-        if status != Job.Status.UNCERTAIN:
-            settle_quota(db, current, len(assets))
+        settle_quota(db, current, len(assets))
         db.add_all(assets)
         now = utc_now()
         current.status = status
         current.error = error[:500]
         current.finished_at = now
         current.expires_at = now + RETENTION
+    log_event(
+        LOGGER,
+        logging.INFO if status == Job.Status.SUCCEEDED else logging.WARNING,
+        "job.settled",
+        "生成任务终态已保存",
+        job_id=str(job.id),
+        status=status,
+        requested_count=job.count,
+        generated_count=len(assets),
+        partial=status == Job.Status.SUCCEEDED and len(assets) < job.count,
+        quota_settlement="settled",
+    )
     return True
 
 
 def submit_to_channel(job: Job, settings: Settings):
     """读取当前渠道配置与任务参考图，转换为统一提供商契约；不在这里选择或重试渠道。"""
     if not job.user.is_active:
+        log_event(
+            LOGGER,
+            logging.WARNING,
+            "job.channel_rejected",
+            "生成账号已停用",
+            reason="inactive_user",
+        )
         raise ProviderError("该账号已停用，生成任务已取消。")
 
     channel = job.channel
     if channel is None or not channel.enabled or not channel.api_key_ciphertext:
+        log_event(
+            LOGGER,
+            logging.WARNING,
+            "job.channel_rejected",
+            "生图渠道不可用",
+            reason="unavailable_channel",
+        )
         raise ProviderError("生图渠道已停用，请重新选择模型。")
 
     try:
@@ -107,6 +155,15 @@ def submit_to_channel(job: Job, settings: Settings):
             )
         ]
     except (ValueError, OSError, KeyError) as exc:
+        log_event(
+            LOGGER,
+            logging.ERROR,
+            "job.input_unavailable",
+            "无法读取任务参考图或渠道加密配置",
+            exc_info=True,
+            reason="reference_or_channel_unreadable",
+            errno=getattr(exc, "errno", None),
+        )
         raise ProviderError("无法读取参考图或渠道配置，请检查后重试。") from exc
 
     return generate_images(
@@ -119,6 +176,7 @@ def submit_to_channel(job: Job, settings: Settings):
         count=job.count,
         quality=job.quality,
         background=job.background,
+        timeout_seconds=settings.generation_timeout_seconds,
         **(
             {"references": references}
             if len(references) > 1
@@ -126,30 +184,64 @@ def submit_to_channel(job: Job, settings: Settings):
                 "reference": references[0] if references else None,
             }
         ),
-        reference_field=channel.reference_field,
     )
 
 
-def process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -> None:
+def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -> None:
     """执行一次已领取任务，安全保存结果并尝试终态结算。
 
-    上游返回成功仍可能写盘失败，因此只用成功落盘的图片结算。明确失败可
-    结束任务；网络或提交结果未知时标记 uncertain，禁止隐式重复调用上游。"""
+    上游返回成功仍可能写盘失败，因此只用成功落盘的图片结算。超时、异常
+    或没有可读取图片均结束为失败；仅用户点击重新生成时创建新请求。"""
     assets = []
+    succeeded = False
+
+    def expired():
+        """网络之外的解码、写盘也计入总等待时间，不能接受超时后才拿到的图片。"""
+        return job.started_at is not None and utc_now() >= job.started_at + timedelta(
+            seconds=settings.generation_timeout_seconds
+        )
+
     try:
         try:
             results = submit_to_channel(job, settings)
         except ProviderUncertain as exc:
-            mark_finished(factory, job, Job.Status.UNCERTAIN, exc.message)
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "job.provider_failed",
+                "上游未返回可用图片，任务失败并释放预留额度",
+                reason="provider_uncertain",
+                error_type=type(exc).__name__,
+            )
+            # 适配器已经完成上游错误脱敏，不能再将具体原因替换成通用失败文案。
+            mark_finished(factory, job, Job.Status.FAILED, exc.message or FAILED_MESSAGE)
             return
         except ProviderError as exc:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "job.provider_failed",
+                "上游生成确定失败，按实际成功张数结算",
+                reason="provider_rejected",
+                error_type=type(exc).__name__,
+            )
             mark_finished(factory, job, Job.Status.FAILED, exc.message)
             return
         except Exception:
-            LOGGER.exception("Unexpected provider error on job %s", job.id)
-            mark_finished(factory, job, Job.Status.UNCERTAIN, UNCERTAIN_MESSAGE)
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "job.provider_exception",
+                "生图调用发生未预期异常，任务失败并释放预留额度",
+                exc_info=True,
+                reason="unexpected_provider_error",
+            )
+            mark_finished(factory, job, Job.Status.FAILED, FAILED_MESSAGE)
             return
 
+        if expired():
+            mark_finished(factory, job, Job.Status.FAILED, "生成超时，请点击“重新生成”再次尝试。")
+            return
         try:
             for position, image in enumerate(results[: job.count]):
                 asset = GeneratedAsset(
@@ -163,19 +255,30 @@ def process_job(factory: sessionmaker[Session], settings: Settings, job: Job) ->
                     raise ValueError("Unsupported output format")
                 write_private_file(asset_path(settings.media_root, asset), image.data)
                 assets.append(asset)
-        except (OSError, ValueError):
-            LOGGER.exception("Cannot store generated assets for job %s", job.id)
-        if assets:
+        except Exception as exc:
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "job.storage_failed",
+                "生成结果保存失败",
+                exc_info=True,
+                generated_count=len(assets),
+                errno=getattr(exc, "errno", None),
+            )
+        if expired():
+            mark_finished(factory, job, Job.Status.FAILED, "生成超时，请点击“重新生成”再次尝试。")
+        elif assets:
             message = (
                 "部分图片未生成或保存成功，额度已按成功张数结算。"
                 if len(assets) < job.count
                 else ""
             )
             if mark_finished(factory, job, Job.Status.SUCCEEDED, message, assets):
+                succeeded = True
                 assets.clear()
         else:
             mark_finished(
-                factory, job, Job.Status.UNCERTAIN, "上游返回的图片无法保存，结果待确认。"
+                factory, job, Job.Status.FAILED, "生成图片保存失败，请点击“重新生成”再次尝试。"
             )
     except DBAPIError:
         # COMMIT 响应丢失时元数据可能已提交，不能误删已经属于成功任务的图片。
@@ -184,20 +287,83 @@ def process_job(factory: sessionmaker[Session], settings: Settings, job: Job) ->
     finally:
         for asset in assets:
             remove_file(asset_path(settings.media_root, asset))
-        for path in reference_paths(settings.media_root, job):
-            remove_file(path)
+        # 失败时保留原参考图供一键重试；七日清理仍会统一删除整个任务目录。
+        if succeeded:
+            for path in reference_paths(settings.media_root, job):
+                remove_file(path)
+
+
+def process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -> None:
+    """为同一任务的渠道、图片落盘和终态日志绑定关联标识，并记录完整处理耗时。"""
+    started = monotonic()
+    with log_context(
+        job_id=str(job.id),
+        channel_id=str(job.channel_id),
+        user_id=str(job.user_id),
+        model=job.upstream_model,
+        submission_id=str(job.request_id),
+    ):
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "job.processing_started",
+            "开始处理生成任务",
+            requested_count=job.count,
+            reference_count=len(job.reference_images)
+            if isinstance(job.reference_images, list) and job.reference_images
+            else int(bool(job.reference_extension)),
+        )
+        try:
+            _process_job(factory, settings, job)
+        except Exception:
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "job.processing_failed",
+                "任务执行或终态结算异常",
+                exc_info=True,
+                duration_ms=round((monotonic() - started) * 1000, 2),
+            )
+            raise
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "job.processing_finished",
+            "本次任务处理已结束",
+            duration_ms=round((monotonic() - started) * 1000, 2),
+        )
 
 
 def clean_storage(factory, settings) -> None:
     """统一清理任务媒体、认证限流、会话和验证码；长期素材不在范围内。"""
+    started = monotonic()
     now = utc_now()
-    clean_stale_jobs(factory, settings.media_root, now)
+    clean_stale_jobs(
+        factory,
+        settings.media_root,
+        now,
+        timeout_seconds=settings.generation_timeout_seconds,
+        queue_timeout_seconds=settings.queue_timeout_seconds,
+    )
     with factory.begin() as db:
         clean_expired_jobs(db, settings.media_root, now)
         clean_orphan_directories(db, settings.media_root, now)
         clean_expired_challenges(db, now)
-        db.execute(delete(AuthAttempt).where(AuthAttempt.window_start < now - timedelta(days=1)))
-        db.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
+        attempts = db.execute(
+            delete(AuthAttempt).where(AuthAttempt.window_start < now - timedelta(days=1))
+        )
+        sessions = db.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
+    removed_attempts = max(attempts.rowcount, 0)
+    removed_sessions = max(sessions.rowcount, 0)
+    log_event(
+        LOGGER,
+        logging.INFO if removed_attempts or removed_sessions else logging.DEBUG,
+        "cleanup.authentication_completed",
+        "认证过期数据清理完成",
+        auth_attempts_removed=removed_attempts,
+        sessions_removed=removed_sessions,
+        duration_ms=round((monotonic() - started) * 1000, 2),
+    )
 
 
 def process_next_job(factory, settings) -> bool:
@@ -213,16 +379,41 @@ def process_next_job(factory, settings) -> bool:
 def run_worker(factory, settings) -> None:
     """用停止事件协调轮询、每分钟清理和退避；收到退出信号后完成当前调用再停止。"""
     stop = Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
+
+    def request_stop(signum, _frame):
+        """收到退出信号只设置停止事件，当前任务继续完成后再退出轮询。"""
+        if not stop.is_set():
+            log_event(
+                LOGGER,
+                logging.INFO,
+                "worker.stop_requested",
+                "收到停止信号，等待当前任务结束",
+                signal=signal.Signals(signum).name,
+            )
+        stop.set()
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
     next_cleanup = 0.0
-    while not stop.is_set():
-        try:
-            if monotonic() >= next_cleanup:
-                clean_storage(factory, settings)
-                next_cleanup = monotonic() + 60
-            if not process_next_job(factory, settings):
-                stop.wait(1)
-        except (DBAPIError, OSError):
-            LOGGER.exception("Worker could not finish its current iteration")
-            stop.wait(2)
+    log_event(LOGGER, logging.INFO, "worker.polling_started", "Worker开始领取任务", poll_seconds=1)
+    try:
+        while not stop.is_set():
+            try:
+                if monotonic() >= next_cleanup:
+                    clean_storage(factory, settings)
+                    next_cleanup = monotonic() + 60
+                if not process_next_job(factory, settings):
+                    stop.wait(1)
+            except (DBAPIError, OSError) as exc:
+                log_event(
+                    LOGGER,
+                    logging.ERROR,
+                    "worker.iteration_failed",
+                    "Worker本轮处理失败，稍后继续轮询",
+                    exc_info=True,
+                    retry_after_seconds=2,
+                    errno=getattr(exc, "errno", None),
+                )
+                stop.wait(2)
+    finally:
+        log_event(LOGGER, logging.INFO, "worker.polling_stopped", "Worker任务轮询已停止")

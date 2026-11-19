@@ -4,11 +4,15 @@
 .env，部署时优先由容器环境变量提供配置。"""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+from app.core.configuration import ConfigurationError
+from app.core.paths import PROJECT_ROOT
+from app.core.timeouts import DEFAULT_JOB_TIMEOUT_SECONDS, DEFAULT_QUEUE_TIMEOUT_SECONDS
+from app.persistence.backends import DatabaseType, resolve_database_url
 
 
 class Settings(BaseSettings):
@@ -21,9 +25,11 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
+    database_type: DatabaseType = Field(default="sqlite", validation_alias="DATABASE_TYPE")
     database_url: str = Field(
         default=f"sqlite:///{PROJECT_ROOT / 'swiss-knife-backend' / 'studio.sqlite3'}",
         validation_alias="DATABASE_URL",
+        repr=False,
     )
     secret_key: str = Field(default="", validation_alias="STUDIO_SECRET_KEY", repr=False)
     channel_key: str = Field(default="", validation_alias="STUDIO_CHANNEL_KEY", repr=False)
@@ -37,6 +43,36 @@ class Settings(BaseSettings):
     )
     secure_cookies: bool = Field(default=False, validation_alias="STUDIO_SECURE_COOKIES")
     trust_proxy: bool = Field(default=False, validation_alias="STUDIO_TRUST_PROXY")
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO", validation_alias="STUDIO_LOG_LEVEL"
+    )
+    log_format: Literal["text", "json"] = Field(
+        default="text", validation_alias="STUDIO_LOG_FORMAT"
+    )
+    generation_timeout_seconds: int = Field(
+        default=DEFAULT_JOB_TIMEOUT_SECONDS,
+        ge=30,
+        le=3600,
+        validation_alias="STUDIO_GENERATION_TIMEOUT_SECONDS",
+    )
+    queue_timeout_seconds: int = Field(
+        default=DEFAULT_QUEUE_TIMEOUT_SECONDS,
+        ge=30,
+        le=86400,
+        validation_alias="STUDIO_QUEUE_TIMEOUT_SECONDS",
+    )
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def normalized_log_level(cls, value):
+        """允许环境变量写小写级别，非法值仍在启动时明确拒绝。"""
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("log_format", mode="before")
+    @classmethod
+    def normalized_log_format(cls, value):
+        """文本便于本地阅读，JSON 便于部署后由日志采集器解析。"""
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("media_root")
     @classmethod
@@ -53,8 +89,15 @@ class Settings(BaseSettings):
         """在启动时验证关键密钥与 Host 配置，尽早阻止无法安全运行的实例上线。"""
         from app.core.security import channel_cipher
 
+        # 先检查所选数据库与地址一致；此步骤不创建引擎或连接远程数据库。
+        resolve_database_url(self.database_type, self.database_url)
         if len(self.secret_key) < 32:
-            raise RuntimeError("STUDIO_SECRET_KEY must have at least 32 characters.")
+            raise ConfigurationError("STUDIO_SECRET_KEY", "主密钥不能为空，且至少需要32个字符。")
         if not self.host_names:
-            raise RuntimeError("STUDIO_ALLOWED_HOSTS must contain at least one hostname.")
-        channel_cipher(self.channel_key)
+            raise ConfigurationError("STUDIO_ALLOWED_HOSTS", "至少需要配置一个允许访问的主机名。")
+        try:
+            channel_cipher(self.channel_key)
+        except ValueError:
+            raise ConfigurationError(
+                "STUDIO_CHANNEL_KEY", "渠道加密密钥必须是有效的 Fernet 密钥。"
+            ) from None

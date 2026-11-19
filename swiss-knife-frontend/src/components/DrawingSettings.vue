@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 画图设置弹窗：在局部副本编辑参数，只有确认后才发送给父组件。
- * 所有可选项共用领域能力判断，确保尺寸、张数、质量与背景来自同一可用渠道组合。
+ * 四项公共设置固定开放，模型切换保留用户选择；只按剩余额度限制数量。
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
@@ -42,7 +42,6 @@ const draft = reactive<DrawingOptions>({ model, size, count, quality, background
 const custom = ref(![1, 2, 3, 4, 5, 8, 10].includes(draft.count))
 const customCount = ref(String(draft.count))
 const error = ref('')
-const adjustment = ref('')
 const selected = computed(() => props.models.find((model) => String(model.id) === draft.model))
 const references = computed(() => props.referenceCount ?? Number(!!props.hasReference))
 const presets = [1, 2, 3, 4, 5, 8, 10]
@@ -69,58 +68,46 @@ function available<K extends SettingField>(field: K, value: DrawingOptions[K]) {
 const countLimit = computed(() =>
   optionsCountLimit(selected.value, draft, references.value, props.remaining),
 )
-/** 数量按钮允许切换到其他兼容渠道，不能被当前参数组合的上限锁死。 */
-const selectableCountLimit = computed(() =>
-  Math.max(
-    0,
-    ...Array.from({ length: 10 }, (_, index) => index + 1).filter((n) => available('count', n)),
-  ),
-)
+const selectableCountLimit = countLimit
 const valid = computed(
   () =>
     !!selected.value &&
     draft.count <= countLimit.value &&
     optionsAvailable(selected.value, draft, references.value),
 )
-const ratios = computed(() => imageRatioChoices(selected.value?.sizes || []))
+// 常用比例固定存在；汇总自定义画幅及当前值，切换模型不会让比例按钮消失或禁用。
+const ratios = computed(() =>
+  imageRatioChoices([...props.models.flatMap((model) => model.sizes), draft.size]),
+)
 const currentRatio = computed(() => ratio(draft.size))
 const limitHint = computed(() =>
   props.remaining === null
-    ? `此模型每次最多生成 ${selectableCountLimit.value} 张`
-    : `此模型每次最多 ${selectableCountLimit.value} 张 · 今日剩余 ${props.remaining} 张`,
+    ? '每次最多生成 10 张'
+    : `每次最多生成 10 张 · 今日剩余 ${props.remaining} 张`,
 )
 const summary = computed(
   () =>
     `${selected.value?.name || '未选择模型'} · ${draft.size === 'auto' ? '自动比例' : currentRatio.value} · ${draft.count} 张`,
 )
 
-/** 模型或目录变动时归一化局部设置，不直接修改父级草稿。 */
-function normalizeModel() {
+/** 仅在打开时修正非法旧值；模型、目录及参考图变化不再重置设置。 */
+function initializeOptions() {
   Object.assign(draft, normalizeOptions(selected.value, draft, references.value, props.remaining))
   customCount.value = String(draft.count)
   custom.value = !presets.includes(draft.count)
   error.value = ''
-  adjustment.value = ''
 }
-watch(() => draft.model, normalizeModel)
-watch(() => props.models, normalizeModel, { deep: true })
-watch(references, normalizeModel)
-watch(() => props.remaining, normalizeModel)
+watch(
+  () => draft.model,
+  () => {
+    error.value = ''
+  },
+)
 
-/** 原子应用完整候选，并告知哪些关联字段发生调整；父级草稿仍只在点击完成时更新。 */
+/** 一次只应用所选字段，不联动改写其他字段；点击完成才修改父级草稿。 */
 function choose<K extends SettingField>(field: K, value: DrawingOptions[K]) {
   const next = candidate(field, value)
   if (!next) return false
-  const labels: Record<SettingField, string> = {
-    size: '输出尺寸',
-    count: '生成数量',
-    quality: '图像质量',
-    background: '背景',
-  }
-  const changed = (Object.keys(labels) as SettingField[])
-    .filter((key) => key !== field && next[key] !== draft[key])
-    .map((key) => labels[key])
-  adjustment.value = changed.length ? `已同步调整${changed.join('、')}，以匹配可用渠道。` : ''
   Object.assign(draft, next)
   customCount.value = String(draft.count)
   error.value = ''
@@ -143,7 +130,7 @@ function updateCount() {
   draft.count = integer ? value : 0
   error.value = `请输入 1 到 ${selectableCountLimit.value} 之间的整数。`
 }
-/** 同一比例可能有多个分辨率，只选择与其余参数同时兼容的尺寸。 */
+/** 每个常用比例都有全站默认像素，不按当前模型过滤候选。 */
 function chooseRatio(value: string) {
   if (value === currentRatio.value && available('size', draft.size)) return
   const size = ratios.value
@@ -152,10 +139,6 @@ function chooseRatio(value: string) {
   if (size) choose('size', size)
 }
 function ratioHint(item: { value: string; sizes: readonly string[] }) {
-  if (!item.sizes.length) return '当前模型尚未开放此比例，可联系管理员核对渠道支持后配置。'
-  if (!item.sizes.some((size) => available('size', size))) {
-    return '没有支持当前参考图的可用渠道开放此比例。'
-  }
   return `${item.value === 'auto' ? '自动比例' : item.value} · ${item.sizes.join(' / ')}`
 }
 function ratioStyle(value: string) {
@@ -170,7 +153,7 @@ function apply() {
     error.value =
       props.remaining === 0
         ? '今日额度已用完，请明天再试。'
-        : '请检查生成数量和当前模型支持的参数组合。'
+        : '请检查生成数量、画图设置或参考图数量。'
     return
   }
   emit('apply', { ...draft })
@@ -179,7 +162,7 @@ onMounted(() => {
   opener = document.activeElement as HTMLElement
   previousOverflow = document.body.style.overflow
   document.body.style.overflow = 'hidden'
-  normalizeModel()
+  initializeOptions()
   dialog.value?.showModal()
 })
 onUnmounted(() => {
@@ -279,7 +262,6 @@ onUnmounted(() => {
               class="drawing-choice"
               type="button"
               :aria-pressed="currentRatio === item.value"
-              :disabled="!item.sizes.some((size) => available('size', size))"
               :title="ratioHint(item)"
               @click="chooseRatio(item.value)"
             >
@@ -302,7 +284,6 @@ onUnmounted(() => {
                 class="drawing-choice"
                 type="button"
                 :aria-pressed="draft.background === item.value"
-                :disabled="!available('background', item.value)"
                 @click="choose('background', item.value)"
               >
                 {{ item.label }}
@@ -318,7 +299,6 @@ onUnmounted(() => {
                 class="drawing-choice"
                 type="button"
                 :aria-pressed="draft.quality === item.value"
-                :disabled="!available('quality', item.value)"
                 @click="choose('quality', item.value)"
               >
                 {{ item.label }}
@@ -326,7 +306,6 @@ onUnmounted(() => {
             </div>
           </section>
         </div>
-        <p v-if="adjustment" class="drawing-note" role="status">{{ adjustment }}</p>
         <p v-if="error" class="drawing-error" role="alert">{{ error }}</p>
         <p
           v-if="selected && references > referenceLimit(selected)"

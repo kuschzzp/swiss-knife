@@ -58,14 +58,14 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--control-radius);
   background: #f4f4f5;
 }
 .segmented-control button {
   min-height: 34px;
   padding: 5px 12px;
   border: 1px solid transparent;
-  border-radius: 99px;
+  border-radius: var(--button-small-radius);
   color: var(--muted);
   background: transparent;
   font-weight: 650;

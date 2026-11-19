@@ -8,7 +8,7 @@ from email import message_from_bytes, policy
 from io import BytesIO
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2 as httpx
 import pytest
 from PIL import Image
 from sqlalchemy import func, select
@@ -115,9 +115,9 @@ def test_legacy_single_reference_and_old_metadata_remain_compatible(client, monk
 
 @pytest.mark.parametrize(
     "failure,status",
-    [(None, "succeeded"), (ProviderError, "failed"), (ProviderUncertain, "uncertain")],
+    [(None, "succeeded"), (ProviderError, "failed"), (ProviderUncertain, "failed")],
 )
-def test_worker_reads_all_images_and_cleans_every_terminal_state(
+def test_worker_reads_all_images_and_keeps_failed_inputs_until_expiry(
     client, monkeypatch, failure, status
 ):
     fields = setup(client)
@@ -136,7 +136,8 @@ def test_worker_reads_all_images_and_cleans_every_terminal_state(
     factory, settings = client.app.state.session_factory, client.app.state.settings
     assert process_next_job(factory, settings)
     assert not process_next_job(factory, settings) and len(calls) == 1
-    assert not list(settings.media_root.glob("jobs/*/reference*"))
+    saved = list(settings.media_root.glob("jobs/*/reference*"))
+    assert len(saved) == (0 if failure is None else len(images))
     result = client.get(f"/api/jobs/{queued['id']}/").json()
     assert result["status"] == status and result["reference_count"] == 3
     with factory.begin() as db:
@@ -159,13 +160,13 @@ def test_reference_limits_validate_before_saving_or_reserving(client, monkeypatc
     assert not list(client.app.state.settings.media_root.glob("jobs/*/reference*"))
 
 
-def test_single_image_protocol_is_advertised_and_rejects_multiple_before_worker(client):
-    fields = setup(client, "qwen_image")
+def test_gemini_reference_limit_is_advertised_and_rejects_excess_before_worker(client):
+    fields = setup(client, "gemini")
     model = client.get("/api/models/").json()[0]
-    assert model["max_references"] == 1
-    assert all(variant["max_references"] == 1 for variant in model["variants"])
-    result = post(client, fields, [png(), png("red")])
-    assert result.status_code == 400 and "1 张参考图" in result.text
+    assert model["max_references"] == 8
+    assert all(variant["max_references"] == 8 for variant in model["variants"])
+    result = post(client, fields, [png()] * 9)
+    assert result.status_code == 400
 
 
 def test_partial_reference_write_failure_rolls_back_all_images_and_job(client, monkeypatch):
@@ -189,7 +190,7 @@ def test_partial_reference_write_failure_rolls_back_all_images_and_job(client, m
     assert not list(client.app.state.settings.media_root.glob("jobs/*/reference*"))
 
 
-def test_stale_worker_removes_all_references(client):
+def test_stale_worker_fails_and_preserves_references_for_manual_retry(client):
     fields = setup(client)
     queued = post(client, fields, [png(), png("red")]).json()
     factory, settings = client.app.state.session_factory, client.app.state.settings
@@ -198,16 +199,15 @@ def test_stale_worker_removes_all_references(client):
         job.status = "running"
         job.started_at = utc_now() - timedelta(hours=1)
     clean_storage(factory, settings)
-    assert not list(settings.media_root.glob("jobs/*/reference*"))
-    assert client.get(f"/api/jobs/{queued['id']}/").json()["status"] == "uncertain"
+    assert len(list(settings.media_root.glob("jobs/*/reference*"))) == 2
+    assert client.get(f"/api/jobs/{queued['id']}/").json()["status"] == "failed"
 
 
-@pytest.mark.parametrize("protocol", ["openai", "gemini", "seedream"])
+@pytest.mark.parametrize("protocol", ["openai", "gemini"])
 def test_provider_wire_keeps_all_images_in_order(monkeypatch, protocol):
     images = [png(), png("red")]
     encoded = [base64.b64encode(image).decode("ascii") for image in images]
     calls = []
-    original = httpx.Client
 
     def handler(request):
         calls.append(request)
@@ -231,7 +231,10 @@ def test_provider_wire_keeps_all_images_in_order(monkeypatch, protocol):
             assert request.headers["x-goog-api-key"] == "test-key"
             assert "authorization" not in request.headers
             parts = json.loads(request.content)["contents"][0]["parts"]
-            assert [part["inlineData"]["data"] for part in parts[1:]] == encoded
+            # Google官方SDK将bytes编码为URL-safe Base64；验证真实图片字节与顺序。
+            assert [
+                base64.urlsafe_b64decode(part["inlineData"]["data"]) for part in parts[1:]
+            ] == images
             body = {
                 "candidates": [
                     {
@@ -241,15 +244,11 @@ def test_provider_wire_keeps_all_images_in_order(monkeypatch, protocol):
                     }
                 ]
             }
-        else:
-            params = json.loads(request.content)
-            assert params["image"] == [f"data:image/png;base64,{value}" for value in encoded]
-            body = {"data": [{"b64_json": encoded[0]}]}
         return httpx.Response(200, stream=httpx.ByteStream(json.dumps(body).encode()))
 
     monkeypatch.setattr(
-        "app.providers.transport.httpx.Client",
-        lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs),
+        "app.providers.sdk._make_transport",
+        lambda: httpx.MockTransport(handler),
     )
     result = generate_images(
         protocol,
@@ -265,10 +264,10 @@ def test_provider_wire_keeps_all_images_in_order(monkeypatch, protocol):
     assert len(result) == 1 and len(calls) == 1
 
 
-@pytest.mark.parametrize("protocol", ["qwen_image", "siliconflow"])
-def test_single_image_adapter_never_silently_discards_references(protocol):
+@pytest.mark.parametrize("protocol", ["openai", "gemini"])
+def test_adapter_never_silently_discards_excess_references(protocol):
     image = ReferenceImage(png(), "input.png", "image/png")
-    with pytest.raises(ProviderError, match="最多支持 1 张参考图"):
+    with pytest.raises(ProviderError, match="最多支持 8 张参考图"):
         generate_images(
             protocol,
             base_url="https://unused.example/v1",
@@ -276,5 +275,5 @@ def test_single_image_adapter_never_silently_discards_references(protocol):
             model="test",
             prompt="x",
             size="1024x1024",
-            references=[image, image],
+            references=[image] * 9,
         )

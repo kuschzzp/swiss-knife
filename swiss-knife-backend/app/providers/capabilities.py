@@ -1,5 +1,6 @@
 """协议传输能力上限与尺寸映射；此处能力不代表管理员配置的模型实际权限。"""
 
+import re
 from dataclasses import dataclass
 from math import gcd
 
@@ -8,7 +9,7 @@ from app.providers.types import ProviderError
 
 @dataclass(frozen=True)
 class Capabilities:
-    """不可变协议硬上限；模型的实际可用能力还受后台配置约束。"""
+    """不可变协议硬上限；普通画图设置不再由后台模型目录元数据收缩。"""
 
     max_images: int = 1
     reference: bool = True
@@ -20,9 +21,6 @@ class Capabilities:
 CAPABILITIES = {
     "openai": Capabilities(10, True, ("low", "medium", "high"), ("opaque", "transparent"), 8),
     "gemini": Capabilities(max_references=8),
-    "qwen_image": Capabilities(6),
-    "seedream": Capabilities(10, max_references=8),
-    "siliconflow": Capabilities(),
 }
 
 
@@ -33,11 +31,8 @@ def model_reference_limit(model) -> int:
 
 
 PROTOCOL_CHOICES = (
-    ("openai", "OpenAI Images 兼容"),
-    ("gemini", "Google Gemini 原生"),
-    ("qwen_image", "阿里云千问图像（同步）"),
-    ("seedream", "火山方舟 Seedream"),
-    ("siliconflow", "硅基流动 Images"),
+    ("openai", "OpenAI"),
+    ("gemini", "Gemini"),
 )
 GEMINI_RATIOS = {
     "1:1",
@@ -55,6 +50,23 @@ GEMINI_RATIOS = {
     "16:9",
     "21:9",
 }
+
+
+def validate_generation_options(*, size: str, count: int, quality: str, background: str) -> None:
+    """统一公共输入边界；允许合法自定义像素尺寸，不依赖某条模型目录的已配置选项。"""
+    if type(count) is not int or not 1 <= count <= 10:
+        raise ProviderError("单次生成张数必须在 1 至 10 张之间。")
+    if quality not in {"auto", "low", "medium", "high"} or background not in {
+        "auto",
+        "opaque",
+        "transparent",
+    }:
+        raise ProviderError("质量或背景设置无效。")
+    if (
+        not isinstance(size, str)
+        or re.fullmatch(r"auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4}", size) is None
+    ):
+        raise ProviderError("图片尺寸无效，请选择自动比例或有效的正整数像素尺寸。")
 
 
 def gemini_image_config(size: str) -> dict:

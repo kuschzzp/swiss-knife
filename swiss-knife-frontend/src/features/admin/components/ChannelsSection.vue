@@ -24,7 +24,6 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
       {{ models.filter((row) => row.enabled).length }}
       个启用配置</span
     >
-    <p>数字越大越优先，同级按渠道名称自然排序。</p>
   </div>
   <div v-if="!channels.length" class="admin-panel admin-empty">
     <span class="admin-symbol"><IconServer2 /></span>
@@ -51,6 +50,7 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
       </header>
       <p class="admin-channel-url">{{ item.base_url }}</p>
       <div class="admin-channel-facts">
+        <span>{{ item.protocol === 'gemini' ? 'Gemini' : 'OpenAI' }}</span>
         <span
           >优先级 <strong>{{ item.priority }}</strong></span
         ><span
@@ -68,7 +68,7 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
           class="admin-model-chip"
           >{{ model.name }}<i v-if="model.is_default">默认</i></span
         ><span v-if="!channelModels(item.id).some((row) => row.enabled)" class="admin-form-hint"
-          >拉取模型目录后勾选启用</span
+          >尚未配置模型</span
         ><span
           v-if="channelModels(item.id).filter((row) => row.enabled).length > 4"
           class="admin-model-chip"
@@ -82,7 +82,7 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
           :disabled="!item.has_api_key"
           @click="emit('catalog', item)"
         >
-          拉取与管理模型 <IconArrowRight /></button
+          管理模型 <IconArrowRight /></button
         ><button class="admin-button" type="button" @click="emit('edit', item)">配置</button
         ><button
           class="admin-channel-toggle"
@@ -92,12 +92,12 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
         >
           {{ item.enabled ? '停用' : '启用' }}</button
         ><button
-          v-if="!channelModels(item.id).length"
           class="admin-channel-toggle admin-danger-link"
           type="button"
+          :disabled="saveBusy"
           @click="emit('edit', item, true)"
         >
-          删除
+          删除渠道
         </button>
       </footer>
     </article>

@@ -3,7 +3,7 @@
  * 七日生成记录页面：路由保存分页，应用任务缓存提供轮询后的最新状态。
  * 页面只保存当前页任务ID，避免额外维护一份会与轮询结果不同步的任务副本。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   IconArrowLeft,
@@ -17,15 +17,19 @@ import {
   IconPhoto,
   IconCopy,
   IconRefresh,
+  IconTrash,
 } from '@tabler/icons-vue'
 import { api, formatDate, formatSize } from '../api'
 import type { Job, JobImage, JobPage } from '../api'
 import { useStudio } from '../studio'
 import JobStatus from '../components/JobStatus.vue'
+import JobFailureReason from '../components/JobFailureReason.vue'
 import ImageViewer from '../components/ImageViewer.vue'
 import MarkdownContent from '../components/MarkdownContent.vue'
 import { useImageEdit } from '../features/generation/useImageEdit'
 import ImageEditConfirm from '../features/generation/ImageEditConfirm.vue'
+import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
+import { useJobDeletion } from '../features/generation/useJobDeletion'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,6 +69,23 @@ watch(
   },
 )
 const expanded = ref<string | null>(null)
+const toolbar = ref<HTMLElement>()
+const { selectedDelete, deleting, deleteError, confirmDelete, remove } = useJobDeletion(
+  studio,
+  (job) => {
+    ids.value = ids.value.filter((id) => id !== job.id)
+    if (expanded.value === job.id) expanded.value = null
+    if (job.images.some((image) => image.id === preview.value?.id)) preview.value = null
+    // 删除末页最后一条时回上一页；其他情况重载本页补足记录并更新下一页入口。
+    if (!rows.value.length && page.value > 1) {
+      void router.replace(changePage(page.value - 1)).catch(() => {
+        error.value = '记录已删除，请刷新生成记录。'
+      })
+    } else refresh.value++
+    // 被删除的触发按钮会消失，关闭确认框后把键盘焦点移到始终保留的记录工具栏。
+    void nextTick(() => toolbar.value?.focus())
+  },
+)
 const pageFacts = computed(() => [
   { label: '本页任务', value: rows.value.length },
   { label: '已生成图片', value: rows.value.reduce((count, job) => count + job.images.length, 0) },
@@ -144,7 +165,7 @@ function changePage(number: number) {
 <template>
   <section class="content-page page-section" aria-labelledby="history-title">
     <h1 id="history-title" class="sr-only">生成记录</h1>
-    <div class="page-toolbar" role="group" aria-label="生成记录操作">
+    <div ref="toolbar" class="page-toolbar" role="group" aria-label="生成记录操作" tabindex="-1">
       <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留7天</span>
       <button
         class="button secondary"
@@ -212,7 +233,11 @@ function changePage(number: number) {
                 <span>{{ item.has_reference ? '参考图生成' : '文生图' }}</span>
                 <span>{{ item.images.length }} / {{ item.count }} 张</span>
               </div>
-              <p v-if="item.error" class="muted history-error">{{ item.error }}</p>
+              <JobFailureReason
+                v-if="item.status === 'failed' || item.status === 'uncertain'"
+                :error="item.error"
+              />
+              <p v-else-if="item.error" class="muted history-error">{{ item.error }}</p>
             </div>
             <div class="history-actions">
               <button
@@ -247,6 +272,20 @@ function changePage(number: number) {
                 download
                 ><IconDownload /> 下载原图</a
               >
+              <button
+                class="button quiet small history-delete"
+                type="button"
+                :disabled="deleting || item.status === 'running'"
+                :aria-label="`删除生成记录：${summary(item)}`"
+                :title="
+                  item.status === 'running'
+                    ? '任务正在生成，请等待结束后再删除。'
+                    : '删除记录及对应图片'
+                "
+                @click="confirmDelete(item)"
+              >
+                <IconTrash aria-hidden="true" />删除
+              </button>
             </div>
           </div>
           <Transition name="panel-reveal">
@@ -365,6 +404,19 @@ function changePage(number: number) {
       @close="cancelEditSelection"
       @confirm="pendingEdit && editImage(pendingEdit, true)"
     />
+    <DeleteConfirmation
+      v-if="selectedDelete && session.user"
+      :name="summary(selectedDelete).slice(0, 60)"
+      :description="
+        selectedDelete.status === 'queued'
+          ? '将取消排队任务并释放预留额度，同时永久删除这条记录及其参考图。此操作无法撤销。'
+          : `将永久删除这条记录、对应的 ${selectedDelete.images.length} 张生成图片及保留的参考图。此操作无法撤销。`
+      "
+      :busy="deleting"
+      :error="deleteError"
+      @close="!deleting && (selectedDelete = null)"
+      @confirm="remove"
+    />
     <ImageViewer
       :url="preview?.url || null"
       :download="preview?.download_url"
@@ -378,6 +430,9 @@ function changePage(number: number) {
 </template>
 
 <style scoped>
+.history-delete:not(:disabled) {
+  color: #b73750;
+}
 .history-gallery button.text-button {
   width: auto;
   aspect-ratio: auto;

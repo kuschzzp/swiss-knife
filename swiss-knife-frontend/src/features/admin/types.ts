@@ -30,7 +30,7 @@ export interface AdminOverview {
 /** 密钥仅用于写入；编辑时留空代表保留后端已加密的凭据。 */
 export interface ChannelInput {
   name: string
-  protocol: string
+  protocol: 'openai' | 'gemini'
   base_url: string
   reference_field: 'image' | 'image[]'
   priority: number
@@ -41,7 +41,14 @@ export interface ChannelInput {
 export interface AdminChannel extends Omit<ChannelInput, 'api_key'> {
   id: number
   has_api_key: boolean
-  capabilities: ChannelPreset['capabilities']
+  capabilities: ProtocolCapabilities
+}
+/** 协议目录只描述请求格式与默认地址，不承载第三方服务商或凭据。 */
+export interface ChannelProtocol {
+  protocol: ChannelInput['protocol']
+  label: string
+  base_url: string
+  capabilities: AdminChannel['capabilities']
 }
 /** 单个渠道上的完整能力组合，不与其他渠道的配置合并成虚构能力。 */
 export interface ModelInput {
@@ -61,6 +68,9 @@ export interface AdminModel extends ModelInput {
 }
 /** 目录候选项保留是否已配置、缺失及生图候选标记，避免误判可用性。 */
 export interface CatalogModel extends Omit<ModelInput, 'channel_id'> {
+  id?: number
+  /** 用户手动新增的未保存草稿，区别于只读发现的未勾选候选。 */
+  manual?: boolean
   configured: boolean
   image_candidate: boolean
   missing: boolean
@@ -106,27 +116,15 @@ export type AdminEditorSelection =
   | { section: 'channels'; item: AdminChannel | null; removing?: boolean }
   | { section: 'templates'; item: AdminTemplate | null; removing?: boolean }
 
-/** 由后端发布的无密钥预设，前端不重复维护厂商协议能力表。 */
-export interface ChannelPreset {
-  id: string
-  name: string
-  protocol: string
-  protocol_label: string
-  base_url: string
-  reference_field: 'image' | 'image[]'
-  description: string
-  docs_url: string
-  discovery_mode: 'remote' | 'builtin'
-  discovery_notice: string
-  capabilities: {
-    max_images: number
-    reference: boolean
-    quality_options: ('low' | 'medium' | 'high')[]
-    background_options: ('opaque' | 'transparent')[]
-  }
+/** 单个请求协议的上限，用于后台参数编辑校验。 */
+export interface ProtocolCapabilities {
+  max_images: number
+  reference: boolean
+  quality_options: ('low' | 'medium' | 'high')[]
+  background_options: ('opaque' | 'transparent')[]
 }
 export interface CatalogResponse {
   models: CatalogModel[]
-  source: 'remote' | 'builtin'
+  source: 'remote'
   notice: string
 }

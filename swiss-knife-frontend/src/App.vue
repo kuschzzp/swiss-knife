@@ -21,6 +21,7 @@ import {
   IconBookmark,
 } from '@tabler/icons-vue'
 import AuthDialog from './components/AuthDialog.vue'
+import ToastMessages from './components/ToastMessages.vue'
 import { createStudio, studioKey } from './studio'
 
 const route = useRoute()
@@ -323,4 +324,5 @@ async function logout() {
     </main>
   </div>
   <AuthDialog v-if="!route.meta.admin" />
+  <ToastMessages />
 </template>

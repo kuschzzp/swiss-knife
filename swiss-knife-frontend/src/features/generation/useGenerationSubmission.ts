@@ -1,6 +1,6 @@
 /**
  * 生图提交用例：校验草稿、维护幂等标识、提交任务并协调结果页。
- * 页面不再自行拼接请求，能力判断仍由 domain/generation 中的同一套规则负责。
+ * 公共画图参数按原值提交，只校验全站输入、额度与参考图边界。
  */
 import { ref } from 'vue'
 import type { Ref } from 'vue'
@@ -54,7 +54,7 @@ export function useGenerationSubmission(
       return '今日剩余额度不足，请在画图设置中减少生成数量。'
     }
     if (!available(selectedModel.value, draft, draft.references.length))
-      return '当前参数组合不可用，请重新调整画图设置。'
+      return '请检查生成数量、画图设置或参考图数量。'
     return ''
   }
 

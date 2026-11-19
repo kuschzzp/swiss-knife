@@ -9,6 +9,26 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.persistence.database import Base, UTCDateTime, utc_now
 
 
+class LibrarySource(Base):
+    """提示词订阅源；同步租约存入数据库，Web 与 Worker 可共同安全调度。"""
+
+    __tablename__ = "library_sources"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    url: Mapped[str] = mapped_column(String(2000))
+    homepage: Mapped[str] = mapped_column(String(2000), default="")
+    enabled: Mapped[bool] = mapped_column(default=True)
+    built_in: Mapped[bool] = mapped_column(default=False)
+    sync_interval_hours: Mapped[int] = mapped_column(Integer, default=24)
+    last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    next_sync_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(500), default="")
+    sync_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    sync_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
 class CatalogItem(Base):
     """可公开发布的提示词目录；来源与版本字段用于归属和后续重复导入。"""
 
@@ -32,7 +52,14 @@ class CatalogItem(Base):
     license: Mapped[str] = mapped_column(String(180), default="")
     source_id: Mapped[str] = mapped_column(String(250), default="")
     source_revision: Mapped[str] = mapped_column(String(120), default="")
-    status: Mapped[str] = mapped_column(String(20), default="draft")
+    subscription_id: Mapped[str | None] = mapped_column(
+        ForeignKey("library_sources.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    # available 表示上游仍提供条目，status 仅记录管理员是否隐藏；同步不会改写后者。
+    available: Mapped[bool] = mapped_column(default=True)
+    images: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    reference_images: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="published")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
@@ -91,6 +118,7 @@ class CreativeRecipe(Base):
 
 
 LIBRARY_TABLES = (
+    LibrarySource.__table__,
     CatalogItem.__table__,
     CatalogFavorite.__table__,
     PersonalAsset.__table__,

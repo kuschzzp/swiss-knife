@@ -40,15 +40,15 @@ test('cinema ratio and pixel labels stay consistent across resolutions and custo
   assert.equal(formatSize('0x0'), '0x0')
 })
 
-test('common ratios remain visible without silently adding sizes to configured model capabilities', () => {
+test('every common ratio has a fixed selectable size regardless of configured model sizes', () => {
   const configured = ['1024x1024', '2048x2048', '1600x1000', 'auto']
   const choices = imageRatioChoices(configured)
   assert.deepEqual(choices.find((item) => item.value === '1:1')?.sizes, ['1024x1024', '2048x2048'])
-  assert.deepEqual(choices.find((item) => item.value === '16:9')?.sizes, [])
+  assert.deepEqual(choices.find((item) => item.value === '16:9')?.sizes, ['1536x864'])
   assert.deepEqual(choices.find((item) => item.value === '8:5')?.sizes, ['1600x1000'])
   assert.deepEqual(choices.find((item) => item.value === 'auto')?.sizes, ['auto'])
-  assert.equal(choices.flatMap((item) => item.sizes).length, configured.length)
-  assert.ok(imageRatioChoices([]).every((item) => item.sizes.length === 0))
+  assert.ok(imageRatioChoices([]).every((item) => item.sizes.length > 0))
+  assert.deepEqual(configured, ['1024x1024', '2048x2048', '1600x1000', 'auto'])
 })
 
 test('suggestions are explicit, preserve saved sizes, and never infer flexible sizes for unknown models', () => {
@@ -82,7 +82,7 @@ test('appending stops at the backend limit and repeated actions never duplicate 
   assert.deepEqual(appendCommonImageSizes('gpt-image-2', complete.sizes).sizes, complete.sizes)
 })
 
-test('showing a ratio from one channel never borrows reference or count support from another', () => {
+test('common ratios and quantities stay available while actual reference limits remain enforced', () => {
   const model: Model = {
     id: 1,
     name: 'shared',
@@ -117,9 +117,9 @@ test('showing a ratio from one channel never borrows reference or count support 
   }
   const wide = imageRatioChoices(model.sizes).find((item) => item.value === '16:9')!
   assert.ok(wide.sizes.some((size) => available(model, { ...values, size }, false)))
-  assert.ok(wide.sizes.every((size) => !available(model, { ...values, size }, true)))
-  assert.ok(wide.sizes.every((size) => !available(model, { ...values, size, count: 2 }, false)))
-  assert.equal(available(model, { ...values, size: '1792x768' }, false), false)
+  assert.ok(wide.sizes.every((size) => !available(model, { ...values, size }, 2)))
+  assert.ok(wide.sizes.every((size) => available(model, { ...values, size, count: 2 }, false)))
+  assert.equal(available(model, { ...values, size: '1792x768' }, false), true)
 })
 
 test('retired extreme ratios stay hidden even when legacy configuration contains them', () => {
@@ -127,10 +127,11 @@ test('retired extreme ratios stay hidden even when legacy configuration contains
   const choices = imageRatioChoices(configured)
   assert.equal(choices.length, 11)
   assert.ok(choices.every((item) => !['1:3', '3:1'].includes(item.value)))
-  assert.deepEqual(choices.flatMap((item) => item.sizes).sort(), ['1024x1024', 'auto'])
-  assert.equal(defaultImageSize(configured), 'auto')
-  assert.equal(defaultImageSize(configured.slice(0, -1)), '1024x1024')
-  assert.equal(defaultImageSize(['640x1920']), 'auto')
+  assert.deepEqual(
+    choices.flatMap((item) => item.sizes).sort(),
+    ['auto', ...COMMON_IMAGE_SIZES.map((item) => item.size)].sort(),
+  )
+  assert.equal(defaultImageSize(), 'auto')
   // 历史配方和结果的尺寸标签仍可正常解析。
   assert.equal(imageRatio('640x1920'), '1:3')
   assert.equal(imageRatio('1920x640'), '3:1')

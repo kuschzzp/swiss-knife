@@ -9,20 +9,23 @@ import {
   IconPencil,
   IconPhotoPlus,
 } from '@tabler/icons-vue'
-import StudioSelect from '../../../components/StudioSelect.vue'
+import { useStudio } from '../../../studio'
+import { toastSuccess } from '../../../shared/toasts'
 import { MAX_PROMPT_LENGTH } from '../../../domain/prompt'
 import { promptSegments, safeSourceUrl } from '../template'
 import type { ApplyMode, LibraryItem, TemplateValues } from '../types'
 const props = withDefaults(defineProps<{ item: LibraryItem; busy?: boolean }>(), { busy: false })
 const emit = defineEmits<{ apply: [item: LibraryItem, values: TemplateValues, mode: ApplyMode] }>()
+const studio = useStudio()
+const referenceBusy = ref<number | null>(null)
+const imageFailed = ref(false)
 const colorHelp = ref<HTMLDetailsElement>()
 const colorHelpPosition = ref({ left: '0px', top: '0px' })
 const error = ref(''),
   notice = ref(''),
   editing = ref(false),
   edited = ref<string | null>(null),
-  imageIndex = ref(0),
-  variantIndex = ref(-1)
+  imageIndex = ref(0)
 watch(
   () => props.item,
   () => {
@@ -31,55 +34,39 @@ watch(
     editing.value = false
     edited.value = null
     imageIndex.value = 0
-    variantIndex.value = -1
+    imageFailed.value = false
     if (colorHelp.value) colorHelp.value.open = false
   },
   { immediate: true },
 )
-const variant = computed(() =>
-  variantIndex.value >= 0 ? props.item.prompt_variants?.[variantIndex.value] : undefined,
-)
-const coverCase = computed(() => props.item.cover_case)
-const original = computed(
-  () =>
-    variant.value?.original_prompt ||
-    coverCase.value?.original_prompt ||
-    props.item.original_prompt ||
-    props.item.prompt,
-)
+const original = computed(() => props.item.prompt)
 const prompt = computed(() => edited.value ?? original.value)
 const segments = computed(() => promptSegments(prompt.value))
 const hasParameters = computed(() => segments.value.some((segment) => segment.kind !== 'text'))
-const needsReference = computed(() =>
-  variant.value
-    ? !!variant.value.requires_reference
-    : !!(
-        coverCase.value?.requires_reference ??
-        (props.item.requires_reference ||
-          props.item.reference_images?.length ||
-          /(?:provided|uploaded|input|attached|reference)\s+(?:image|photo)|参考图|用户自拍|输入照片/iu.test(
-            original.value,
-          ))
-      ),
+const needsReference = computed(
+  () => !!(props.item.requires_reference || props.item.reference_images?.length),
 )
-const source = computed(() =>
-  safeSourceUrl(
-    !variant.value && coverCase.value ? coverCase.value.source_url : props.item.source_url,
-  ),
-)
-const author = computed(() =>
-  !variant.value && coverCase.value ? coverCase.value.author : props.item.author,
-)
+const source = computed(() => safeSourceUrl(props.item.source_url))
+const author = computed(() => props.item.author)
 const images = computed(() => props.item.images || [])
 const activeImage = computed(() => images.value[imageIndex.value] || images.value[0])
-watch(variantIndex, () => {
-  edited.value = null
-  editing.value = false
-  error.value = ''
-  notice.value = ''
+watch(activeImage, () => {
+  imageFailed.value = false
 })
-function selectVariant(value: string | number) {
-  variantIndex.value = Number(value)
+/** 参考图在用户点击后才通过本站获取，失败不影响原有草稿与参考图。 */
+async function addReference(index: number) {
+  if (referenceBusy.value !== null || props.busy) return
+  referenceBusy.value = index
+  error.value = ''
+  try {
+    await studio.addCatalogReference(props.item, index)
+    toastSuccess('已添加到创作台参考图。')
+  } catch (cause) {
+    studio.handleUnauthorized(cause)
+    error.value = cause instanceof Error ? cause.message : '参考图添加失败。'
+  } finally {
+    referenceBusy.value = null
+  }
 }
 /** 把颜色说明收在标题帮助中；鼠标外点与 Escape 均可收起，不占用原文阅读区域。 */
 function closeColorHelp(event?: Event) {
@@ -168,13 +155,17 @@ defineExpose({ apply })
   <section class="library-detail">
     <aside class="library-detail-gallery">
       <a
-        v-if="activeImage || item.cover_url"
+        v-if="(activeImage || item.cover_url) && !imageFailed"
         class="library-main-image"
         :href="activeImage?.url || item.cover_url || undefined"
         target="_blank"
         rel="noopener noreferrer"
         aria-label="查看案例原图"
-        ><img :src="activeImage?.url || item.cover_url || undefined" :alt="`${item.title}案例原图`"
+        ><img
+          :src="activeImage?.url || item.cover_url || undefined"
+          :alt="`${item.title}案例原图`"
+          referrerpolicy="no-referrer"
+          @error="imageFailed = true"
       /></a>
       <div v-else class="library-image-unavailable">原来源图片不可用，完整提示词仍可使用。</div>
       <div v-if="images.length > 1" class="library-image-thumbs" aria-label="案例图片">
@@ -198,11 +189,27 @@ defineExpose({ apply })
       <div v-if="item.reference_images?.length" class="library-reference-images">
         <h4><IconPhotoPlus />原案例参考图</h4>
         <div>
-          <a v-for="image in item.reference_images" :key="image.url" :href="image.url" download
-            ><img :src="image.thumbnail_url" alt="原案例参考图片" /><span
-              ><IconDownload />下载参考图</span
-            ></a
+          <div
+            v-for="(image, index) in item.reference_images"
+            :key="image.url"
+            class="library-reference-card"
           >
+            <a :href="image.url" target="_blank" rel="noopener noreferrer"
+              ><img
+                :src="image.thumbnail_url || image.url"
+                alt="原案例参考图片"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+            /></a>
+            <button
+              class="button secondary small"
+              type="button"
+              :disabled="busy || referenceBusy !== null"
+              @click="addReference(index)"
+            >
+              {{ referenceBusy === index ? '添加中…' : '添加参考图' }}
+            </button>
+          </div>
         </div>
       </div>
     </aside>
@@ -218,36 +225,13 @@ defineExpose({ apply })
         </div>
       </header>
       <div class="library-template-form">
-        <StudioSelect
-          v-if="item.prompt_variants?.length"
-          label="提示词来源"
-          :model-value="String(variantIndex)"
-          :options="[
-            {
-              value: '-1',
-              label: coverCase ? `封面案例原文 · Case ${coverCase.id}` : '当前案例原文',
-            },
-            ...(item.prompt_variants || []).map((entry, index) => ({
-              value: String(index),
-              label: `通用模板 · ${entry.label}`,
-            })),
-          ]"
-          @update:model-value="selectVariant"
-        />
-        <p v-if="coverCase" class="library-source-note">
-          {{
-            variant
-              ? '当前选择的是来源中的通用模板，封面展示该风格的案例，内容不一定相同。'
-              : `当前文稿对应封面 Case ${coverCase.id}「${coverCase.title}」的来源原文。`
-          }}
-        </p>
         <p v-if="needsReference" class="library-reference-note">
-          <IconPhotoPlus :size="14" />原文要求参考图。套用后请在工作台添加所需图片。
+          <IconPhotoPlus :size="14" />此案例需要参考图
         </p>
         <section class="library-prompt-preview">
           <div class="library-prompt-heading">
             <div class="library-prompt-title">
-              <h4>{{ editing ? '编辑文稿' : variant ? '通用模板原文' : '案例原文' }}</h4>
+              <h4>{{ editing ? '编辑文稿' : '案例原文' }}</h4>
               <details
                 v-if="hasParameters"
                 ref="colorHelp"
@@ -259,7 +243,6 @@ defineExpose({ apply })
                 <div class="library-color-help-content" :style="colorHelpPosition" role="note">
                   <p><mark>蓝色</mark> 可替换文字</p>
                   <p><mark class="reference">橙色</mark> 参考图参数</p>
-                  <p>套用后可在工作台修改，未填写的内容会保留原文。</p>
                 </div>
               </details>
             </div>
@@ -285,7 +268,7 @@ defineExpose({ apply })
           ><template v-for="(segment, index) in segments" :key="index"><span v-if="segment.kind === 'text'">{{ segment.text }}</span><mark v-else :class="{ reference: segment.kind === 'reference' }">{{ segment.text }}</mark></template></pre>
           <div class="library-prompt-footer">
             <span :class="{ overlong: prompt.length > MAX_PROMPT_LENGTH }"
-              >{{ prompt.length }} 字符 · 完整保留</span
+              >{{ prompt.length }} 字符</span
             >
             <div class="library-prompt-heading">
               <button v-if="editing" class="text-button" type="button" @click="copyPrompt()">
@@ -403,8 +386,14 @@ defineExpose({ apply })
 }
 .library-reference-images > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 10px;
+}
+.library-reference-card {
+  display: grid;
+  gap: 8px;
+  width: 110px;
 }
 .library-reference-images a {
   display: grid;
@@ -644,7 +633,6 @@ defineExpose({ apply })
   }
 }
 
-.library-source-note,
 .library-reference-note {
   font-size: 11px;
   line-height: 1.8;
@@ -662,11 +650,6 @@ defineExpose({ apply })
 .library-color-help mark.reference {
   color: #844c16;
   background: #fff0d5;
-}
-.library-source-note {
-  padding: 10px 12px;
-  background: var(--blue-tint);
-  border-radius: 8px;
 }
 .library-reference-note {
   color: #844c16;

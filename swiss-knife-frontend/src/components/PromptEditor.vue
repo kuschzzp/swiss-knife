@@ -223,9 +223,6 @@ defineExpose({ focus })
         <MarkdownContent v-if="modelValue.trim()" :content="modelValue" />
         <span v-else class="prompt-editor-placeholder">编写内容后，在这里查看排版效果。</span>
       </div>
-      <footer class="prompt-editor-footer">
-        <span>Markdown</span><span>⌘ / Ctrl + B 加粗 · I 斜体</span>
-      </footer>
     </div>
     <p v-if="notice" class="prompt-editor-notice" role="alert">{{ notice }}</p>
   </div>
@@ -285,7 +282,7 @@ defineExpose({ focus })
   min-height: 29px;
   padding: 4px 6px;
   border: 0;
-  border-radius: 99px;
+  border-radius: var(--button-small-radius);
   color: #71717a;
   background: transparent;
   font: inherit;
@@ -359,20 +356,6 @@ defineExpose({ focus })
   color: #a1a1aa;
   font-size: 13px;
 }
-.prompt-editor-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--line);
-  color: #909098;
-  font-size: 11px;
-}
-.prompt-editor-footer > span:first-child {
-  color: #71717a;
-  font-weight: 550;
-}
 .prompt-editor-disabled .prompt-editor-frame {
   background: #f7f7f8;
   opacity: 0.7;
@@ -395,9 +378,6 @@ defineExpose({ focus })
   }
   .prompt-editor-format {
     gap: 0;
-  }
-  .prompt-editor-footer > span:last-child {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -13,69 +13,158 @@ git clone https://github.com/kuschzzp/swiss-knife.git
 cd swiss-knife
 ```
 
-已经克隆时，请在 PyCharm 中打开整个 `swiss-knife` 仓库，并让终端位于仓库根目录；若当前就在本文件所在目录，先执行 `cd ..`。下面两步均在根目录执行：
+已经克隆时，请在 PyCharm 中打开整个 `swiss-knife` 仓库，并让终端位于仓库根目录；若当前就在本文件所在目录，先执行 `cd ..`。
+
+虚拟环境的位置可以自行选择，不要求放在仓库根目录。下面以 uv 默认使用的 `swiss-knife-backend/.venv` 为例；如果你已经在 PyCharm 创建了该环境，可以直接复用：
 
 ```bash
-# 锁定 Python 与依赖版本，只使用仓库根目录这一个虚拟环境。
-UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project swiss-knife-backend --locked --python 3.12
+# 按锁文件安装依赖，默认在后端目录创建或复用 .venv。
+uv sync --project swiss-knife-backend --locked --python 3.12
 
-# 创建根目录 .env，自动生成随机密钥和首次管理员密码。
-.venv/bin/python swiss-knife-backend/main.py --init-env
+# 激活所选环境；若环境在其他位置，将此处替换为其实际路径。
+source swiss-knife-backend/.venv/bin/activate
 ```
 
-不要手工把 `.env.example` 中的空密钥原样当作配置使用。`--init-env` 遇到已有 `.env` 会拒绝覆盖；已有配置请按根目录 [.env.example](../.env.example) 的中文说明编辑。
+不需要先手动初始化配置：直接启动 Web 或 Worker，根目录缺少 `.env` 时会自动创建，并生成随机密钥和初始管理员密码。已有 `.env` 始终保持原样，不会自动补写或覆盖；手动复制 `.env.example` 也可以，但需要填好模板中的必填密钥和管理员密码，不能把空值原样用于启动。
+
+若希望在启动前查看或调整配置，可选执行 `python swiss-knife-backend/main.py --init-env`，它只生成配置、不启动服务，遇到已有 `.env` 会拒绝覆盖。配置逐项说明见根目录 [.env.example](../.env.example)。
+
+如果使用其他位置的已有环境，先激活它，再执行 `uv sync --project swiss-knife-backend --locked --active`，让 uv 把依赖安装到当前环境。环境目录的位置不影响应用，只要 Web、Worker 和检查命令使用装好项目依赖的同一个解释器。
+
+## 已有本地项目更新
+
+先停止当前 Web 和 Worker；以下命令在仓库根目录执行。默认使用后端目录的 `.venv` 时：
+
+```bash
+git pull --ff-only
+uv sync --project swiss-knife-backend --locked
+```
+
+若使用其他位置的虚拟环境，先激活该环境，再将第二条命令改为 `uv sync --project swiss-knife-backend --locked --active`。本版本新增 `openai`、`google-genai` 等依赖，必须同步依赖后再启动，不能仅重启进程。
+
+前端在 `swiss-knife-frontend` 目录执行 `npm ci`，再启动 `npm run dev`。最后按下文重启 Web 和 Worker；PyCharm 继续使用原有虚拟环境解释器。
+
+更新时保留原 `.env`、数据库与媒体文件，无需重新执行 `--init-env`。已有 `.env` 不会自动增加新字段：旧 PostgreSQL 配置需补上 `DATABASE_TYPE=postgresql`；日志与超时配置未填写时使用本文默认值。首次升级素材订阅和双协议配置的清理范围见[素材订阅与后台配置](#素材订阅与后台配置)。
 
 ## 启动 Web 和 Worker
 
-打开两个终端，都先进入仓库根目录：
+打开两个终端，都先进入仓库根目录，并分别激活你选定的虚拟环境，再执行：
 
 ```bash
 # 终端一：Web；开发时 --reload 会在后端代码变动后重启。
-.venv/bin/python swiss-knife-backend/main.py --reload
+python swiss-knife-backend/main.py --reload
 ```
 
 ```bash
 # 终端二：图片任务执行与定时清理。
-.venv/bin/python swiss-knife-backend/run_worker.py
+python swiss-knife-backend/run_worker.py
 ```
 
-Web 健康检查为 <http://localhost:8000/healthz/>，成功返回 `{"status":"ok"}`。首次启动会创建 `swiss-knife-backend/studio.sqlite3`、数据库表、初始管理员和素材目录。默认媒体目录为 `swiss-knife-backend/media/`；Web 与 Worker 读取同一份根目录 `.env`，入口脚本会统一工作目录。
+Web 健康检查为 <http://localhost:8000/healthz/>，成功返回 `{"status":"ok"}`。首次启动自动创建根目录 `.env`；默认 SQLite 会创建 `swiss-knife-backend/studio.sqlite3`、数据库表、初始管理员和素材目录。默认媒体目录为 `swiss-knife-backend/media/`；Web 与 Worker 读取同一份根目录 `.env`，入口脚本会统一工作目录，启动日志显示实际使用的数据库类型。
 
 浏览器中的完整界面由前端提供，请继续按照 [前端 start.md](../swiss-knife-frontend/start.md) 启动前端。访问 <http://localhost:5173/admin>，使用 `.env` 的 `STUDIO_ADMIN_USERNAME`、`STUDIO_ADMIN_PASSWORD` 登录。新数据库没有任何生图渠道，需在“渠道与模型”填写自己的地址和 Key、拉取并启用模型。
 
-只看页面和管理数据时可以暂不启动 Worker；提交真实生图任务后，Worker 必须运行，否则任务会一直排队。终端按 `Ctrl+C` 停止进程；Worker 会等待当前任务结束再退出。
+只看页面和管理数据时可以暂不启动 Worker，素材仍可手动同步；自动同步与真实生图都需要 Worker。素材同步运行在独立线程，慢来源不阻塞生图队列。终端按 `Ctrl+C` 停止进程；Worker 会等待当前任务及在途素材请求结束再退出。
 
 ## 在 PyCharm 中运行
 
-1. 打开仓库根目录 `swiss-knife`，完成上述依赖安装与配置初始化。
-2. 在 Python Interpreter 中添加“已有环境”，选择根目录 `.venv/bin/python`；根项目和后端模块都使用这个解释器。不要另建 `swiss-knife-backend/.venv`。
+1. 打开仓库根目录 `swiss-knife`，完成上述依赖安装；首次直接运行入口即可自动创建缺失的 `.env`。
+2. 在 Python Interpreter 中添加“已有环境”，选择你创建的环境里的 `bin/python`，例如 `swiss-knife-backend/.venv/bin/python`；根项目和后端模块都选择同一个解释器，无需移动或重新创建环境。
 3. 右键 `swiss-knife-backend/main.py`，选择运行；运行 `swiss-knife-backend/run_worker.py` 启动 Worker，并允许两个进程同时运行。
 4. 需要自动重载时，在 Web 运行配置的 Parameters 中填写 `--reload`。若手工填写 Working directory，设为 `swiss-knife-backend` 的绝对路径。
 
 项目不再保存 `.run/` 共享配置，以上入口可以直接运行。PyCharm 自动生成的 `.idea/` 只是本机状态，不进入仓库。
 
+## 生成等待与超时
+
+默认排队最多10分钟、开始执行后最多再等10分钟。根目录 `.env` 可分别设置 `STUDIO_QUEUE_TIMEOUT_SECONDS=600` 与 `STUDIO_GENERATION_TIMEOUT_SECONDS=600`，单位为秒；修改后同时重启 Web 和 Worker。已有 `.env` 不必补写，缺省即使用这些默认值。
+
+生成请求与后续图片下载共用总预算，网关的空白心跳不会延长截止时间；连续120秒收不到数据也会提前结束等待。Web 独立每15秒回收到期任务，因此 Worker 没启动、停止或阻塞时，前台仍能结束等待；页面下一轮轮询会更新状态。
+
+排队超时、执行超时、连接中断或未收到可用图片，任务统一变为“生成失败”，并释放未出图部分的预留额度。点击“重新生成”直接按原模型、提示词、画图设置和参考图创建新任务，无需再点击一次生成。失败任务参考图随记录保留七天；旧版本已经删除的参考图需要重新上传。系统不会后台自动重试，只有用户主动点击才提交新请求。旧版本的“结果待确认”记录会自动转为失败并释放预留额度。
+
+## 画图设置与记录删除
+
+生成数量、背景、画面比例和图像质量使用全站统一选项，切换模型保留当前设置，不再按模型目录配置禁用或自动重置。数量仍受单次1～10张及账号剩余额度限制。服务端原样传递用户参数；渠道真实协议不支持时会返回明确错误，不会静默换模型、丢弃参数或拆成多次付费请求。
+
+“生成记录”里的删除操作经确认后，一并删除记录、全部生成图片和该任务保留的参考图；个人素材库不受影响。排队任务删除会取消任务并释放预留额度，已成功出图的额度不因删除而退回。生成中的任务需等待结束后再删除，避免和 Worker 写入文件冲突。
+
+## 删除渠道和模型配置
+
+在后台“渠道与模型”中，渠道卡片提供“删除渠道”，会同时移除该渠道的本地模型配置和加密 Key。渠道下仍有排队或生成中的任务时，需等待任务结束后再删除。历史任务的渠道名称、模型快照和生成图片继续保留。
+
+进入“拉取与管理模型”，已保存的模型提供“删除配置”。此操作只删除本站配置，不会删除上游服务里的模型；重新拉取时，上游仍可能将它列为尚未配置的候选，未勾选保存不会重新创建。尚未保存的手动模型可以从草稿移除。
+
 ## 日常检查与排查
 
-以下命令在仓库根目录执行，不调用真实生图服务：
+以下命令在仓库根目录、已激活所选虚拟环境的终端中执行，不调用真实生图服务：
 
 ```bash
-# 更新本机依赖，仍使用锁文件和根目录 .venv。
-UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project swiss-knife-backend --locked --python 3.12
+# 更新当前已激活环境的依赖，不改变环境位置。
+uv sync --project swiss-knife-backend --locked --active
 
 # 后端静态检查、排版和隔离测试。
-.venv/bin/python tools/check.py --backend-only
+python tools/check.py --backend-only
 
 # 前后端依赖均已安装时，可执行完整检查。
 make check
 ```
 
+不激活环境时，也可以用该环境 Python 的完整路径运行入口或检查脚本；Make 命令支持 `make PYTHON=/你的环境/bin/python check`。
+
 - 更换 Web 端口：运行 `main.py --port 8001`，同时在前端目录 `.env.local` 设置 `BACKEND_URL=http://127.0.0.1:8001`，重启前端。
-- 仍连接旧数据库：检查根目录 `.env` 的 `DATABASE_URL`；SQLite 开发值为 `sqlite:///./studio.sqlite3`。
+- 数据库类型或连接地址报错：同时检查根目录 `.env` 的 `DATABASE_TYPE` 与 `DATABASE_URL`，二者必须匹配，具体示例见下文。
 - 配置修改未生效：重启 Web 和 Worker；更改首次管理员配置不会重置已有密码。
 - 任务排队：检查 Worker 终端、后台渠道和模型是否启用，以及 Web/Worker 是否连接同一个数据库。
 - 首次背景抠除较慢：本地推理模型首次使用需联网下载，其缓存与生成图片分开保存。
 
 已有本地数据库和媒体需要继续使用时请保留它们及原 `.env`。服务器部署、数据库备份和升级步骤见 [根 README](../README.md)。
+
+## 选择数据库
+
+数据库类型只有 `sqlite` 和 `postgresql` 两个选项，由根目录 `.env` 的 `DATABASE_TYPE` 明确指定，不根据连接地址悄悄切换。
+
+本地默认配置如下，无需安装数据库服务：
+
+```dotenv
+DATABASE_TYPE=sqlite
+DATABASE_URL=sqlite:///./studio.sqlite3
+```
+
+使用已部署好的 PostgreSQL 时，停下 Web 与 Worker，修改同一份 `.env` 后重新启动：
+
+```dotenv
+DATABASE_TYPE=postgresql
+DATABASE_URL=postgresql+psycopg://用户名:密码@主机:5432/数据库名
+```
+
+用户名、密码、主机和数据库名替换为自己的值；密码中的特殊字符需做 URL 编码。PostgreSQL 数据库应事先建好，应用启动时负责创建或升级其中的表。SQLite 类型搭配 PostgreSQL 地址、PostgreSQL 类型搭配 SQLite 地址等矛盾配置会明确报错。
+
+切换类型或连接地址只是在选择另一份数据库，原数据库的数据不会自动迁移，所以看到新的账号、渠道或历史记录集合是正常结果。已有 PostgreSQL 配置若只有 `DATABASE_URL`，需要补上 `DATABASE_TYPE=postgresql`。连接和插入策略集中维护在 `app/persistence/backends/`；后续增加数据库时在该处注册相应适配器，再补配置和测试。
+
+## 查看控制台日志
+
+PyCharm 的 Run 窗口或启动终端会直接显示日志，不需要到文件夹中寻找日志文件。默认 `INFO` 和 `text` 格式；时间格式为 `yyyy-MM-dd HH:mm:ss.SSS`，接着是级别、`web`/`worker` 角色、请求编号、中文说明与必要诊断字段。文本不显示 `event` 和模块名，HTTP请求编号直接显示其值。根目录 `.env` 可调整：
+
+```dotenv
+STUDIO_LOG_LEVEL=INFO
+STUDIO_LOG_FORMAT=text
+```
+
+本地需要查看第三方API参数与响应时，将 `STUDIO_LOG_LEVEL` 改为 `DEBUG`，然后重启 Web 和 Worker。`DEBUG` 包含模型、提示词、数量、画幅、质量等请求参数，以及上游响应/错误说明；图片二进制和Base64只显示摘要，API Key、认证头、Cookie等敏感值会过滤。参数和响应有长度及层级上限，较大内容会标记截断。排查结束可改回 `INFO`。
+
+可选级别为 `DEBUG / INFO / WARNING / ERROR / CRITICAL`，大小写均可。`INFO` 只显示启动、HTTP结果、任务及上游调用结果，失败使用 `WARNING/ERROR`；正常健康检查及没有实际工作的清理仅在 `DEBUG` 输出。`STUDIO_LOG_FORMAT=json` 保留结构化关联字段，方便日志采集，同样不输出event。
+
+排查一次生图可以沿以下字段查找：
+
+1. 浏览器 Network 的响应头 `X-Request-ID` 对应 Web 日志的 `request_id`，用于定位哪个接口返回了4xx/5xx及耗时。
+2. 提交成功的“生成任务已排队”日志带有请求编号和 `job_id`，重复提交也有对应中文提示。
+3. 用相同 `job_id` 查 Worker 的领取、上游调用和终态结算。`channel_id`、`model`、`upstream_status`、`reason`、`duration_ms` 帮助区分模型/认证问题、限流、连接失败和结果不确定。
+4. `uncertain` 表示可能已经生成或计费，日志不会触发自动重试；请结合任务详情核对结果。清理事件的 `phase=staged` 表示删除仍处在数据库事务中，不代表事务已经提交。
+
+异常日志保留异常类型与调用位置，并在文件系统错误时记录 `errno`。详细第三方请求与响应仅通过专用的脱敏 `DEBUG` 日志输出，不开启SDK自身可能携带认证头的原始调试日志。前端控制台的关联方式见 [前端启动说明](../swiss-knife-frontend/start.md)。
+
+生成失败时，工作台、生成记录和后台任务均显示“失败原因”，包含上游HTTP状态、错误码与具体描述，并支持复制。HTTP200响应中的错误对象、Gemini安全拦截说明也会保留；展示前会脱敏并限制到500字符。旧记录若只保存了通用提示，无法从已丢弃的上游响应恢复原文，新任务会保存具体原因。
 
 ## 入口与模块
 
@@ -88,6 +177,60 @@ make check
 | `app/auth/` | 密码、验证码、会话、认证服务与路由 |
 | `app/generation/` | 任务提交、额度、选路、执行与过期清理 |
 | `app/media/` | 图片文件、编辑工具与模板图片 |
-| `app/providers/` | 渠道协议适配、模型发现、能力与预设 |
-| `app/library/` | 案例、个人素材、姿势与配方 |
+| `app/providers/` | OpenAI/Gemini 协议适配、模型发现与参数转换 |
+| `app/library/` | 来源订阅、同步调度、案例、个人素材、姿势与配方 |
 | `app/admin/` | 管理接口与管理用例 |
+
+## 素材订阅与后台配置
+
+首次升级到数据库版本7时，会删除旧公共目录、旧公共收藏关联、旧内置模板，以及 OpenAI/Gemini 之外的渠道和模型配置，不做内容兼容。已移除协议的待执行任务转为失败并释放预留额度。个人上传、个人配方正文、账号和生成记录保留；配方中指向旧公共素材的关联被移除。后续启动不会重复执行这次清空。
+
+首次启动登记七个订阅源，启动 Worker 后自动逐一获取。后台入口是“素材与来源”：
+
+- “订阅来源”查看数量、周期、最近成功时间、错误及同步状态，可立即同步、编辑配置或关闭整个来源。默认每日同步；“仅手动”关闭定时同步但保留展示。内置来源使用关闭操作，自定义来源可以删除。
+- “素材内容”搜索、按来源筛选，并在“全部状态／展示中／已隐藏”间切换。新内容直接展示，隐藏状态在后续同步中保留，可以随时恢复。
+- 目录和图片地址入数据库，案例图片由浏览器按需读取远端地址。点击“添加参考图”才由服务器获取、校验并交给创作草稿；图片不会写入代码仓库或常驻图库缓存。用户真正提交生成后，参考图随任务使用原有存储规则。
+
+内置源优先访问 GitHub Raw，失败后可回退同一仓库的固定 jsDelivr 地址；两次请求共用45秒预算。自定义源只访问填写的 HTTPS 地址，不跟随重定向。同步失败保留上次成功内容并记录错误；自动同步稍后重试，也可手动重试。
+
+自定义订阅地址应返回 JSON 数组，最小记录示例：
+
+```json
+[
+  {
+    "id": "portrait-001",
+    "title": "自然光人像",
+    "prompt": "在窗边自然光下拍摄一张人像。",
+    "coverUrl": "https://example.com/portrait.webp",
+    "sourceUrl": "https://example.com/prompts/portrait-001",
+    "author": "作者",
+    "tags": ["人像", "自然光"],
+    "referenceImageUrls": []
+  }
+]
+```
+
+`id/title/prompt` 必填，`id` 在单个来源内唯一且稳定。每份快照1～15000条、至多16MB，提示词最多20000字符。整份传输和校验成功才替换该来源数据；快照不再提供的条目停止展示。不要把来源网页地址作为 JSON 订阅地址。
+
+渠道配置只保留 OpenAI 与 Gemini。密钥由后端加密保存，普通用户无法读取。渠道草稿可先拉取目录再保存，模型管理支持搜索、多选、手动添加、启停、默认和删除；优先级在高级设置。读取目录成功只说明目录可访问，不代表所选模型能实际生图。
+
+生成、参考图编辑和模型目录调用使用官方Python SDK：OpenAI的 `openai`、Gemini的 `google-genai`。具体版本锁定在本目录 `uv.lock`，更新代码后执行安装章节的 `uv sync --project swiss-knife-backend --locked --active` 更新当前虚拟环境依赖；无需改变PyCharm解释器位置。OpenAI通过SDK的Images生成/编辑接口调用，Gemini通过原生 `generate_content` 调用，渠道配置的完整API基础路径保留。
+
+两个SDK均关闭自动重试，避免付费生图重复提交；SDK调用、DNS、响应心跳和后续图片下载共享配置的生成总时限（默认600秒），生图请求连续120秒没有响应数据会提前结束。上游响应在SDK解析前限制大小，目录分页有总数量与字节上限。参考图文件不会交给SDK擅自访问URL；案例图与生成结果下载继续经过现有公网地址和图片校验。
+
+## 手动页面验收
+
+按本说明启动 Web、Worker 与前端后，复杂界面流程请在浏览器手动验证；若结果不符合预期，把操作步骤和错误信息告知开发者。
+
+1. 后台打开“素材与来源 → 订阅来源”，确认七个内置来源，手动同步一个来源，核对数量及最近成功时间；再检查 Worker 会继续自动处理其他到期来源。
+2. 前台进入灵感中心，搜索并按来源筛选，打开案例、收藏和套用提示词；有参考图的案例点击“添加参考图”，确认出现在创作台，提交前不消耗生图额度。
+3. 后台隐藏一个案例，刷新前台确认列表与搜索不再出现；重新同步来源后应仍隐藏，恢复后重新可见。关闭来源后，该来源所有案例均停止前台展示。
+4. 添加自定义 JSON 来源，验证编辑、仅手动周期及删除确认。地址不可用时，应显示错误，并保留上次内容。
+5. 新增渠道，分别查看 OpenAI/Gemini 协议、地址和密钥；选择模型前取消，确认未新增空渠道。再拉取目录、搜索多选并保存。编辑已有渠道时，留空密钥应保留密钥，变更协议或地址来源时需要新密钥。
+6. 模型目录验证“已配置／上游目录”、搜索后的全选范围、手动添加、默认模型和删除确认。目录拉取失败后，已有选择和草稿应保留。
+7. 在桌面及窄窗口查看创作台、登录、后台和素材弹窗，确认文字按钮为圆角矩形、操作不被遮挡；切换模型后，比例默认值及已选数量、背景、质量不会被重置。
+8. “灵感素材”和“从素材库开始创作”的搜索筛选默认收起；展开设置条件后收起应保留条件，重置后恢复全部结果。
+9. 后台“任务记录”使用日期范围组件选择日期或快捷范围，确定后点击筛选；取消不改变原范围，清空可查询全部日期，日期按北京时间整日统计。
+10. 普通登录、注册确认密码、管理员登录和渠道API Key输入框均可点击眼睛切换查看；渠道只显示当前输入，已有保存密钥不回显。
+11. 删除渠道、模型或生成记录时先检查确认弹窗，取消应保留数据；删除成功显示顶部短提示并自动消失。
+12. 使用自己的测试渠道检查新任务失败时的HTTP状态、错误码与描述是否出现在工作台、生成记录和后台任务详情，并测试复制。开启`STUDIO_LOG_LEVEL=DEBUG`并重启Web/Worker后，核对参数、响应、毫秒时间和请求编号；密钥与图片编码应隐藏。真实生成可能计费，按需手动验证。

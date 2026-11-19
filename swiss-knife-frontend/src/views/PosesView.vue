@@ -162,7 +162,6 @@ watch(
         <h1 ref="pageHeading" tabindex="-1">
           {{ mode === 'new' ? '新增姿势' : mode === 'copy' ? '复制姿势' : '编辑姿势' }}
         </h1>
-        <span>调整关节与构图，保存为自己的动作</span>
       </header>
       <div class="pose-work-panel work-panel">
         <div class="pose-edit-body" :inert="operationBusy">
@@ -173,7 +172,7 @@ watch(
             {{ error || pageError || libraryError }}
           </p>
           <p v-else-if="notice" class="inline-message" role="status">{{ notice }}</p>
-          <p v-else class="pose-action-note">当前视角即导出构图 · 姿势会作为独立参考图加入创作</p>
+          <p v-else class="pose-action-note">按当前视角导出 PNG</p>
           <div class="pose-action-buttons">
             <button
               class="button secondary"
@@ -239,11 +238,6 @@ watch(
 .pose-edit-heading h1 {
   font-size: 16px;
   font-weight: 600;
-}
-.pose-edit-heading > span {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--muted);
 }
 .pose-edit-heading > .button {
   min-height: 34px;
@@ -311,9 +305,6 @@ watch(
   .pose-edit-heading {
     gap: 10px;
     margin-bottom: 10px;
-  }
-  .pose-edit-heading > span {
-    display: none;
   }
   .pose-edit-body {
     padding: 12px;

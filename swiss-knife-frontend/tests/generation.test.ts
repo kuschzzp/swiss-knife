@@ -1,201 +1,124 @@
+/** 公共画图设置独立于模型目录；参考图与全站输入边界仍严格校验。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   available,
   countLimit,
   normalizeOptions,
-  ratio,
   selectOption,
   referenceLimit,
+  ratio,
 } from '../src/domain/generation.ts'
 import type { DrawingOptions, Model } from '../src/domain/types.ts'
 
 const model: Model = {
   id: 1,
-  name: 'shared model',
-  sizes: ['1024x1024', '2048x2048', '1536x1024'],
-  max_images: 4,
+  name: 'restricted metadata',
+  sizes: ['1024x1024'],
+  max_images: 1,
   supports_reference: true,
-  quality_options: ['low', 'high'],
-  background_options: ['opaque', 'transparent'],
-  variants: [
-    {
-      sizes: ['1024x1024', '2048x2048'],
-      max_images: 4,
-      supports_reference: false,
-      quality_options: ['low'],
-      background_options: ['transparent'],
-    },
-    {
-      sizes: ['1536x1024'],
-      max_images: 1,
-      supports_reference: true,
-      quality_options: ['high'],
-      background_options: ['opaque'],
-    },
-  ],
+  max_references: 2,
+  quality_options: [],
+  background_options: [],
 }
 const options: DrawingOptions = {
   model: '1',
-  size: '2048x2048',
-  count: 2,
-  quality: 'low',
+  size: '1536x864',
+  count: 10,
+  quality: 'high',
   background: 'transparent',
 }
 
-test('combinations require one channel to satisfy every option', () => {
+test('four common settings are available even when model metadata only advertises one square image', () => {
   assert.equal(available(model, options, false), true)
-  assert.equal(available(model, { ...options, quality: 'high' }, false), false)
-  assert.equal(available(model, options, true), false)
-  assert.equal(available(model, { ...options, count: 1.5 }, false), false)
-})
-test('reference upload selects a coherent variant and resets incompatible parameters', () => {
-  const normalized = normalizeOptions(model, options, true)
-  assert.deepEqual(normalized, {
-    model: '1',
-    size: '1536x1024',
-    count: 1,
-    quality: 'auto',
-    background: 'auto',
-  })
-  assert.equal(available(model, normalized, true), true)
-})
-test('valid high resolution survives normalization and quota limits apply', () => {
-  assert.deepEqual(normalizeOptions(model, options, false), options)
-  assert.equal(countLimit(model, options, false, 1), 1)
-  assert.equal(countLimit(model, options, false, 0), 0)
-  assert.equal(normalizeOptions(model, options, false, 1).count, 1)
-  assert.equal(ratio('2048x2048'), '1:1')
-  assert.equal(ratio('auto'), 'auto')
-})
-test('missing models and reference-incompatible models remain unavailable', () => {
-  assert.equal(available(undefined, options, false), false)
-  assert.equal(countLimit(undefined, options, false), 0)
-  const noReference = { ...model, variants: model.variants!.slice(0, 1) }
-  assert.equal(available(noReference, normalizeOptions(noReference, options, true), true), false)
+  assert.equal(available(model, { ...options, quality: 'medium', size: 'auto' }, 2), true)
+  assert.equal(countLimit(model, options, 2), 10)
 })
 
-test('selecting a ratio switches the complete channel combination instead of locking controls', () => {
-  const next = selectOption(model, options, false, 'size', '1536x1024')!
-  assert.deepEqual(next, {
-    ...options,
-    size: '1536x1024',
-    count: 1,
-    quality: 'auto',
-    background: 'auto',
-  })
-  assert.equal(available(model, next, false), true)
-  assert.deepEqual(options, {
-    model: '1',
-    size: '2048x2048',
-    count: 2,
-    quality: 'low',
-    background: 'transparent',
-  })
-})
-
-test('quality and background can switch channels while retaining the explicitly chosen value', () => {
+test('changing one setting preserves every other explicit choice', () => {
   for (const [field, value] of [
-    ['quality', 'high'],
+    ['size', '960x1280'],
+    ['count', 8],
+    ['quality', 'low'],
     ['background', 'opaque'],
   ] as const) {
-    const next = selectOption(model, options, false, field, value)!
-    assert.equal(next[field], value)
-    assert.equal(next.size, '1536x1024')
-    assert.equal(next.count, 1)
-    assert.equal(available(model, next, false), true)
+    assert.deepEqual(selectOption(model, options, 2, field, value), { ...options, [field]: value })
+  }
+  assert.equal(options.count, 10)
+  assert.equal(options.size, '1536x864')
+})
+
+test('model or reference changes do not normalize valid choices to declared capabilities', () => {
+  for (const changed of [
+    undefined,
+    model,
+    { ...model, id: 2, sizes: [], max_images: 1, supports_reference: false },
+  ]) {
+    assert.deepEqual(normalizeOptions(changed, options, 8, 1), options)
   }
 })
 
-test('count selection can leave a one-image channel and never silently clamps the chosen count', () => {
-  const wide = {
+test('only global quantity and remaining quota limits restrict quantity choices', () => {
+  for (const count of [1, 2, 5, 8, 10])
+    assert.equal(selectOption(model, options, false, 'count', count)?.count, count)
+  for (const count of [0, -1, 1.5, NaN, Infinity, 11])
+    assert.equal(selectOption(model, options, false, 'count', count), null)
+  assert.equal(countLimit(model, options, false, 2), 2)
+  assert.equal(countLimit(model, options, false, 0), 0)
+  assert.equal(selectOption(model, options, false, 'count', 3, 2), null)
+  assert.deepEqual(selectOption(model, options, false, 'quality', 'medium', 0), {
     ...options,
-    size: '1536x1024',
-    count: 1,
-    quality: 'high',
-    background: 'opaque',
-  } as DrawingOptions
-  const next = selectOption(model, wide, false, 'count', 4)!
-  assert.equal(next.count, 4)
-  assert.equal(next.size, '1024x1024')
-  assert.equal(available(model, next, false), true)
-  for (const count of [0, -1, 1.5, NaN, 5, 11]) {
-    assert.equal(selectOption(model, wide, false, 'count', count), null)
-  }
-  assert.equal(selectOption(model, wide, false, 'count', 2, 1), null)
-})
-
-test('reference restrictions and unconfigured options stay enforced during reconciliation', () => {
-  assert.equal(selectOption(model, options, true, 'background', 'transparent'), null)
-  assert.equal(selectOption(model, options, true, 'size', '2048x2048'), null)
-  assert.equal(selectOption(model, options, false, 'quality', 'medium'), null)
-  assert.equal(selectOption(model, options, false, 'size', '864x1536'), null)
-  assert.equal(selectOption(undefined, options, false, 'quality', 'auto'), null)
-})
-
-test('invalid custom count can recover through another setting and zero quota only blocks count/submit', () => {
-  const next = selectOption(model, { ...options, count: 0 }, false, 'quality', 'low')!
-  assert.equal(next.count, 1)
-  assert.equal(available(model, next, false), true)
-  assert.equal(selectOption(model, options, false, 'count', 1, 0), null)
-  const noQuota = selectOption(model, options, false, 'size', '1536x1024', 0)!
-  assert.equal(noQuota.size, '1536x1024')
-  assert.equal(countLimit(model, noQuota, false, 0), 0)
-})
-
-test('model switching preserves supported choices and selects the variant needing fewest changes', () => {
-  const switched = { ...model, id: 2, variants: [...model.variants!].reverse() }
-  assert.deepEqual(normalizeOptions(switched, { ...options, model: '2' }, false), {
-    ...options,
-    model: '2',
+    quality: 'medium',
   })
-  const stale = { ...options, model: '2', size: '960x1280' }
-  const next = normalizeOptions(switched, stale, false)
-  assert.deepEqual(next, { ...stale, size: '1024x1024' })
-  const chosen = selectOption(switched, options, false, 'quality', 'auto')!
-  assert.equal(chosen.size, options.size)
-  assert.equal(chosen.background, options.background)
+  assert.deepEqual(normalizeOptions(model, options, false, 0), options)
 })
 
-test('legacy extreme ratios normalize safely without making their UI options selectable again', () => {
-  const legacy = {
-    ...model,
-    variants: [{ ...model.variants![0]!, sizes: ['640x1920', '1920x640', '1024x1024', 'auto'] }],
-  }
-  for (const size of ['640x1920', '1920x640']) {
-    const stale = { ...options, size }
-    assert.equal(available(legacy, stale, false), false)
-    assert.equal(normalizeOptions(legacy, stale, false).size, 'auto')
-    assert.equal(selectOption(legacy, options, false, 'size', size), null)
-  }
+test('missing models and unsupported reference counts still block submission', () => {
+  assert.equal(available(undefined, options, false), false)
+  assert.equal(available(model, options, 2), true)
+  for (const references of [-1, 0.5, NaN, 3, 9])
+    assert.equal(available(model, options, references), false)
+  assert.equal(available({ ...model, supports_reference: false }, options, 1), false)
+  assert.equal(referenceLimit(model), 2)
+  assert.equal(referenceLimit(undefined), 0)
+  // 不支持参考图不应连带禁用质量、背景或比例按钮。
+  assert.deepEqual(
+    selectOption({ ...model, supports_reference: false }, options, 2, 'size', 'auto'),
+    { ...options, size: 'auto' },
+  )
 })
 
-test('reference counts use one complete channel and legacy boolean calls still mean one image', () => {
-  const multi: Model = {
+test('invalid and retired sizes cannot enter a submission through custom input or history', () => {
+  for (const size of ['', 'junk', '0x0', '1x-2', '640x1920', '1920x640']) {
+    assert.equal(available(model, { ...options, size }, false), false)
+    assert.equal(selectOption(model, options, false, 'size', size), null)
+    assert.equal(normalizeOptions(model, { ...options, size }, false).size, 'auto')
+  }
+  assert.equal(ratio('1792x768'), '21:9')
+  assert.equal(ratio('auto'), 'auto')
+})
+
+test('legacy reference variants are combined only for their actual reference limits', () => {
+  const variants = {
     ...model,
-    max_references: 8,
     variants: [
-      { ...model.variants![0]!, supports_reference: true, max_references: 1 },
-      { ...model.variants![1]!, max_references: 8 },
+      {
+        sizes: ['1024x1024'],
+        max_images: 1,
+        supports_reference: false,
+        quality_options: [],
+        background_options: [],
+      },
+      {
+        sizes: [],
+        max_images: 1,
+        supports_reference: true,
+        max_references: 8,
+        quality_options: [],
+        background_options: [],
+      },
     ],
   }
-  assert.equal(referenceLimit(multi), 8)
-  assert.equal(referenceLimit(model), 1)
-  assert.equal(referenceLimit(undefined), 0)
-  assert.equal(available(multi, options, true), true)
-  assert.equal(available(multi, options, 1), true)
-  assert.equal(available(multi, options, 2), false)
-  const normalized = normalizeOptions(multi, options, 2)
-  assert.equal(normalized.size, '1536x1024')
-  assert.equal(normalized.count, 1)
-  assert.equal(available(multi, normalized, 8), true)
-  assert.equal(countLimit(multi, normalized, 8), 1)
-  assert.equal(selectOption(multi, normalized, 8, 'count', 2), null)
-  assert.equal(selectOption(multi, normalized, 8, 'size', '2048x2048'), null)
-  for (const count of [-1, 0.5, NaN, 9]) {
-    assert.equal(available(multi, normalized, count), false)
-    assert.equal(selectOption(multi, normalized, count, 'quality', 'auto'), null)
-  }
-  assert.equal(available(model, normalizeOptions(model, options, true), 2), false)
-  assert.equal(referenceLimit({ ...multi, variants: undefined, supports_reference: false }), 0)
+  assert.equal(referenceLimit(variants), 8)
+  assert.equal(available(variants, options, 8), true)
 })

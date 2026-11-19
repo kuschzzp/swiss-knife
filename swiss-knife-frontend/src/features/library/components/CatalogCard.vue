@@ -32,10 +32,11 @@ const sourceLabel = (name: string) =>
           v-if="item.cover_url && !imageFailed"
           :src="item.cover_url"
           :alt="`${item.title}案例原图`"
-          :width="item.images?.[0]?.width"
-          :height="item.images?.[0]?.height"
+          :width="item.images?.[0]?.width || undefined"
+          :height="item.images?.[0]?.height || undefined"
           :loading="eager ? 'eager' : 'lazy'"
           decoding="async"
+          referrerpolicy="no-referrer"
           @error="imageFailed = true"
         />
         <span v-else class="library-cover-empty"

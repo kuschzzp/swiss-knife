@@ -221,32 +221,6 @@
   font-size: 16px;
   font-weight: 680;
 }
-.creation-steps {
-  display: grid;
-  gap: 11px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-  font-size: 13px;
-}
-.creation-steps li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.creation-steps li > span {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: #71717a;
-  background: #fff;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
 .state-icon {
   width: 24px;
   height: 24px;

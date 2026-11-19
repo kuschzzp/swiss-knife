@@ -137,13 +137,6 @@
   .admin-job-filters > .studio-select {
     flex: 1;
   }
-  .admin-date-range {
-    width: 100%;
-  }
-  .admin-date-range input {
-    min-width: 0;
-    flex: 1;
-  }
   .admin-trend-panel,
   .admin-status-panel {
     padding: 15px 13px 6px;

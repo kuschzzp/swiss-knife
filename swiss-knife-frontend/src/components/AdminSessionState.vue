@@ -35,7 +35,6 @@ function retry() {
       <span class="session-state-wordmark">折光 <span>管理台</span></span>
       <h1 id="session-state-title">{{ title }}</h1>
       <p v-if="unavailable" role="alert">{{ message || '连接未能完成，请检查网络后重试。' }}</p>
-      <p v-else>请稍候，即将继续你的工作。</p>
       <div v-if="unavailable" class="session-state-actions">
         <button class="button primary" type="button" @click="retry"><IconRefresh />重新加载</button>
         <RouterLink class="button secondary" :to="{ name: 'workspace' }"

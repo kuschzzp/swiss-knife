@@ -17,12 +17,14 @@ import {
   IconPhoto,
   IconPhotoPlus,
   IconCopy,
+  IconRefresh,
   IconSparkles,
   IconX,
 } from '@tabler/icons-vue'
 import { formatDate, formatSize, pending } from '../api'
 import { useWorkspace } from '../features/generation/useWorkspace'
 import JobStatus from '../components/JobStatus.vue'
+import JobFailureReason from '../components/JobFailureReason.vue'
 import ImageViewer from '../components/ImageViewer.vue'
 import DrawingSettings from '../components/DrawingSettings.vue'
 import PromptEditor from '../components/PromptEditor.vue'
@@ -88,6 +90,7 @@ const {
   dragReference,
   dropReference,
   usePrompt,
+  regenerate,
   submit,
 } = useWorkspace()
 </script>
@@ -122,7 +125,7 @@ const {
 
         <div class="composer-body">
           <div v-if="editing" class="image-edit-notice" role="status">
-            <span>请描述需要修改的内容，也可以继续添加人物、场景或姿势参考。</span>
+            <span>正在编辑原图</span>
             <button class="text-button" type="button" :disabled="busy" @click="leaveImageEdit">
               退出编辑
             </button>
@@ -145,7 +148,7 @@ const {
             :placeholder="
               editing
                 ? '例如：保留人物和构图，将背景改成海边日落，衣服改为白色。'
-                : '描述主体、场景与风格，也可以用 Markdown 组织构图和细节要求。'
+                : '描述主体、场景与风格…'
             "
             :disabled="busy"
             :min-height="300"
@@ -354,23 +357,19 @@ const {
             </template>
             <template v-else-if="job?.status === 'failed' || job?.status === 'uncertain'">
               <IconAlertCircle class="state-icon" aria-hidden="true" />
-              <p>
-                {{
-                  job.error ||
-                  (job.status === 'uncertain'
-                    ? '生成结果待确认'
-                    : '生成失败，可以调整设置后再次提交。')
-                }}
-              </p>
+              <JobFailureReason :error="job.error" />
+              <button
+                class="button primary"
+                type="button"
+                :disabled="busy || !ready || modelsLoading"
+                @click="regenerate"
+              >
+                <IconRefresh aria-hidden="true" />重新生成
+              </button>
             </template>
             <template v-else-if="!selectedId">
               <div class="creation-orbit" aria-hidden="true"><IconSparkles /></div>
               <span class="stage-empty-label">从你的想法开始</span>
-              <ol class="creation-steps">
-                <li><span>01</span> 编写提示词或套用模板</li>
-                <li><span>02</span> 选择模型与参考图</li>
-                <li><span>03</span> 生成后在这里预览和下载</li>
-              </ol>
             </template>
             <template v-else>
               <IconPhoto class="state-icon" aria-hidden="true" />
@@ -464,7 +463,7 @@ const {
       :busy="selectionBusy"
       @close="pendingSelection = null"
       ><div class="workspace-replace">
-        <p>将替换当前提示词、设置和参考图。已提交的任务不会改变。</p>
+        <p>将替换当前提示词、设置和参考图。</p>
         <p v-if="error" class="inline-message error">{{ error }}</p>
       </div>
       <template #footer>

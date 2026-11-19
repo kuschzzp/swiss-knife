@@ -8,13 +8,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import DateTime, Engine, create_engine, event
-from sqlalchemy.dialects.postgresql import insert as postgres_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.engine import make_url
+from sqlalchemy import DateTime, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
+
+from app.persistence.backends import get_backend, resolve_database_url
 
 
 class Base(DeclarativeBase):
@@ -49,38 +47,11 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def build_engine(database_url: str) -> Engine:
-    """创建受支持方言的数据库引擎，并对本地 SQLite 设置外键与显式事务行为。"""
-    url = make_url(database_url)
-    if url.drivername in {"postgres", "postgresql"}:
-        url = url.set(drivername="postgresql+psycopg")
-    if url.drivername == "postgresql+psycopg":
-        return create_engine(url, pool_pre_ping=True, hide_parameters=True)
-    if url.drivername not in {"sqlite", "sqlite+pysqlite"}:
-        raise RuntimeError("DATABASE_URL must use PostgreSQL (psycopg) or SQLite.")
-
-    options: dict[str, Any] = {"connect_args": {"check_same_thread": False, "timeout": 20}}
-    if url.database in {None, "", ":memory:"}:
-        options["poolclass"] = StaticPool
-    engine = create_engine(url, hide_parameters=True, **options)
-
-    @event.listens_for(engine, "connect")
-    def configure_sqlite(connection, _):
-        """接管 SQLite 事务起点并启用外键，保证测试中的引用关系与生产约束一致。"""
-        connection.isolation_level = None
-        cursor = connection.cursor()
-        try:
-            cursor.execute("PRAGMA foreign_keys = ON")
-        finally:
-            cursor.close()
-
-    @event.listens_for(engine, "begin")
-    def reserve_sqlite_writer(connection):
-        # SQLite 仅用于本地开发；必须在读取计数器前串行化写事务。
-        """在读取额度前预留 SQLite 写锁；这是本地串行化措施，不是生产行锁替代方案。"""
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
-
-    return engine
+def build_engine(database_url: str, database_type: str = "sqlite") -> Engine:
+    """按显式类型选择注册适配器；创建引擎之前拒绝类型与地址不一致。"""
+    backend = get_backend(database_type)
+    url = resolve_database_url(database_type, database_url)
+    return backend.engine_factory(url)
 
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
@@ -96,6 +67,4 @@ def get_db(request: Request) -> Iterator[Session]:
 
 def upsert_insert(db: Session, table):
     """选择 PostgreSQL 或 SQLite 的原子插入语法，统一处理计数行初始化的并发冲突。"""
-    if db.get_bind().dialect.name == "postgresql":
-        return postgres_insert(table)
-    return sqlite_insert(table)
+    return get_backend(db.get_bind().dialect.name).insert_factory(table)

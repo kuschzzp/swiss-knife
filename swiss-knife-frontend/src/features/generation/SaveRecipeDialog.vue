@@ -58,15 +58,12 @@ onUnmounted(() => {
           placeholder="例如：秋日人像 · 柔光"
           autofocus
         />
-        <p>保存提示词和画图设置，下次可以直接套用。配方不会随七天生成记录一起清理。</p>
+        <p>配方长期保留，不随生成记录清理。</p>
         <StudioCheck v-if="referenceCount && missingAssetCount" v-model="keepReference"
           >同时保存全部 {{ referenceCount }} 张参考图</StudioCheck
         >
         <p v-if="referenceCount && !keepReference" class="recipe-note">
-          仅保存文字与设置，再次套用时需重新添加全部 {{ referenceCount }} 张参考图。
-        </p>
-        <p v-if="referenceCount && keepReference" class="recipe-note">
-          参考图按当前顺序关联到配方，只有你自己可以读取。
+          再次套用时需重新添加 {{ referenceCount }} 张参考图。
         </p>
         <p v-if="job?.has_reference" class="recipe-note">
           历史任务的临时参考图不随配方保存，再次使用时需要重新上传。

@@ -14,9 +14,9 @@ export const COMMON_IMAGE_SIZES = [
 
 export const MAX_MODEL_IMAGE_SIZES = 20
 
-/** 新草稿优先由模型决定画幅；不支持自动尺寸的渠道沿用其首个已配置尺寸。 */
-export function defaultImageSize(sizes: readonly string[]) {
-  return sizes.includes('auto') ? 'auto' : sizes.find(isSelectableImageSize) || 'auto'
+/** 所有新草稿统一默认自动画幅，不从当前模型目录推断或强制选择分辨率。 */
+export function defaultImageSize() {
+  return 'auto'
 }
 
 /** 影院宽幅沿用常见的 21:9 名称，实际像素与约分后的 7:3 完全一致。 */
@@ -37,10 +37,12 @@ export function isSelectableImageSize(size: string) {
   return !['1:3', '3:1'].includes(imageRatio(size))
 }
 
-/** 始终展示常用画幅，但候选像素仅来自管理员配置；额外保留所有自定义比例。 */
+/** 常用比例有固定像素候选，不随模型目录缩减；额外保留目录和历史草稿的自定义比例。 */
 export function imageRatioChoices(configuredSizes: readonly string[]) {
   const ratios = new Set<string>(['auto', ...COMMON_IMAGE_SIZES.map((preset) => preset.ratio)])
-  const sizes = configuredSizes.filter(isSelectableImageSize)
+  const sizes = [
+    ...new Set(['auto', ...COMMON_IMAGE_SIZES.map((preset) => preset.size), ...configuredSizes]),
+  ].filter(isSelectableImageSize)
   sizes.forEach((size) => ratios.add(imageRatio(size)))
   return [...ratios].map((value) => ({
     value,

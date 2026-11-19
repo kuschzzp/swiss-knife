@@ -146,7 +146,7 @@ def test_schema_four_upgrade_adds_captcha_without_changing_accounts(client):
     CaptchaChallenge.__table__.drop(engine)
     bootstrap_database(engine, settings)
     with factory() as db:
-        assert db.scalar(select(schema_revision.c.version)) == SCHEMA_VERSION == 6
+        assert db.scalar(select(schema_revision.c.version)) == SCHEMA_VERSION
         assert [
             (row.id, row.username, row.password_hash) for row in db.scalars(select(User))
         ] == before

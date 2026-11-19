@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 后台管理页面壳层；功能导航、列表与弹窗在此组合，查询和保存行为集中在功能 composable。 */
+import { nextTick, ref, watch } from 'vue'
 import {
   IconAperture,
   IconArrowLeft,
@@ -20,17 +21,19 @@ import type { JobStatus } from '../api'
 import AdminEditor from '../components/AdminEditor.vue'
 import AdminDashboard from '../components/AdminDashboard.vue'
 import AdminJobDetail from '../components/AdminJobDetail.vue'
+import JobFailureReason from '../components/JobFailureReason.vue'
 import ChannelModelsDialog from '../components/ChannelModelsDialog.vue'
 import StudioSelect from '../components/StudioSelect.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { useAdminConsole } from '../features/admin/useAdminConsole'
 import ChannelsSection from '../features/admin/components/ChannelsSection.vue'
 import TemplatesSection from '../features/admin/components/TemplatesSection.vue'
 import AdminLibrarySection from '../features/admin/components/AdminLibrarySection.vue'
+import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
 import '../admin.css'
 const {
   libraryRefresh,
   sections,
-  descriptions,
   canManage,
   section,
   overview,
@@ -54,7 +57,9 @@ const {
   page,
   loading,
   error,
-  success,
+  deleting,
+  deleteError,
+  confirmRemoval,
   saveBusy,
   logoutBusy,
   statusOptions,
@@ -71,8 +76,19 @@ const {
   leave,
   saved,
   catalogSaved,
+  catalogChanged,
   session,
 } = useAdminConsole()
+const headerActions = ref<HTMLElement>()
+let deleteTrigger: HTMLElement | null = null
+watch(editor, (current, previous) => {
+  if (current?.removing) deleteTrigger = document.activeElement as HTMLElement | null
+  // 删除成功后原按钮已经销毁；取消则由确认框恢复原按钮焦点，不额外移动焦点。
+  if (!current && previous?.removing)
+    void nextTick(() => {
+      if (!deleteTrigger?.isConnected) headerActions.value?.focus()
+    })
+})
 /** 筛选控件只转换输入并重置分页；数据加载仍由管理用例监听。 */
 function changeStatus(value: string | number) {
   status.value = value as JobStatus | ''
@@ -135,9 +151,8 @@ function changeChannel(value: string | number) {
                 <h1>{{ section.name }}</h1>
                 <span v-if="section.id === 'dashboard'" class="admin-page-date">{{ today }}</span>
               </div>
-              <p>{{ descriptions[section.id] }}</p>
             </div>
-            <div class="admin-header-actions">
+            <div ref="headerActions" class="admin-header-actions" tabindex="-1">
               <button
                 class="admin-button"
                 type="button"
@@ -163,9 +178,6 @@ function changeChannel(value: string | number) {
           </div>
           <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
             {{ error }}
-          </p>
-          <p v-if="success" class="admin-feedback admin-feedback-success" role="status">
-            {{ success }}
           </p>
           <div
             v-if="loading && section.id !== 'jobs'"
@@ -271,20 +283,7 @@ function changeChannel(value: string | number) {
                 :options="channelOptions"
                 @update:model-value="changeChannel"
               />
-              <div class="admin-date-range">
-                <input
-                  v-model="dateFrom"
-                  aria-label="开始日期"
-                  placeholder="开始 YYYY-MM-DD"
-                  maxlength="10"
-                /><span>—</span
-                ><input
-                  v-model="dateTo"
-                  aria-label="结束日期"
-                  placeholder="结束 YYYY-MM-DD"
-                  maxlength="10"
-                />
-              </div>
+              <DateRangePicker v-model:start="dateFrom" v-model:end="dateTo" />
               <button class="admin-button admin-button-primary" type="submit">筛选</button
               ><button class="admin-channel-toggle" type="button" @click="clearFilters">
                 重置
@@ -347,6 +346,10 @@ function changeChannel(value: string | number) {
                               >{{ job.id.slice(0, 8) }} ·
                               {{ job.has_reference ? '参考图' : '文生图' }}</code
                             >
+                            <JobFailureReason
+                              v-if="job.status === 'failed' || job.status === 'uncertain'"
+                              :error="job.error"
+                            />
                           </div>
                         </div>
                       </th>
@@ -413,17 +416,31 @@ function changeChannel(value: string | number) {
       </main>
     </div>
     <AdminEditor
-      v-if="editor && canManage"
+      v-if="editor && !editor.removing && canManage"
       :selection="editor"
       @close="editor = null"
       @saved="saved"
       @failed="manageError"
+    />
+    <DeleteConfirmation
+      v-if="editor?.removing && editor.item && canManage"
+      :name="editor.item.name"
+      :description="
+        editor.section === 'channels'
+          ? '将永久删除此渠道、加密密钥和全部本地模型配置，历史生成记录及图片保留。有待处理任务时需等待任务结束后再删除。此操作无法撤销。'
+          : '将永久删除此模板及示例图片，用户已有的生成记录和图片保留。此操作无法撤销。'
+      "
+      :busy="deleting"
+      :error="deleteError"
+      @close="!deleting && (editor = null)"
+      @confirm="confirmRemoval"
     />
     <ChannelModelsDialog
       v-if="catalogChannel && canManage"
       :channel="catalogChannel"
       @close="catalogChannel = null"
       @saved="catalogSaved"
+      @changed="catalogChanged"
     />
     <AdminJobDetail v-if="detailId && canManage" :id="detailId" @close="detailId = null" />
   </div>

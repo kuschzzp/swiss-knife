@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 from app.auth.challenges import CaptchaChallenge
 from app.auth.passwords import hash_password, normalize_username
 from app.core.settings import Settings
-from app.library.catalog import seed_catalog
 from app.library.models import LIBRARY_TABLES
+from app.library.sources import seed_sources
 from app.persistence.database import Base, build_engine
-from app.persistence.models import PromptTemplate, StudioPolicy, User
+from app.persistence.models import StudioPolicy, User
+from app.persistence.rebuild import discard_previous_catalog, discard_retired_content
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 SCHEMA_LOCK = 828_623_134_625
 schema_revision = Table(
     "studio_schema_revision",
@@ -24,32 +25,6 @@ schema_revision = Table(
     Column("id", Integer, primary_key=True),
     Column("version", Integer, nullable=False),
 )
-TEMPLATES = [
-    (
-        "电影感风景",
-        "风景",
-        "蓝调时刻的雪山，一座朱红色观测站，远处云海翻涌。广角构图，保留自然光影和丰富的山体纹理。",
-        False,
-    ),
-    (
-        "商品白底图",
-        "商品",
-        "保留参考图中的产品外形、颜色与细节。把产品放在暖白背景中，采用柔和侧光和简洁的商品摄影构图。",
-        True,
-    ),
-    (
-        "插画头像",
-        "插画",
-        "绘制一张清新的半身头像插画。浅色背景，柔和色块，自然表情，画面留白充足。",
-        False,
-    ),
-    (
-        "建筑摄影",
-        "建筑",
-        "拍摄一座傍晚的现代住宅。以自然光突出建筑线条、玻璃和石材纹理，呈现平静的居住氛围。",
-        False,
-    ),
-]
 
 
 def initialize_admin(db: Session, settings: Settings) -> None:
@@ -94,7 +69,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
         )
         if revision is None:
             Base.metadata.create_all(connection)
-        elif revision not in (1, 2, 3, 4, 5, SCHEMA_VERSION):
+        elif revision not in (1, 2, 3, 4, 5, 6, SCHEMA_VERSION):
             raise RuntimeError(
                 f"Unsupported studio schema revision {revision}; expected {SCHEMA_VERSION}."
             )
@@ -131,7 +106,9 @@ def bootstrap_database(engine, settings: Settings) -> None:
                 .values(version=SCHEMA_VERSION)
             )
 
-        # 版本 4 只新增独立素材表；不改写已有任务、渠道、配额与旧模板数据。
+        # 版本7按用户要求重建公共素材目录，不兼容或导入旧快照及收藏关联。
+        if revision is not None and revision < 7:
+            discard_previous_catalog(connection)
         for table in LIBRARY_TABLES:
             table.create(connection, checkfirst=True)
         # 版本5只增加短期注册验证码表，不改变旧用户、任务及素材结构。
@@ -167,18 +144,10 @@ def bootstrap_database(engine, settings: Settings) -> None:
         with Session(bind=connection) as db:
             if revision is None:
                 db.add(StudioPolicy(id=1))
-                db.add_all(
-                    PromptTemplate(
-                        name=name,
-                        category=category,
-                        prompt=prompt,
-                        requires_reference=required,
-                        order=order,
-                    )
-                    for order, (name, category, prompt, required) in enumerate(TEMPLATES)
-                )
+            if revision is not None and revision < 7:
+                discard_retired_content(db)
             initialize_admin(db, settings)
-            seed_catalog(db)
+            seed_sources(db)
             db.flush()
         if revision is None:
             connection.execute(insert(schema_revision).values(id=1, version=SCHEMA_VERSION))
@@ -192,7 +161,7 @@ def main() -> None:
     parser.parse_args()
     settings = Settings()
     settings.validate_runtime()
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, settings.database_type)
     try:
         bootstrap_database(engine, settings)
     finally:

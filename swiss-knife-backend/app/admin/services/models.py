@@ -112,16 +112,20 @@ def update_model(model_id: int, body: ModelInput, db: Session):
 
 
 def delete_model(model_id: int, db: Session):
-    """拒绝删除仍有排队或执行中任务的模型，保护任务执行所需配置。"""
+    """按任务实际选中的渠道和上游模型保护配置，避免跨渠道同名模型相互误拦截。"""
     lock_model_settings(db)
     model = get_record(db, ImageModel, model_id, lock=True)
     active_job = (
         select(Job.id)
-        .where(Job.model_id == model_id, Job.status.in_(("queued", "running")))
+        .where(
+            Job.channel_id == model.channel_id,
+            Job.upstream_model == model.upstream_model,
+            Job.status.in_(("queued", "running")),
+        )
         .limit(1)
     )
     if db.scalar(active_job) is not None:
-        raise HTTPException(409, "该模型还有待处理任务。")
+        raise HTTPException(409, "该模型还有排队或生成中的任务，请等待结束后再删除。")
     db.delete(model)
     commit(db, "模型仍被其他记录使用。")
     return None

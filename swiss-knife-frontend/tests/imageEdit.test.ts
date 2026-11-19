@@ -90,14 +90,14 @@ test('确认后按本站图片标识读取原图，解除素材模板来源，�
   assert.equal(applied(), 1)
 })
 
-test('当前模型不支持参考图时切换到支持的模型，并归一化参数', async (context) => {
+test('当前模型不支持参考图时切换到支持的模型，保留公共画图参数', async (context) => {
   const { studio, edit } = harness(context)
   studio.models.value = [{ ...model, id: 2, supports_reference: false, sizes: ['512x512'] }, model]
   studio.selectModel('2')
   context.mock.method(globalThis, 'fetch', async () => png())
   await edit.editImage(image)
   assert.equal(studio.draft.model, '1')
-  assert.equal(studio.draft.size, '1024x1024')
+  assert.equal(studio.draft.size, 'auto')
   assert.equal(studio.draft.reference?.type, 'image/png')
 })
 

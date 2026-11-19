@@ -61,6 +61,10 @@ const passwordError = computed(() => (invalid.value === 'password' ? '请输入�
 watch(
   [access, () => route.name],
   ([state, name]) => {
+    if (state !== 'signin') {
+      password.value = ''
+      showPassword.value = false
+    }
     const query = { ...route.query }
     if (state === 'signin' && name === 'admin') void router.replace({ name: 'admin-login', query })
     if (state === 'redirecting') void router.replace({ name: 'admin', query })
@@ -216,6 +220,7 @@ async function submit() {
                 type="button"
                 :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                 aria-controls="admin-password"
+                :aria-pressed="showPassword"
                 :disabled="busy"
                 @click="showPassword = !showPassword"
               >

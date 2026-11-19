@@ -1,16 +1,12 @@
-"""灵感目录应用服务：发布可见性、收藏、查询、整批导入及模板编辑事务。"""
-
-import json
-from pathlib import Path
+"""灵感目录服务：来源启停、隐藏状态、分页检索、个人收藏与模板编辑。"""
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.library.media import material_media
-from app.library.models import CatalogFavorite, CatalogItem
-from app.library.schemas import CatalogRecord, CatalogUpdate, ImportInput
+from app.library.models import CatalogFavorite, CatalogItem, LibrarySource
+from app.library.schemas import CatalogRecord, CatalogUpdate
 from app.persistence.database import upsert_insert
 from app.persistence.queries import literal_contains_pattern
 
@@ -29,15 +25,28 @@ def serialize_item(item: CatalogItem, favorite: bool = False) -> dict:
         **{field: getattr(item, field) for field in CATALOG_FIELDS},
         "favorite": favorite,
         "created_at": item.created_at.isoformat(),
-        **material_media(item.id),
+        "subscription_id": item.subscription_id,
+        "available": item.available,
+        "images": item.images,
+        "reference_images": item.reference_images,
     }
+
+
+def visible_conditions():
+    """列表、详情、收藏和参考图下载共用可见性，避免隐藏内容通过直链访问。"""
+    enabled_source = select(LibrarySource.id).where(LibrarySource.enabled.is_(True))
+    return (
+        CatalogItem.status == "published",
+        CatalogItem.available.is_(True),
+        or_(CatalogItem.subscription_id.is_(None), CatalogItem.subscription_id.in_(enabled_source)),
+    )
 
 
 def item_query(user_id: int, *, admin: bool, status: str | None = None, favorites: bool = False):
     """集中构造可见性条件：普通用户只见已发布内容，管理员可按状态查询。"""
     query = select(CatalogItem)
     if not admin:
-        query = query.where(CatalogItem.status == "published")
+        query = query.where(*visible_conditions())
     elif status:
         query = query.where(CatalogItem.status == status)
     if favorites:
@@ -94,7 +103,9 @@ def list_items(
     if category:
         query = query.where(CatalogItem.category == category)
     if source:
-        query = query.where(CatalogItem.source_name == source)
+        query = query.where(
+            or_(CatalogItem.source_name == source, CatalogItem.subscription_id == source)
+        )
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = list(
         db.scalars(
@@ -129,10 +140,13 @@ def list_items(
 
 
 def get_item(db: Session, item_id: str, *, admin: bool = False) -> CatalogItem:
-    """读取单条目录记录；普通用户无法通过猜测 ID 访问待审核内容。"""
-    item = db.get(CatalogItem, item_id)
-    if item is None or not admin and item.status != "published":
-        raise HTTPException(404, "素材不存在或尚未发布。")
+    """读取单条目录记录；普通用户无法通过猜测 ID 访问隐藏或停用来源。"""
+    query = select(CatalogItem).where(CatalogItem.id == item_id)
+    if not admin:
+        query = query.where(*visible_conditions())
+    item = db.scalar(query)
+    if item is None:
+        raise HTTPException(404, "素材不存在或已隐藏。")
     return item
 
 
@@ -151,65 +165,6 @@ def favorite_item(db: Session, user_id: int, item_id: str, enabled: bool) -> dic
             db.delete(existing)
     db.commit()
     return {"favorite": enabled}
-
-
-def upsert_catalog_records(
-    db: Session, records: list, source_revision: str = "", insert_only: bool = False
-) -> dict:
-    """先校验整批，再逐条写入并 flush；事务提交由调用方控制，种子模式仅补缺失项。"""
-    validated = [
-        row if isinstance(row, CatalogRecord) else CatalogRecord.model_validate(row)
-        for row in records
-    ]
-    if len({row.id for row in validated}) != len(validated):
-        raise ValueError("导入条目 ID 不能重复。")
-    # 全量内置素材一次读取已有记录，避免启动时每个案例触发一次SELECT和自动flush。
-    existing = (
-        {
-            item.id: item
-            for item in db.scalars(
-                select(CatalogItem)
-                .where(CatalogItem.id.in_([row.id for row in validated]))
-                .with_for_update()
-            )
-        }
-        if validated
-        else {}
-    )
-    counts = {"inserted": 0, "updated": 0, "skipped": 0}
-    for row in validated:
-        current = existing.get(row.id)
-        if current is not None and insert_only:
-            counts["skipped"] += 1
-            continue
-        fields = row.model_dump()
-        fields["search_text"] = build_search_text(row)
-        if source_revision:
-            fields["source_revision"] = source_revision[:120]
-        if current is None:
-            db.add(CatalogItem(**fields))
-            counts["inserted"] += 1
-        else:
-            for key, value in fields.items():
-                if key != "id":
-                    setattr(current, key, value)
-            counts["updated"] += 1
-    db.flush()
-    return counts
-
-
-def seed_catalog(db: Session) -> None:
-    """加载受控种子并仅插入缺失 ID，启动不会覆盖管理员的编辑、发布或撤回状态。"""
-    path = Path(__file__).with_name("seeds.json")
-    if not path.is_file():
-        return
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, list) or len(raw) > 10000:
-        raise RuntimeError("Library seed data must be an array of at most 10000 records.")
-    # 只移除上一版精确列出的内置示意案例；管理员自加目录、私人素材和配方不在范围内。
-    retired = json.loads(Path(__file__).with_name("retired-materials.json").read_text())
-    db.execute(delete(CatalogItem).where(CatalogItem.id.in_(retired)))
-    upsert_catalog_records(db, raw, insert_only=True)
 
 
 def update_item(db: Session, item_id: str, body: CatalogUpdate) -> dict:
@@ -232,11 +187,3 @@ def update_item(db: Session, item_id: str, body: CatalogUpdate) -> dict:
     item.search_text = build_search_text(item)
     db.commit()
     return serialize_item(item)
-
-
-def import_items(db: Session, body: ImportInput) -> dict:
-    """整批导入为待审核草稿；管理员明确发布前不会对普通用户可见。"""
-    records = [record.model_copy(update={"status": "draft"}) for record in body.records]
-    counts = upsert_catalog_records(db, records)
-    db.commit()
-    return {**counts, "source": body.source, "status": "draft"}

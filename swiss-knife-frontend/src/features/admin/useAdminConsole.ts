@@ -22,24 +22,18 @@ import type {
   AdminTemplate,
 } from './types'
 import { useStudio } from '../../studio'
+import { toastSuccess } from '../../shared/toasts.ts'
+import { useAdminDeletion } from './useAdminDeletion.ts'
 export function useAdminConsole() {
   const sections = [
     { id: 'dashboard', name: '运营概览', icon: IconDashboard },
     { id: 'channels', name: '渠道与模型', icon: IconServer2 },
     { id: 'templates', name: '提示词模板', icon: IconBooks },
-    { id: 'library', name: '灵感素材管理', icon: IconSparkles },
+    { id: 'library', name: '素材与来源', icon: IconSparkles },
     { id: 'policy', name: '站点配额', icon: IconSettings },
     { id: 'jobs', name: '任务记录', icon: IconHistory },
   ] as const
   type Section = (typeof sections)[number]['id']
-  const descriptions: Record<Section, string> = {
-    dashboard: '查看创作数据，了解站点运行情况。',
-    channels: '连接生图服务，管理模型能力与调用顺序。',
-    templates: '整理提示词与示例图，让灵感随时可用。',
-    library: '审核来源、编辑可填模板，并发布到灵感中心。',
-    policy: '管理每日个人额度与站点总额度。',
-    jobs: '追踪每一次生成，查看结果与任务明细。',
-  }
   const route = useRoute()
   const { session, ready, handleUnauthorized, signOut, loadModels } = useStudio()
   const canManage = computed(() => Boolean(session.value.user?.is_superuser))
@@ -74,7 +68,6 @@ export function useAdminConsole() {
   const page = ref(1)
   const loading = ref(false)
   const error = ref('')
-  const success = ref('')
   const saveBusy = ref(false)
   const logoutBusy = ref(false)
   // 页面、筛选或账号变化后旧响应必须失效，避免后台数据回写到新的工作上下文。
@@ -168,7 +161,6 @@ export function useAdminConsole() {
     }
   }
   watch([() => section.value.id, () => session.value.user?.username], () => {
-    success.value = ''
     error.value = ''
     editor.value = null
     catalogChannel.value = null
@@ -245,12 +237,11 @@ export function useAdminConsole() {
     }
     saveBusy.value = true
     error.value = ''
-    success.value = ''
     try {
       const updated = await adminApi<AdminPolicy>('policy/', 'PUT', policyDraft.value)
       policy.value = updated
       policyDraft.value = { ...updated }
-      success.value = '已更新每日额度。'
+      toastSuccess('已更新每日额度。')
     } catch (cause) {
       error.value = manageError(cause)
     } finally {
@@ -296,7 +287,7 @@ export function useAdminConsole() {
     const changed = editor.value?.section
     const removed = editor.value?.removing
     editor.value = null
-    success.value = message
+    toastSuccess(message)
     void load()
     if (changed === 'channels') {
       void loadModels()
@@ -305,15 +296,26 @@ export function useAdminConsole() {
   }
   function catalogSaved() {
     catalogChannel.value = null
-    success.value = '已保存渠道启用模型，创作台已同步。'
+    toastSuccess('已保存渠道启用模型，创作台已同步。')
+    void load()
+    void loadModels()
+  }
+  /** 删除模型后刷新后台和创作台目录，保留弹窗以继续管理其他模型。 */
+  function catalogChanged() {
     void load()
     void loadModels()
   }
 
+  const { deleting, deleteError, confirmRemoval } = useAdminDeletion(
+    editor,
+    canManage,
+    saved,
+    manageError,
+  )
+
   return {
     libraryRefresh,
     sections,
-    descriptions,
     canManage,
     section,
     overview,
@@ -337,7 +339,9 @@ export function useAdminConsole() {
     page,
     loading,
     error,
-    success,
+    deleting,
+    deleteError,
+    confirmRemoval,
     saveBusy,
     logoutBusy,
     statusOptions,
@@ -354,6 +358,7 @@ export function useAdminConsole() {
     leave,
     saved,
     catalogSaved,
+    catalogChanged,
     session,
   }
 }

@@ -1,4 +1,4 @@
-"""生成模块拆分后的生命周期回归：不确定计费不能被当作确定失败重试。"""
+"""生成生命周期回归：没有图片即失败，释放额度，仅用户手动重试才重新提交。"""
 
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -57,14 +57,14 @@ def queued_member_job(client):
     ("failure", "status", "reserved"),
     [
         (ProviderError, "failed", 0),
-        (ProviderUncertain, "uncertain", 1),
-        (RuntimeError, "uncertain", 1),
+        (ProviderUncertain, "failed", 0),
+        (RuntimeError, "failed", 0),
     ],
 )
-def test_failure_classification_preserves_quota_and_never_retries(
+def test_all_failures_release_quota_and_never_retry_automatically(
     client, monkeypatch, failure, status, reserved
 ):
-    """确定失败归还预留，结果未知继续保留；任一种终态都不会再次领取并计费。"""
+    """上游拒绝、超时与未知异常均失败退额，旧任务不会被 Worker 自动再次领取。"""
     queued = queued_member_job(client)
     calls = []
 
@@ -79,6 +79,8 @@ def test_failure_classification_preserves_quota_and_never_retries(
     assert len(calls) == 1
     result = client.get(f"/api/jobs/{queued['id']}/").json()
     assert result["status"] == status and result["images"] == []
+    if failure in (ProviderError, ProviderUncertain):
+        assert result["error"] == "测试中的上游错误"
     assert result["expires_at"] is not None
     assert client.get("/api/session/").json()["quota"]["remaining"] == 50 - reserved
     with factory() as db:
@@ -109,3 +111,58 @@ def test_expired_record_is_retained_when_media_removal_fails(client, monkeypatch
     with factory() as db:
         assert db.get(Job, job_id) is None
     assert not directory.exists()
+
+
+@pytest.mark.parametrize("invalid_output", ["empty", "invalid_format", "invalid_object"])
+def test_no_saved_image_finishes_failed_and_releases_quota(client, monkeypatch, invalid_output):
+    """上游无图或保存前异常不能留下待确认状态与永久预留。"""
+    queued = queued_member_job(client)
+    from app.providers import GeneratedImage
+
+    # 分别模拟空结果、非法格式及适配器返回对象错误，都必须立即收敛为失败。
+    output = {
+        "empty": [],
+        "invalid_format": [GeneratedImage(b"image", "application/octet-stream", "exe")],
+        "invalid_object": [object()],
+    }[invalid_output]
+    monkeypatch.setattr("app.generation.execution.generate_images", lambda *a, **kw: output)
+    factory, settings = client.app.state.session_factory, client.app.state.settings
+    assert process_next_job(factory, settings)
+    result = client.get(f"/api/jobs/{queued['id']}/").json()
+    assert result["status"] == "failed" and result["images"] == []
+    assert client.get("/api/session/").json()["quota"]["remaining"] == 50
+
+
+@pytest.mark.parametrize("late_stage", ["provider", "storage"])
+def test_result_arriving_after_deadline_is_failed_and_output_is_removed(
+    client, monkeypatch, late_stage
+):
+    """上游迟到和写盘超时都不能越过十分钟限制，已写但未接受的图片必须删除。"""
+    from app.generation import execution
+    from app.providers import GeneratedImage
+
+    queued = queued_member_job(client)
+    factory, settings = client.app.state.session_factory, client.app.state.settings
+    clock = [utc_now()]
+    monkeypatch.setattr(execution, "utc_now", lambda: clock[0])
+
+    def delayed_result(*_args, **_kwargs):
+        if late_stage == "provider":
+            clock[0] += timedelta(seconds=settings.generation_timeout_seconds + 1)
+        return [GeneratedImage(b"test-image", "image/png", "png")]
+
+    original_write = execution.write_private_file
+
+    def delayed_write(path, data):
+        original_write(path, data)
+        if late_stage == "storage":
+            clock[0] += timedelta(seconds=settings.generation_timeout_seconds + 1)
+
+    monkeypatch.setattr(execution, "generate_images", delayed_result)
+    monkeypatch.setattr(execution, "write_private_file", delayed_write)
+    assert process_next_job(factory, settings)
+    result = client.get(f"/api/jobs/{queued['id']}/").json()
+    assert result["status"] == "failed" and "超时" in result["error"]
+    assert result["images"] == []
+    assert not list(settings.media_root.glob("jobs/*/*.png"))
+    assert client.get("/api/session/").json()["quota"]["remaining"] == 50

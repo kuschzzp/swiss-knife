@@ -25,15 +25,11 @@ class SettingsInput(BaseModel):
         return value
 
 
-class ChannelInput(SettingsInput):
-    """渠道完整写入契约；空密钥在更新服务中解释为保留原密钥。"""
+class ChannelConnection(SettingsInput):
+    """渠道连接草稿；写入与目录预览共享地址、协议及密钥校验。"""
 
-    name: str = Field(min_length=1, max_length=100)
     protocol: str = "openai"
     base_url: str = Field(min_length=1, max_length=500)
-    reference_field: Literal["image", "image[]"] = "image"
-    enabled: bool = True
-    priority: int = Field(default=0, ge=-MAX_LIMIT, le=MAX_LIMIT)
     api_key: SecretStr | None = None
 
     @field_validator("base_url")
@@ -75,6 +71,21 @@ class ChannelInput(SettingsInput):
         if len(key) > 4096 or any(not 33 <= ord(character) <= 126 for character in key):
             raise ValueError("API Key 包含不支持的字符，或超出长度限制。")
         return SecretStr(key)
+
+
+class ChannelInput(ChannelConnection):
+    """渠道完整写入契约；编辑留空密钥仅在原协议和来源保持时复用。"""
+
+    name: str = Field(min_length=1, max_length=100)
+    reference_field: Literal["image", "image[]"] = "image"
+    enabled: bool = True
+    priority: int = Field(default=0, ge=-MAX_LIMIT, le=MAX_LIMIT)
+
+
+class ChannelDiscoveryInput(ChannelConnection):
+    """不落库的模型目录预览，可显式关联正在编辑的已保存渠道。"""
+
+    channel_id: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
 
 
 class ModelSettings(SettingsInput):

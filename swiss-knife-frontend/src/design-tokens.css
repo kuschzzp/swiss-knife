@@ -24,6 +24,9 @@
   --white: #fff;
   --radius: 18px;
   --control-radius: 12px;
+  /* 文字操作统一为圆角矩形；头像、状态点和纯图标按钮使用各自的形状。 */
+  --button-radius: 10px;
+  --button-small-radius: 8px;
   --header-height: 60px;
   --surface-shadow: 0 2px 8px rgb(24 24 27 / 3%);
   --motion-fast: 160ms;

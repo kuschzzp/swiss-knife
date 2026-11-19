@@ -14,8 +14,23 @@ export function useJobs(
   refreshSession: () => Promise<void>,
 ) {
   const jobs = ref<Job[]>([])
+  // 删除标记只属于当前会话版本；阻止在途列表、轮询或详情响应把已删除记录加回来。
+  const deletedIds = ref(new Set<string>())
+  let deletedVersion = getVersion()
+  function isJobDeleted(id: string) {
+    return deletedVersion === getVersion() && deletedIds.value.has(id)
+  }
+  function removeJob(id: string) {
+    if (deletedVersion !== getVersion()) {
+      deletedVersion = getVersion()
+      deletedIds.value = new Set()
+    }
+    deletedIds.value = new Set([...deletedIds.value, id])
+    jobs.value = jobs.value.filter((job) => job.id !== id)
+  }
   /** 按任务唯一标识插入或原位更新，保持最近记录按创建时间倒序。 */
   function upsertJob(job: Job) {
+    if (isJobDeleted(job.id)) return
     const index = jobs.value.findIndex((item) => item.id === job.id)
     if (index < 0)
       jobs.value = [job, ...jobs.value].sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -72,5 +87,5 @@ export function useJobs(
     }
   }
 
-  return { jobs, upsertJob, loadRecent, pollJobs }
+  return { jobs, upsertJob, removeJob, isJobDeleted, loadRecent, pollJobs }
 }

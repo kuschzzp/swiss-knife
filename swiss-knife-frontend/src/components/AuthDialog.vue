@@ -27,6 +27,7 @@ const username = ref(''),
   password = ref(''),
   confirmation = ref('')
 const showPassword = ref(false)
+const showConfirmation = ref(false)
 const invalidField = ref<'username' | 'password' | 'confirmation' | 'captcha' | null>(null)
 const error = ref(''),
   busy = ref(false)
@@ -46,6 +47,7 @@ watch(authMode, async (mode, previous) => {
   confirmation.value = ''
   captchaAnswer.value = ''
   showPassword.value = false
+  showConfirmation.value = false
   await nextTick()
   if (mode && !dialog.value?.open) {
     trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -217,7 +219,9 @@ async function submit() {
               class="icon-button"
               type="button"
               :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+              aria-controls="auth-password"
               :aria-pressed="showPassword"
+              :disabled="busy"
               @click="showPassword = !showPassword"
             >
               <component :is="showPassword ? IconEyeOff : IconEye" aria-hidden="true" />
@@ -233,7 +237,7 @@ async function submit() {
               ref="confirmationInput"
               v-model="confirmation"
               name="password_confirmation"
-              :type="showPassword ? 'text' : 'password'"
+              :type="showConfirmation ? 'text' : 'password'"
               required
               maxlength="256"
               placeholder="再次输入密码"
@@ -243,6 +247,17 @@ async function submit() {
               :aria-describedby="invalidField === 'confirmation' ? 'auth-error' : undefined"
               @input="clearError"
             />
+            <button
+              class="icon-button"
+              type="button"
+              :aria-label="showConfirmation ? '隐藏确认密码' : '显示确认密码'"
+              aria-controls="auth-confirmation"
+              :aria-pressed="showConfirmation"
+              :disabled="busy"
+              @click="showConfirmation = !showConfirmation"
+            >
+              <component :is="showConfirmation ? IconEyeOff : IconEye" aria-hidden="true" />
+            </button>
           </div>
         </div>
         <div class="field-stack">

@@ -11,7 +11,7 @@ export const statusLabels: Record<JobStatus, string> = {
   running: '生成中',
   succeeded: '已完成',
   failed: '生成失败',
-  uncertain: '结果待确认',
+  uncertain: '生成失败',
 }
 
 export function formatDate(value: string) {

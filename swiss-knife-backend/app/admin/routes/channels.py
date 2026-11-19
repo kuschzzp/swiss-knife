@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request, Response
 
 from app.admin.routes.dependencies import Db, RecordId, mutation
-from app.admin.schemas import ChannelInput
+from app.admin.schemas import ChannelDiscoveryInput, ChannelInput
 from app.admin.services import channels as service
 
 router = APIRouter()
@@ -27,6 +27,12 @@ def update_channel(channel_id: RecordId, body: ChannelInput, request: Request, d
     return service.update_channel(
         channel_id=channel_id, body=body, settings=request.app.state.settings, db=db
     )
+
+
+@router.post("/channels/discover/", dependencies=mutation)
+def discover_channel_draft(body: ChannelDiscoveryInput, request: Request, db: Db):
+    """预览未保存渠道的模型目录；操作不创建渠道或模型配置。"""
+    return service.discover_channel_draft(body=body, settings=request.app.state.settings, db=db)
 
 
 @router.delete("/channels/{channel_id}/", status_code=204, dependencies=mutation)

@@ -1,10 +1,10 @@
-"""厂商无关的参考图、生成结果与异常语义；明确区分确定失败和计费结果不确定。"""
+"""厂商无关的参考图、生成结果与诊断异常；任务未获得图片时统一失败并释放额度。"""
 
 from dataclasses import dataclass
 
 
 class ProviderError(Exception):
-    """可确认未获得可用生成结果的服务错误；uncertain 决定任务结算语义。"""
+    """未获得可用图片的服务错误；uncertain 仅用于上游诊断日志，不决定任务结算。"""
 
     uncertain = False
 
@@ -14,7 +14,7 @@ class ProviderError(Exception):
 
 
 class ProviderUncertain(ProviderError):
-    """请求可能已到达上游并产生计费，任务不得自动重试。"""
+    """记录请求已发送后的通信异常；任务仍按失败结算，由用户主动选择重新生成。"""
 
     uncertain = True
 

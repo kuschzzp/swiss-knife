@@ -4,19 +4,24 @@
 因此明确失败时补偿删除新文件；提交结果不确定时保留文件供孤儿清理处理。
 """
 
+import logging
 from pathlib import Path
+from time import monotonic
 from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_event
 from app.generation.contracts import JobInput, JobRejected
 from app.generation.quota import quota_today, reserve_quota
 from app.generation.routing import route_model
 from app.media.files import MAX_REFERENCE_BYTES, MAX_REFERENCES, reference_path, write_private_file
 from app.persistence.database import utc_now
 from app.persistence.models import Job, User
+
+LOGGER = logging.getLogger(__name__)
 
 
 def existing_request(db: Session, user: User, submitted: JobInput) -> Job | None:
@@ -52,7 +57,7 @@ def existing_request(db: Session, user: User, submitted: JobInput) -> Job | None
     return previous
 
 
-def submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) -> tuple[Job, bool]:
+def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) -> tuple[Job, bool]:
     """预留额度、插入任务并保存参考图，返回任务以及本次是否首次创建。
 
     唯一约束是并发重试的最终防线；遇到冲突先回滚，再查找已成功写入的
@@ -120,3 +125,57 @@ def submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) -
             path.unlink(missing_ok=True)
         raise
     return job, True
+
+
+def submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) -> tuple[Job, bool]:
+    """记录提交结果及幂等命中，不记录提示词、参考图内容或文件名。
+
+    在进入事务前采集纯标识，避免回滚后为写日志重新加载已过期的 ORM 对象。
+    请求上下文中的 request_id 由 HTTP 日志层补齐，submission_id 是业务幂等编号。
+    """
+    started = monotonic()
+    fields = {
+        "user_id": str(user.id),
+        "submission_id": str(submitted.request_id),
+        "model_id": str(submitted.model_id),
+        "requested_count": submitted.count,
+        "reference_count": len(submitted.all_references),
+    }
+    try:
+        job, created = _submit_job(db, user, submitted, media_root)
+    except JobRejected as exc:
+        log_event(
+            LOGGER,
+            logging.WARNING,
+            "job.submit_rejected",
+            "生成任务提交被拒绝",
+            **fields,
+            status=exc.status,
+            reason="submission_rejected",
+            duration_ms=round((monotonic() - started) * 1000, 2),
+        )
+        raise
+    except Exception:
+        log_event(
+            LOGGER,
+            logging.ERROR,
+            "job.submit_failed",
+            "生成任务提交异常",
+            exc_info=True,
+            **fields,
+            reason="submission_error",
+            duration_ms=round((monotonic() - started) * 1000, 2),
+        )
+        raise
+    log_event(
+        LOGGER,
+        logging.INFO,
+        "job.queued" if created else "job.reused",
+        "生成任务已进入队列" if created else "复用已有生成任务，未重复预留额度",
+        **fields,
+        job_id=str(job.id),
+        channel_id=str(job.channel_id),
+        model=job.upstream_model,
+        duration_ms=round((monotonic() - started) * 1000, 2),
+    )
+    return job, created

@@ -19,11 +19,24 @@ const number = new Intl.NumberFormat('zh-CN')
 const colors: Record<string, string> = {
   succeeded: '#2a9d82',
   failed: '#e77587',
-  uncertain: '#d5a146',
   queued: '#7da2e5',
   running: '#4d63d8',
 }
-const total = computed(() => props.overview.statuses.reduce((sum, item) => sum + item.count, 0))
+// 旧版接口或内存缓存可能仍含 uncertain；在展示边界合并，图例与圆环保持四种状态。
+const statuses = computed(() =>
+  (['queued', 'running', 'succeeded', 'failed'] as const).map((status) => ({
+    status,
+    count: props.overview.statuses.reduce(
+      (sum, item) =>
+        sum +
+        (item.status === status || (status === 'failed' && item.status === 'uncertain')
+          ? item.count
+          : 0),
+      0,
+    ),
+  })),
+)
+const total = computed(() => statuses.value.reduce((sum, item) => sum + item.count, 0))
 const peak = computed(() =>
   Math.max(1, ...props.overview.trend.flatMap((day) => [day.succeeded, day.failed, day.submitted])),
 )
@@ -42,7 +55,7 @@ const area = computed(() =>
 )
 const segments = computed(() => {
   let offset = 0
-  return props.overview.statuses
+  return statuses.value
     .filter((item) => item.count)
     .map((item) => {
       const length = total.value ? (item.count / total.value) * 100 : 0
@@ -69,14 +82,12 @@ const cards = computed(() => [
     value: number.format(props.overview.users),
     icon: IconUsers,
     tone: 'blue',
-    caption: '已注册账号',
   },
   {
     name: '近 7 天出图',
     value: number.format(props.overview.total_images),
     icon: IconPhoto,
     tone: 'green',
-    caption: '成功保存的图片',
   },
   {
     name: '近 7 天成功率',
@@ -84,7 +95,6 @@ const cards = computed(() => [
       props.overview.success_rate === null ? '—' : `${props.overview.success_rate.toFixed(1)}%`,
     icon: IconCheck,
     tone: 'violet',
-    caption: '已结束生成任务',
   },
   {
     name: '平均生成耗时',
@@ -94,7 +104,6 @@ const cards = computed(() => [
         : `${Math.round(props.overview.average_duration_seconds)} 秒`,
     icon: IconClock,
     tone: 'amber',
-    caption: '已结束任务平均耗时',
   },
 ])
 </script>
@@ -111,7 +120,6 @@ const cards = computed(() => [
         <h2>{{ card.name }}</h2>
       </div>
       <strong>{{ card.value }}</strong>
-      <p class="admin-metric-caption">{{ card.caption }}</p>
     </article>
   </div>
   <div class="admin-chart-grid">
@@ -236,7 +244,7 @@ const cards = computed(() => [
           </div>
         </div>
         <ul class="admin-status-legend">
-          <li v-for="item in overview.statuses" :key="item.status">
+          <li v-for="item in statuses" :key="item.status">
             <span
               ><i :style="{ background: colors[item.status] }"></i
               >{{ statusLabels[item.status] }}</span

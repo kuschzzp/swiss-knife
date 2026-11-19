@@ -60,7 +60,7 @@ def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves
     assert finished["started_at"] and finished["finished_at"]
 
 
-def test_routing_filters_incompatible_channels_and_old_disabled_model_ids_continue_working(client):
+def test_routing_ignores_stale_drawing_metadata_and_old_disabled_model_ids_continue_working(client):
     login_admin(client)
     settings = client.app.state.settings
     (ten, model_id), (two, two_model), (premium, premium_model) = configure_routes(client, settings)
@@ -70,7 +70,7 @@ def test_routing_filters_incompatible_channels_and_old_disabled_model_ids_contin
         db.get(ImageModel, two_model).max_images = 1
     created, _ = submit(client, model_id)
     with client.app.state.session_factory() as db:
-        assert db.get(Job, uuid.UUID(created["id"])).channel_id == two
+        assert db.get(Job, uuid.UUID(created["id"])).channel_id == premium
     assert (
         client.post(
             "/api/jobs/",
@@ -83,7 +83,7 @@ def test_routing_filters_incompatible_channels_and_old_disabled_model_ids_contin
             },
             headers=csrf(client),
         ).status_code
-        == 400
+        == 202
     )
     catalog = client.get("/api/models/").json()
     assert len(catalog) == 1

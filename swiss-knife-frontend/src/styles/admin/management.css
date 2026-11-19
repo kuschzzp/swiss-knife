@@ -438,7 +438,7 @@
   min-height: 36px;
   padding: 5px 7px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--button-small-radius);
   color: var(--admin-muted);
   background: transparent;
   cursor: pointer;
@@ -467,7 +467,7 @@
   width: min(100%, 370px);
   padding: 0 11px;
   border: 1px solid var(--admin-line);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: #fafafa;
   color: #90909a;
 }
@@ -667,7 +667,7 @@
   min-height: 32px;
   padding: 4px 8px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--button-small-radius);
   color: var(--admin-muted);
   background: transparent;
   font-size: 12px;
@@ -794,25 +794,6 @@
 .admin-job-filters .admin-search {
   flex: 1 1 250px;
   width: auto;
-}
-.admin-date-range {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.admin-date-range input {
-  width: 130px;
-  min-height: 40px;
-  border: 1px solid var(--admin-line);
-  border-radius: 11px;
-  padding: 7px 8px;
-  color: var(--admin-ink);
-  background: #fff;
-  font-size: 11px;
-}
-.admin-date-range > span {
-  color: #9aabc3;
 }
 .admin-jobs-summary {
   display: flex;

@@ -10,7 +10,7 @@ defineProps<{ status: JobStatus }>()
 </script>
 
 <template>
-  <span class="job-status" :class="status">
+  <span class="job-status" :class="status === 'uncertain' ? 'failed' : status">
     <IconCheck v-if="status === 'succeeded'" aria-hidden="true" />
     <IconLoader2 v-else-if="status === 'running'" class="spinner" aria-hidden="true" />
     <IconClock v-else-if="status === 'queued'" aria-hidden="true" />

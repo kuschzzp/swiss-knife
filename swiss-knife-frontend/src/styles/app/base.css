@@ -101,7 +101,7 @@ h3 {
   gap: 7px;
   min-height: 36px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--button-radius);
   background: transparent;
   font-weight: 550;
   line-height: 1.2;
@@ -123,6 +123,7 @@ h3 {
 }
 .button.small {
   min-height: 32px;
+  border-radius: var(--button-small-radius);
   padding: 6px 9px;
   font-size: 13px;
 }

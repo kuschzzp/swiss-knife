@@ -6,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import httpx
+import httpx2 as sdk_httpx
 from PIL import Image
 
 from app.providers import (
@@ -32,18 +33,31 @@ class OpenAIProviderTests(TestCase):
         return httpx.Response(status, headers=headers, stream=httpx.ByteStream(data or b""))
 
     def use_handler(self, handler):
-        client = httpx.Client
-
-        def transport(request):
+        def download(request):
             self.calls.append(request)
             return handler(request)
 
-        def make_client(**options):
-            return client(transport=httpx.MockTransport(transport), **options)
+        async def sdk_request(request):
+            self.calls.append(request)
+            try:
+                result = handler(request)
+                data = await result.aread()
+            except httpx.ConnectTimeout as exc:
+                raise sdk_httpx.ConnectTimeout(str(exc), request=request) from None
+            except httpx.ReadTimeout as exc:
+                raise sdk_httpx.ReadTimeout(str(exc), request=request) from None
+            return sdk_httpx.Response(result.status_code, headers=result.headers, content=data)
 
-        client_patch = patch("app.providers.transport.httpx.Client", side_effect=make_client)
-        client_patch.start()
-        self.addCleanup(client_patch.stop)
+        for path, replacement in (
+            ("app.providers.sdk._make_transport", lambda: sdk_httpx.MockTransport(sdk_request)),
+            (
+                "app.providers.transport._make_download_transport",
+                lambda: httpx.MockTransport(download),
+            ),
+        ):
+            client_patch = patch(path, side_effect=replacement)
+            client_patch.start()
+            self.addCleanup(client_patch.stop)
 
     def generate(self, **overrides):
         params = {
@@ -75,11 +89,12 @@ class OpenAIProviderTests(TestCase):
         self.use_handler(handler)
         self.assertEqual(self.generate(), [GeneratedImage(self.png, "image/png", "png")])
 
-    def test_reference_generation_uses_multipart_and_configurable_field_name(self):
+    def test_reference_generation_automatically_selects_single_image_field(self):
         def handler(request):
             self.assertEqual(request.url.path, "/compatible/v1/images/edits")
             self.assertTrue(request.headers["content-type"].startswith("multipart/form-data;"))
-            self.assertIn(b'name="image[]"; filename="snow.png"', request.content)
+            self.assertIn(b'name="image"; filename="snow.png"', request.content)
+            self.assertNotIn(b'name="image[]"', request.content)
             self.assertIn(b"Content-Type: image/png", request.content)
             self.assertIn(self.png, request.content)
             self.assertIn("雪山".encode(), request.content)
@@ -87,7 +102,13 @@ class OpenAIProviderTests(TestCase):
 
         self.use_handler(handler)
         reference = ReferenceImage(self.png, "directory/snow.png", "image/png")
-        self.assertEqual(len(self.generate(reference=reference, reference_field="image[]")), 1)
+        # 旧渠道保存过任一手动选项，都不能覆盖按实际图片数量选择的标准格式。
+        for legacy_field in ("image", "image[]"):
+            with self.subTest(legacy_field=legacy_field):
+                self.assertEqual(
+                    len(self.generate(reference=reference, reference_field=legacy_field)), 1
+                )
+        self.assertEqual(len(self.calls), 2)
 
     def test_explicit_drawing_options_are_sent_on_both_endpoints(self):
         def handler(request):
@@ -177,7 +198,7 @@ class OpenAIProviderTests(TestCase):
 
     def test_large_response_is_rejected(self):
         self.use_handler(lambda request: self.response(200, payload={"data": [self.encoded_image]}))
-        with patch("app.providers.transport.MAX_JSON_BYTES", 30):
+        with patch("app.providers.adapters.openai.MAX_JSON_BYTES", 30):
             with self.assertRaises(ProviderUncertain):
                 self.generate()
 
@@ -212,8 +233,9 @@ class OpenAIProviderTests(TestCase):
         with self.assertRaises(ProviderError) as error:
             self.generate()
         self.assertFalse(error.exception.uncertain)
-        self.assertIn("上游账号", error.exception.message)
-        self.assertNotIn("test-image", error.exception.message)
+        self.assertIn("auth_not_found", error.exception.message)
+        self.assertIn("test-image", error.exception.message)
+        self.assertNotIn("test-secret", error.exception.message)
         self.assertEqual(len(self.calls), 1)
 
     def test_unrecognized_gateway_error_is_still_uncertain(self):

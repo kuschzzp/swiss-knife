@@ -13,7 +13,7 @@ from support import csrf, login_admin, register_member
 from app.library.models import CreativeRecipe, PersonalAsset
 from app.library.poses import JOINTS
 from app.persistence.models import User
-from app.persistence.schema import bootstrap_database
+from app.persistence.schema import SCHEMA_VERSION, bootstrap_database
 
 
 def png(color="blue"):
@@ -218,7 +218,7 @@ def test_schema_five_upgrade_adds_columns_and_preserves_old_assets_and_recipe(cl
     bootstrap_database(engine, client.app.state.settings)
     bootstrap_database(engine, client.app.state.settings)
     with factory() as db:
-        assert db.scalar(text("SELECT version FROM studio_schema_revision")) == 6
+        assert db.scalar(text("SELECT version FROM studio_schema_revision")) == SCHEMA_VERSION
         assert db.scalar(select(User.id)) is not None
         assert db.get(PersonalAsset, UUID(asset["id"])).pose_document is None
         assert db.get(CreativeRecipe, UUID(saved["id"])).reference_asset_ids == []

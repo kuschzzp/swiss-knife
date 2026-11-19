@@ -1,6 +1,6 @@
 # 折光 · AI 图片工作台
 
-Vue 3 + TypeScript 前端，FastAPI + SQLAlchemy 后端。支持提示词生图、最多8张参考图、素材与姿势图库、个人素材、创作配方和七日生成记录。普通用户默认每天50张，管理员可配置个人和全站额度。
+Vue 3 + TypeScript 前端，FastAPI + SQLAlchemy 后端，OpenAI/Gemini通过官方Python SDK调用。支持提示词生图、最多8张参考图、素材与姿势图库、个人素材、创作配方和七日生成记录。普通用户默认每天50张，管理员可配置个人和全站额度。
 
 工程统一使用 `swiss-knife` 命名：后端目录为 `swiss-knife-backend`，前端目录为 `swiss-knife-frontend`；页面品牌保留“折光”。
 
@@ -8,6 +8,8 @@ Vue 3 + TypeScript 前端，FastAPI + SQLAlchemy 后端。支持提示词生图�
 
 - [后端本地启动与 PyCharm 配置](swiss-knife-backend/start.md)
 - [前端本地启动与后端联调](swiss-knife-frontend/start.md)
+
+已有本地项目升级时，拉取代码后还需要同步依赖，再重启 Web、Worker 和前端。本版本新增 OpenAI/Gemini 官方 SDK，仅拉取代码或重启进程不会安装新包。完整命令见[本地更新步骤](swiss-knife-backend/start.md#已有本地项目更新)。原有 `.env`、数据库和媒体目录应保留。
 
 ## 服务器部署
 
@@ -27,6 +29,8 @@ docker run --rm --user "$(id -u):$(id -g)" \
   swiss-knife-backend:local python swiss-knife-backend/main.py --init-env
 ```
 
+本地直接运行 Web 或 Worker 时会自动创建缺失的 `.env`，不必先执行 `--init-env`。Docker Compose 则需要在容器启动前读取宿主机 `.env` 以填充密钥和数据库密码，因此部署时先执行上面的显式初始化。运行镜像不包含配置模板或宿主机 `.env`；完整配置由 Compose 注入环境变量，应用不会在镜像中另建一份配置。
+
 按照 [.env.example](.env.example) 的逐项中文说明编辑根目录 `.env`：
 
 1. 填写 `POSTGRES_PASSWORD`，建议使用 `openssl rand -hex 24` 生成的值。
@@ -42,9 +46,11 @@ docker compose ps
 
 默认入口为 `http://服务器IP:8080/create`，管理后台为 `/admin`，健康检查为 `/healthz/`；若保留本机绑定，则仅在服务器本机访问 `http://localhost:8080`。管理员账号与首次随机密码查看 `.env` 的 `STUDIO_ADMIN_USERNAME`、`STUDIO_ADMIN_PASSWORD`。登录后台，在“渠道与模型”填写生图服务地址与 Key，拉取并启用模型。
 
-Compose 内部使用 PostgreSQL，覆盖 `.env` 中供本地开发使用的 SQLite 地址；媒体保存在 `media` 数据卷，数据库保存在 `database` 数据卷。Web 和 Worker 不直接向宿主机暴露端口。首次使用背景抠除时会下载本地推理模型，容器需要能访问模型下载地址。
+Compose 内部显式设置 `DATABASE_TYPE=postgresql`，并覆盖 `.env` 中供本地开发使用的数据库连接地址；本地默认 `DATABASE_TYPE=sqlite`。启动日志会显示实际选择的数据库类型。媒体保存在 `media` 数据卷，数据库保存在 `database` 数据卷。Web 和 Worker 不直接向宿主机暴露端口。首次使用背景抠除时会下载本地推理模型，容器需要能访问模型下载地址。
 
 排查启动问题可执行 `docker compose logs --tail=100 web worker gateway db`。配置修改后使用 `docker compose up -d --force-recreate web worker gateway` 重新创建服务。已有管理员的密码不会因修改初始化配置而自动重置。
+
+应用日志直接写入控制台，不额外创建日志文件。时间使用 `yyyy-MM-dd HH:mm:ss.SSS`，文本中的请求编号直接显示，不再输出event。根目录 `.env` 设置 `STUDIO_LOG_LEVEL=DEBUG` 可查看第三方API参数和响应（提示词可见，密钥及图片编码脱敏），`STUDIO_LOG_FORMAT=json` 适合采集；修改后重启 Web/Worker。使用 `docker compose logs -f --tail=100 web worker gateway` 跟踪请求和任务：请求编号对应响应头 `X-Request-ID`，`job_id` 连接提交与 Worker 执行。详细配置见[后端日志说明](swiss-knife-backend/start.md#查看控制台日志)。
 
 ## 备份、更新与恢复
 
@@ -85,6 +91,8 @@ docker compose up -d --wait
 
 ## 仓库说明
 
-`swiss-knife-frontend/public/library/` 是素材库实际使用的案例、缩略图和来源信息，首次拉取约增加400 MB。请保留作者与来源标注。虚拟环境、依赖目录、构建产物、密钥、数据库、用户上传图片和本机 IDE 状态不进入仓库。
+第三方素材通过订阅源同步：数据库保存提示词与来源元数据，页面直接加载远程案例图，参考图仅在用户明确添加时获取。仓库不再打包第三方图库。内置七个来源首次由 Worker 自动同步，也可在后台“素材与来源 → 订阅来源”立即同步；更新默认每天一次，管理员可以隐藏条目或关闭来源。虚拟环境、依赖目录、构建产物、密钥、数据库、用户上传图片和本机 IDE 状态不进入仓库。
+
+本次素材订阅重构会在首次升级时清空旧公共素材目录、收藏关联与旧内置模板，并删除 OpenAI、Gemini 之外的渠道及模型配置；不转换旧数据。个人上传、个人配方正文、账号和生成记录独立保留。具体配置与手动验收见[后端启动说明](swiss-knife-backend/start.md#素材订阅与后台配置)。
 
 Docker 文件的构建步骤、用户权限与代理配置均附中文注释，位于 [docker/](docker/)。前后端的本地检查命令与依赖审计说明见各自的 `start.md`。

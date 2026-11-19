@@ -1,13 +1,23 @@
 """生图应用端口和适配器注册表；发送付费请求前统一校验协议硬上限。"""
 
-from functools import partial
+import logging
+from time import monotonic
 from typing import Protocol
 
+from app.core.logging import log_context, log_event
+from app.core.timeouts import DEFAULT_JOB_TIMEOUT_SECONDS
 from app.media.files import MAX_REFERENCE_BYTES, MAX_REFERENCES
-from app.providers.adapters import gemini, json_images, openai
-from app.providers.capabilities import CAPABILITIES, validate_model_capabilities
+from app.providers.adapters import gemini, openai
+from app.providers.capabilities import (
+    CAPABILITIES,
+    validate_generation_options,
+    validate_model_capabilities,
+)
+from app.providers.deadlines import generation_deadline
 from app.providers.transport import MAX_IMAGE_BYTES, REFERENCE_TYPES
 from app.providers.types import GeneratedImage, ProviderError, ReferenceImage
+
+LOGGER = logging.getLogger(__name__)
 
 
 class ImageProvider(Protocol):
@@ -33,10 +43,6 @@ class ImageProvider(Protocol):
 PROVIDERS: dict[str, ImageProvider] = {
     "openai": openai.generate,
     "gemini": gemini.generate,
-    **{
-        name: partial(json_images.generate, name)
-        for name in ("qwen_image", "seedream", "siliconflow")
-    },
 }
 
 
@@ -54,6 +60,7 @@ def generate_images(
     reference_field: str = "image",
     quality: str = "auto",
     background: str = "auto",
+    timeout_seconds: float = DEFAULT_JOB_TIMEOUT_SECONDS,
 ) -> list[GeneratedImage]:
     """通过统一输入契约校验后路由到厂商适配器；单次调用只发送一次生图请求，不隐式拆单或重试。"""
     provider = PROVIDERS.get(protocol)
@@ -65,14 +72,7 @@ def generate_images(
         raise ProviderError(f"该协议最多支持 {limit} 张参考图，不会丢弃多余图片。")
     if sum(len(image.data) for image in images) > MAX_REFERENCE_BYTES:
         raise ProviderError("参考图总大小不能超过 40 MB。")
-    if type(count) is not int or not 1 <= count <= 10:
-        raise ProviderError("单次生成张数必须在 1 至 10 张之间。")
-    if quality not in {"auto", "low", "medium", "high"} or background not in {
-        "auto",
-        "opaque",
-        "transparent",
-    }:
-        raise ProviderError("质量或背景设置无效。")
+    validate_generation_options(size=size, count=count, quality=quality, background=background)
     validate_model_capabilities(
         protocol,
         max_images=count,
@@ -91,18 +91,62 @@ def generate_images(
         )
     ):
         raise ProviderError("参考图或渠道的参考图字段配置无效。")
-    if images and protocol == "qwen_image" and len(images[0].data) > 10 * 1024 * 1024:
-        raise ProviderError("千问参考图不能超过 10 MB。")
-    return provider(
-        base_url=base_url,
-        api_key=api_key,
-        model=model,
-        prompt=prompt,
-        size=size,
-        count=count,
-        reference=images[0] if images else None,
-        references=images,
-        reference_field=reference_field,
-        quality=quality,
-        background=background,
-    )
+    started = monotonic()
+    with generation_deadline(timeout_seconds), log_context(protocol=protocol, model=model):
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "provider.generation_started",
+            "开始调用生图适配器",
+            requested_count=count,
+            reference_count=len(images),
+            size=size,
+            quality=quality,
+            background=background,
+        )
+        try:
+            results = provider(
+                base_url=base_url,
+                api_key=api_key,
+                model=model,
+                prompt=prompt,
+                size=size,
+                count=count,
+                reference=images[0] if images else None,
+                references=images,
+                reference_field=reference_field,
+                quality=quality,
+                background=background,
+            )
+        except ProviderError as exc:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "provider.generation_failed",
+                "生图适配器未能返回确定成功结果",
+                reason="provider_uncertain" if exc.uncertain else "provider_rejected",
+                uncertain=exc.uncertain,
+                error_type=type(exc).__name__,
+                duration_ms=round((monotonic() - started) * 1000, 2),
+            )
+            raise
+        except Exception:
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "provider.generation_exception",
+                "生图适配器发生未预期异常",
+                exc_info=True,
+                duration_ms=round((monotonic() - started) * 1000, 2),
+            )
+            raise
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "provider.generation_completed",
+            "生图适配器已返回有效图片",
+            generated_count=len(results),
+            requested_count=count,
+            duration_ms=round((monotonic() - started) * 1000, 2),
+        )
+        return results

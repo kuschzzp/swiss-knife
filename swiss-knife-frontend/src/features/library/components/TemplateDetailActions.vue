@@ -10,7 +10,6 @@ const emit = defineEmits<{ apply: [mode: ApplyMode] }>()
 </script>
 <template>
   <div class="library-detail-actions">
-    <span>套用后可在工作台修改内容</span>
     <button
       v-if="overwrites"
       class="button secondary"
@@ -33,15 +32,7 @@ const emit = defineEmits<{ apply: [mode: ApplyMode] }>()
   flex-wrap: wrap;
   gap: 8px;
 }
-.library-detail-actions > span {
-  margin-right: auto;
-  color: var(--muted);
-  font-size: 11px;
-}
 @media (max-width: 540px) {
-  .library-detail-actions > span {
-    flex-basis: 100%;
-  }
   .library-detail-actions > .button {
     flex: 1;
     justify-content: center;

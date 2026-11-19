@@ -17,12 +17,12 @@ from app.persistence.models import ImageModel, Job
 from app.providers import GeneratedImage
 
 
-def test_options_route_as_one_capability_combination_and_preserve_retry_identity(
+def test_options_are_preserved_despite_model_metadata_and_preserve_retry_identity(
     client, monkeypatch
 ):
     login_admin(client)
     settings = client.app.state.settings
-    (ten, model_id), (_, two_model), (_, premium_model) = configure_routes(client, settings)
+    (_, model_id), (_, two_model), (premium, premium_model) = configure_routes(client, settings)
     with client.app.state.session_factory.begin() as db:
         db.get(ImageModel, model_id).quality_options = ["low"]
         db.get(ImageModel, model_id).background_options = ["transparent"]
@@ -46,14 +46,12 @@ def test_options_route_as_one_capability_combination_and_preserve_retry_identity
         "quality": "high",
         "background": "transparent",
     }
-    assert client.post("/api/jobs/", data=fields, headers=csrf(client)).status_code == 400
-    fields["quality"] = "low"
     response = client.post("/api/jobs/", data=fields, headers=csrf(client))
     assert response.status_code == 202, response.text
     created = response.json()
-    assert created["quality"] == "low" and created["background"] == "transparent"
+    assert created["quality"] == "high" and created["background"] == "transparent"
     with client.app.state.session_factory() as db:
-        assert db.get(Job, uuid.UUID(created["id"])).channel_id == ten
+        assert db.get(Job, uuid.UUID(created["id"])).channel_id == premium
     retry = client.post("/api/jobs/", data=fields, headers=csrf(client))
     assert retry.status_code == 200 and retry.json()["id"] == created["id"]
     for changed in [{"quality": "auto"}, {"background": "auto"}]:
@@ -73,9 +71,9 @@ def test_options_route_as_one_capability_combination_and_preserve_retry_identity
     monkeypatch.setattr("app.generation.execution.generate_images", generate)
     assert process_next_job(client.app.state.session_factory, settings)
     assert len(calls) == 1
-    assert calls[0]["quality"] == "low" and calls[0]["background"] == "transparent"
+    assert calls[0]["quality"] == "high" and calls[0]["background"] == "transparent"
     detail = client.get(f"{ADMIN_API}/jobs/{created['id']}/").json()
-    assert detail["quality"] == "low" and detail["background"] == "transparent"
+    assert detail["quality"] == "high" and detail["background"] == "transparent"
     assert detail["actual_count"] == 1
 
 

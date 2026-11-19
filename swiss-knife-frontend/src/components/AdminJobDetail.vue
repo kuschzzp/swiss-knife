@@ -13,6 +13,7 @@ import { adminApi } from '../admin-api'
 import type { AdminJob } from '../admin-api'
 import { formatDate, statusLabels } from '../api'
 import MarkdownContent from './MarkdownContent.vue'
+import JobFailureReason from './JobFailureReason.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -175,13 +176,11 @@ onUnmounted(() => {
                 {{
                   record.quota_exempt
                     ? '管理员免额'
-                    : record.status === 'uncertain'
-                      ? '额度待确认'
-                      : record.status === 'failed'
-                        ? '已退回预占'
-                        : record.status === 'succeeded'
-                          ? `按 ${record.actual_count} 张结算`
-                          : '额度已预占'
+                    : record.status === 'failed' || record.status === 'uncertain'
+                      ? '已退回预占'
+                      : record.status === 'succeeded'
+                        ? `按 ${record.actual_count} 张结算`
+                        : '额度已预占'
                 }}
               </dd>
             </div>
@@ -202,8 +201,12 @@ onUnmounted(() => {
               <i></i><span>保存到期</span><time>{{ formatDate(record.expires_at) }}</time>
             </div>
           </section>
+          <JobFailureReason
+            v-if="record.status === 'failed' || record.status === 'uncertain'"
+            :error="record.error"
+          />
           <div
-            v-if="record.error"
+            v-else-if="record.error"
             class="admin-feedback"
             :class="
               record.status === 'succeeded' ? 'admin-feedback-success' : 'admin-feedback-error'

@@ -1,17 +1,39 @@
-"""固定版本案例媒体索引；只描述公开素材，不参与私人文件权限或下载。"""
+"""参考图按需获取：地址只取自已发布目录，下载经过公网和实际图片校验。"""
 
-import json
-from functools import lru_cache
-from pathlib import Path
+from time import monotonic
+
+import httpx
+from fastapi import HTTPException
+from PIL import Image
+from sqlalchemy.orm import Session
+
+from app.library.catalog import get_item
+from app.providers.transport import _download_image, _http_url, _validate_image
+from app.providers.types import GeneratedImage
 
 
-@lru_cache(maxsize=1)
-def _media_index() -> dict:
-    """素材随发布镜像固定，进程内只解析一次，避免每张卡片重复读大型JSON。"""
-    path = Path(__file__).with_name("material-details.json")
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-
-
-def material_media(item_id: str) -> dict:
-    """不存在媒体的自定义目录明确返回空集合，不能用装饰插画冒充生成结果。"""
-    return _media_index().get(item_id, {"images": [], "reference_images": []})
+def reference_image(db: Session, item_id: str, index: int) -> GeneratedImage:
+    """仅用户明确添加时获取指定参考图；不接受客户端任意 URL，不下载整套图库。"""
+    item = get_item(db, item_id)
+    references = item.reference_images or []
+    if index < 0 or index >= len(references):
+        raise HTTPException(404, "这张参考图不存在。")
+    url = references[index].get("url")
+    # SQLite 使用 BEGIN IMMEDIATE；下载前结束读取事务，避免网络等待阻塞生图任务。
+    db.rollback()
+    try:
+        image = _validate_image(_download_image(_http_url(url), monotonic() + 30))
+        if len(image.data) > 10 * 1024 * 1024:
+            raise ValueError("Reference image exceeds upload limit")
+        return image
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        TimeoutError,
+        SyntaxError,
+        httpx.HTTPError,
+        httpx.InvalidURL,
+        Image.DecompressionBombError,
+    ):
+        raise HTTPException(502, "参考图暂时无法获取，请稍后重试或自行上传。") from None

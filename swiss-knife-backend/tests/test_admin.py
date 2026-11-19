@@ -82,7 +82,7 @@ def test_channel_key_is_write_only_and_blank_edit_preserves_it(client):
     assert client.delete(channel_path, headers=csrf(client)).status_code == 204
 
 
-def test_model_switch_preserves_a_single_default_and_protects_channel(client):
+def test_model_switch_preserves_a_single_default_and_channel_deletes_its_models(client):
     login_admin(client)
     channel_id = create_channel(client)["id"]
     payload = {
@@ -119,8 +119,9 @@ def test_model_switch_preserves_a_single_default_and_protects_channel(client):
     ]
     assert (
         client.delete(f"{ADMIN_API}/channels/{channel_id}/", headers=csrf(client)).status_code
-        == 409
+        == 204
     )
+    assert client.get(endpoint).json() == []
 
 
 def test_template_admin_updates_public_catalog(client):

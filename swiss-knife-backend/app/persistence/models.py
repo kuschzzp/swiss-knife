@@ -112,7 +112,7 @@ class ImageModel(Base):
 
 
 class PromptTemplate(Base):
-    """旧版简易提示词模板，独立于扩展素材库，保留已有数据和 API 兼容性。"""
+    """管理员自建提示词模板及示例图，与第三方来源订阅分别维护。"""
 
     __tablename__ = "prompt_templates"
 

@@ -6,7 +6,7 @@ import type { Job, JobImage } from '../../domain/types.ts'
 import type { StudioContext } from '../../studio.ts'
 
 export function useJobDetail(studio: StudioContext, route: RouteLocationNormalizedLoaded) {
-  const { session, jobs, upsertJob, handleUnauthorized } = studio
+  const { session, jobs, upsertJob, isJobDeleted, handleUnauthorized } = studio
   const selectedIndex = ref(0)
   const selectedId = computed(() => String(route.params.id || ''))
   const job = computed(
@@ -19,19 +19,20 @@ export function useJobDetail(studio: StudioContext, route: RouteLocationNormaliz
   const detailLoading = ref(false)
   const detailError = ref('')
 
-  watch(
-    () => session.value.user,
-    () => {
-      preview.value = null
-    },
-  )
+  watch([() => session.value.user, () => isJobDeleted(selectedId.value)], () => {
+    preview.value = null
+  })
 
   watch(
-    [selectedId, () => session.value.user],
-    async ([id, user], _, onCleanup) => {
+    [selectedId, () => session.value.user, () => isJobDeleted(selectedId.value)],
+    async ([id, user, deleted], _, onCleanup) => {
       selectedIndex.value = 0
       detailError.value = ''
       detailLoading.value = false
+      if (deleted) {
+        detailError.value = '这条生成记录已删除。'
+        return
+      }
       if (!id || !user || jobs.value.some((item) => item.id === id)) return
       let ignored = false
       // 快速切换任务或账号时，旧请求可以完成，但它的结果不再改变当前页面。

@@ -16,6 +16,7 @@ import type {
   TemplateValues,
 } from '../library/types.ts'
 import { defaultValues, renderTemplate } from '../library/template.ts'
+import { libraryService } from '../library/service.ts'
 import type { useDraft } from './useDraft.ts'
 
 type DraftContext = ReturnType<typeof useDraft>
@@ -107,6 +108,22 @@ export function useLibraryBindings(
     draft.libraryNotice = `已添加「${asset.name}」作为参考图。`
   }
 
+  /** 只有用户明确选择才下载案例参考图；身份和草稿变动后不回写旧下载结果。 */
+  async function addCatalogReference(item: LibraryItem, index: number) {
+    const version = identityVersion()
+    const revision = context.revision()
+    const blob = await libraryService.reference(item.id, index)
+    if (version !== identityVersion()) throw new Error('账号已发生变化，请重新选择参考图。')
+    if (revision !== context.revision()) throw new Error('草稿已更新，请重新选择参考图。')
+    if (!blob.size || blob.size > 10 * 1024 * 1024) throw new Error('参考图须在 10 MB 以内。')
+    const extension =
+      blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
+    const file = new File([blob], `reference-${index + 1}.${extension}`, { type: blob.type })
+    appendReferences([{ file, source: 'upload' }])
+    chooseReferenceModel()
+    draft.libraryNotice = `已添加「${item.title}」的第 ${index + 1} 张参考图。`
+  }
+
   /** 姿势为独立参考图；说明在提交时按当前序号拼接，删除图片时一并移除。 */
   function setPoseReference(file: File, description: string) {
     // 私人素材会规范化为WebP，编辑器直接导出为PNG；两种来源都遵循统一图片校验。
@@ -185,5 +202,5 @@ export function useLibraryBindings(
       .join(' ')
   }
 
-  return { applyInspiration, setLibraryAsset, setPoseReference, applyRecipe }
+  return { applyInspiration, setLibraryAsset, addCatalogReference, setPoseReference, applyRecipe }
 }

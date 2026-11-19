@@ -260,7 +260,7 @@
   min-height: 34px;
   padding: 4px 8px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--button-small-radius);
   color: var(--admin-primary);
   background: var(--admin-tint);
   white-space: nowrap;

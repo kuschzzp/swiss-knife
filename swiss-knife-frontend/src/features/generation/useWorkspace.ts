@@ -7,9 +7,10 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatSize } from '../../shared/formatters.ts'
-import type { DrawingOptions } from '../../domain/types.ts'
+import type { DrawingOptions, Job } from '../../domain/types.ts'
 import { useStudio } from '../../studio.ts'
 import { useGenerationSubmission } from './useGenerationSubmission.ts'
+import { useJobRetry } from './useJobRetry.ts'
 import { useReferenceInput } from './useReferenceInput.ts'
 import { useJobDetail } from './useJobDetail.ts'
 import { useWorkspaceLibrary } from './useWorkspaceLibrary.ts'
@@ -105,6 +106,55 @@ export function useWorkspace() {
     focusPrompt()
   }
 
+  /** 仅旧记录参考图已清理时退回编辑；不能使用其他草稿的图片或偷偷更换原模型。 */
+  async function restoreMissingReferences(previous: Job) {
+    const originalModel = models.value.find(
+      (model) => model.upstream_model === previous.upstream_model,
+    )
+    const referenceCount = Math.max(previous.reference_count || 0, previous.has_reference ? 1 : 0)
+    Object.assign(draft, {
+      prompt: previous.prompt,
+      model: originalModel ? String(originalModel.id) : '',
+      size: previous.size,
+      count: previous.count,
+      quality: previous.quality || 'auto',
+      background: previous.background || 'auto',
+      references: [],
+      editSource: null,
+      templateRequiresReference: referenceCount > 0,
+      requiredReferenceCount: referenceCount,
+      pendingReferenceDescriptions: [],
+      libraryItemId: null,
+      templateValues: {},
+    })
+    if (originalModel) studio.selectModel(String(originalModel.id))
+    const settingsChanged =
+      draft.size !== previous.size ||
+      draft.count !== previous.count ||
+      draft.quality !== (previous.quality || 'auto') ||
+      draft.background !== (previous.background || 'auto')
+    draft.libraryNotice = [
+      '原参考图已不可用，已恢复提示词和画图设置。补齐参考图后点击生成。',
+      referenceCount ? `请按原顺序重新添加全部 ${referenceCount} 张参考图。` : '',
+      !originalModel ? '原模型暂不可用，请检查当前模型。' : '',
+      settingsChanged ? '部分原设置已按当前模型能力调整，请检查画图设置。' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    await nextTick()
+    focusPrompt()
+  }
+
+  const retries = useJobRetry(studio, router, submission.busy, error, restoreMissingReferences)
+
+  /** 一键重新生成原任务，直接提交原参数；不需要再到左侧点击一次生成。 */
+  function regenerate() {
+    const previous = detail.job.value
+    if (!previous || !['failed', 'uncertain'].includes(previous.status) || edits.editBusy.value)
+      return
+    return retries.retry(previous)
+  }
+
   return {
     ...library,
     ...references,
@@ -133,5 +183,6 @@ export function useWorkspace() {
     openSettings,
     applySettings,
     usePrompt,
+    regenerate,
   }
 }

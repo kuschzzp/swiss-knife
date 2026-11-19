@@ -23,7 +23,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth.sessions import require_csrf, require_user
 from app.generation.contracts import JobInput
+from app.generation.deletion import delete_job
 from app.generation.queries import available_models, visible_jobs
+from app.generation.retry import retry_job
 from app.generation.submission import submit_job
 from app.media.files import (
     MAX_REFERENCE_BYTES,
@@ -210,6 +212,34 @@ def create_job(
     if not created:
         response.status_code = 200
     return serialize_job(job)
+
+
+@router.post("/jobs/{job_id}/retry/", status_code=202, dependencies=[Depends(require_csrf)])
+def regenerate_job(
+    job_id: UUID,
+    request: Request,
+    response: Response,
+    request_id: Annotated[UUID, Form()],
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """用户点击重新生成即提交新任务；网络重试复用同一请求编号，避免双击创建两条。"""
+    job, created = retry_job(db, user, job_id, request_id, request.app.state.settings.media_root)
+    if not created:
+        response.status_code = 200
+    return serialize_job(job)
+
+
+@router.delete("/jobs/{job_id}/", status_code=204, dependencies=[Depends(require_csrf)])
+def remove_job(
+    job_id: UUID,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """仅删除当前账号的记录及其全部结果图/参考图；生成中任务返回明确冲突提示。"""
+    delete_job(db, user, job_id, request.app.state.settings.media_root)
+    return Response(status_code=204)
 
 
 @router.get("/jobs/{job_id}/")

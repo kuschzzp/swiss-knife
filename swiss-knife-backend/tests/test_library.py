@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from support import ADMIN_API, create_channel, csrf, login_admin, register_member
 
 from app.generation.execution import clean_storage
-from app.library.catalog import upsert_catalog_records
-from app.library.models import LIBRARY_TABLES, PersonalAsset
+from app.library.catalog import build_search_text
+from app.library.models import LIBRARY_TABLES, CatalogItem, PersonalAsset
+from app.library.schemas import CatalogRecord
 from app.persistence.database import utc_now
 from app.persistence.models import PromptTemplate, StudioPolicy, User
 from app.persistence.schema import SCHEMA_VERSION, bootstrap_database
@@ -36,8 +37,16 @@ def record(identifier="test-library-item", **changes):
     }
 
 
+def insert_records(db, records):
+    """隔离测试自己构造目录，不依赖已移除的导入或固定素材种子。"""
+    for raw in records:
+        row = CatalogRecord.model_validate(raw)
+        db.add(CatalogItem(**row.model_dump(), search_text=build_search_text(row)))
+    db.flush()
+
+
 def publish(db, **changes):
-    upsert_catalog_records(db, [record(**changes)])
+    insert_records(db, [record(**changes)])
     db.commit()
 
 
@@ -84,7 +93,7 @@ def test_catalog_visibility_pagination_search_favorites_and_auth(client):
     login_admin(client)
     with client.app.state.session_factory() as db:
         publish(db)
-        upsert_catalog_records(db, [record("hidden-item", title="未公开", status="draft")])
+        insert_records(db, [record("hidden-item", title="未公开", status="hidden")])
         db.commit()
     results = client.get(PUBLIC + "/items/", params={"q": "测试独有色彩"}).json()
     assert results["total"] == 1 and results["page_size"] == 24
@@ -101,49 +110,30 @@ def test_catalog_visibility_pagination_search_favorites_and_auth(client):
     assert client.get(ADMIN + "/items/").status_code == 403
     login_admin(client)
     assert (
-        client.get(ADMIN + "/items/", params={"status": "draft", "q": "未公开"}).json()["total"]
+        client.get(ADMIN + "/items/", params={"status": "hidden", "q": "未公开"}).json()["total"]
         == 1
     )
     assert client.delete(path, headers=csrf(client)).json() == {"favorite": False}
     assert client.delete(path, headers=csrf(client)).json() == {"favorite": False}
 
 
-def test_admin_import_is_reviewed_and_seed_insert_only_does_not_overwrite_edits(client):
+def test_admin_hidden_state_and_template_validation(client):
     login_admin(client)
-    payload = {"source": "banana", "records": [record()]}
-    assert client.post(ADMIN + "/import/", json=payload).status_code == 403
-    imported = client.post(ADMIN + "/import/", json=payload, headers=csrf(client))
-    assert imported.status_code == 200, imported.text
-    assert imported.json()["inserted"] == 1
-    assert client.get(PUBLIC + "/items/test-library-item/").status_code == 404
-    item_path = ADMIN + "/items/test-library-item/"
-    published = client.put(
-        item_path, json={"status": "published", "title": "管理员改名"}, headers=csrf(client)
-    )
-    assert published.status_code == 200, published.text
-    assert published.json()["source_url"] == "https://example.com/source"
     with client.app.state.session_factory() as db:
-        result = upsert_catalog_records(db, [record()], insert_only=True)
-        db.commit()
-        assert result["skipped"] == 1
-    assert client.get(PUBLIC + "/items/test-library-item/").json()["title"] == "管理员改名"
-    before = client.get(item_path).json()
+        publish(db)
+    path = ADMIN + "/items/test-library-item/"
+    assert client.put(path, json={"status": "hidden"}).status_code == 403
+    assert client.put(path, json={"status": "hidden"}, headers=csrf(client)).status_code == 200
+    assert client.get(PUBLIC + "/items/test-library-item/").status_code == 404
+    assert client.get(ADMIN + "/items/?status=hidden").json()["total"] == 1
+    before = client.get(path).json()
     assert (
-        client.put(
-            item_path, json={"prompt": "缺少字段{{missing}}"}, headers=csrf(client)
-        ).status_code
+        client.put(path, json={"prompt": "缺少字段{{missing}}"}, headers=csrf(client)).status_code
         == 422
     )
-    assert client.get(item_path).json() == before
-    invalid = {
-        "source": "banana",
-        "records": [
-            record("batch-first"),
-            record("batch-second", source_url="javascript:alert(1)"),
-        ],
-    }
-    assert client.post(ADMIN + "/import/", json=invalid, headers=csrf(client)).status_code == 422
-    assert client.get(ADMIN + "/items/batch-first/").status_code == 404
+    assert client.get(path).json() == before
+    assert client.put(path, json={"status": "published"}, headers=csrf(client)).status_code == 200
+    assert client.get(PUBLIC + "/items/test-library-item/").status_code == 200
 
 
 def test_owner_only_assets_normalized_and_survive_job_retention(client, monkeypatch):
@@ -276,7 +266,6 @@ def test_revision_three_upgrade_adds_library_without_resetting_existing_data(cli
         assert (
             db.scalar(text("SELECT version FROM studio_schema_revision WHERE id=1"))
             == SCHEMA_VERSION
-            == 6
         )
         assert db.get(StudioPolicy, 1).daily_user_limit == 37
         assert [
@@ -307,7 +296,7 @@ def test_catalog_keyword_search_preserves_literal_percent_underscore_and_backsla
     """相近正文不能因 LIKE 通配符含义混入用户的精确字符搜索。"""
     login_admin(client)
     with client.app.state.session_factory() as db:
-        upsert_catalog_records(
+        insert_records(
             db,
             [
                 record("literal-search", title=r"marker100%_A\B-tail", tags=[]),

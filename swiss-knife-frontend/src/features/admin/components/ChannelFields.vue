@@ -1,170 +1,165 @@
 <script setup lang="ts">
-/** 渠道表单与厂商预设；预设只填接口参数，实际权限和模型能力由后端目录决定。 */
-import { computed, onMounted, ref } from 'vue'
+/** 渠道基础表单：协议与服务地址分离，始终只在当前编辑会话中持有新密钥。 */
+import { computed, onMounted, ref, useId, watch } from 'vue'
+import { IconEye, IconEyeOff } from '@tabler/icons-vue'
 import { adminApi } from '../service'
-import type { AdminChannel, ChannelInput, ChannelPreset } from '../types'
+import type { AdminChannel, ChannelInput, ChannelProtocol } from '../types'
 import StudioSelect from '../../../components/StudioSelect.vue'
 import StudioCheck from '../../../components/StudioCheck.vue'
 const props = defineProps<{ item: AdminChannel | null; busy: boolean }>()
 const channel = defineModel<ChannelInput>({ required: true })
-const presets = ref<ChannelPreset[]>([])
-const presetId = ref('custom')
-const error = ref('')
-const selected = computed(() => presets.value.find((row) => row.id === presetId.value))
-const protocolOptions = computed(() => [
-  ...new Map(
-    presets.value.map((row) => [row.protocol, { value: row.protocol, label: row.protocol_label }]),
-  ).values(),
-])
-const referenceOptions = [
-  { value: 'image', label: 'image' },
-  { value: 'image[]', label: 'image[]' },
+const protocols = ref<ChannelProtocol[]>([])
+const showApiKey = ref(false)
+const apiKeyId = `channel-api-key-${useId()}`
+// 查看状态只属于当前表单；切换渠道、协议或地址时重新隐藏，不读取服务端已存密钥。
+watch(
+  () => [props.item?.id, channel.value.protocol, channel.value.base_url],
+  () => {
+    showApiKey.value = false
+  },
+)
+const options = [
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'gemini', label: 'Gemini' },
 ]
-// 认证协议或地址来源变化时要求重新输入密钥，避免把旧渠道凭据发送给新的服务。
 const keyRequired = computed(() => {
-  if (!props.item?.has_api_key) return true
-  if (props.item.protocol !== channel.value.protocol) return true
+  if (!props.item?.has_api_key || props.item.protocol !== channel.value.protocol) return true
   try {
     return new URL(props.item.base_url).origin !== new URL(channel.value.base_url).origin
   } catch {
     return true
   }
 })
-/** 切换预设清空暂存密钥；不自动启用模型，也不声明上游账号已获权限。 */
-function applyPreset(id: string) {
-  const preset = presets.value.find((row) => row.id === id)
-  if (!preset) return
-  presetId.value = id
-  Object.assign(channel.value, {
-    protocol: preset.protocol,
-    base_url: preset.base_url,
-    reference_field: preset.reference_field,
-    api_key: '',
-  })
-  if (!channel.value.name || presets.value.some((row) => row.name === channel.value.name))
-    channel.value.name = preset.id === 'custom' ? '' : preset.name
+/** 自定义中转地址保持原样；默认官方地址随协议切换，旧密钥不带到另一协议。 */
+function changeProtocol(value: string | number) {
+  if (value !== 'openai' && value !== 'gemini') return
+  const wasDefault =
+    !channel.value.base_url ||
+    protocols.value.some((entry) => entry.base_url === channel.value.base_url)
+  channel.value.protocol = value
+  channel.value.api_key = ''
+  if (wasDefault)
+    channel.value.base_url =
+      protocols.value.find((entry) => entry.protocol === value)?.base_url ?? ''
 }
 onMounted(async () => {
   try {
-    presets.value = await adminApi<ChannelPreset[]>('channel-presets/')
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '渠道预设读取失败。'
+    protocols.value = await adminApi<ChannelProtocol[]>('channel-protocols/')
+    if (!channel.value.base_url)
+      channel.value.base_url =
+        protocols.value.find((entry) => entry.protocol === channel.value.protocol)?.base_url ?? ''
+  } catch {
+    // 目录获取失败仍可填写自定义渠道，协议枚举由前后端共同约束。
   }
 })
 </script>
 <template>
-  <div v-if="!item" class="admin-field-wide admin-preset-picker">
-    <span class="admin-field-label">选择服务商</span>
-    <div class="admin-preset-grid" role="group" aria-label="渠道预设">
-      <button
-        v-for="preset in presets"
-        :key="preset.id"
-        type="button"
-        class="admin-button"
-        :disabled="busy"
-        :aria-pressed="presetId === preset.id"
-        @click="applyPreset(preset.id)"
-      >
-        {{ preset.name }}
-      </button>
-    </div>
-    <p v-if="selected" class="admin-form-hint">
-      {{ selected.description }}
-      <a :href="selected.docs_url" target="_blank" rel="noopener noreferrer">接口文档 ↗</a>
-    </p>
-    <p v-if="selected" class="admin-form-hint">{{ selected.discovery_notice }}</p>
-  </div>
-  <p v-if="error" class="admin-feedback admin-feedback-error admin-field-wide" role="alert">
-    {{ error }}
-  </p>
+  <label class="admin-field-wide"
+    >渠道名称
+    <input
+      v-model="channel.name"
+      required
+      maxlength="100"
+      placeholder="例如 我的生图渠道"
+      autofocus
+    />
+  </label>
   <div class="admin-form-field admin-field-wide">
     <label for="admin-channel-protocol">接口协议</label>
     <StudioSelect
       id="admin-channel-protocol"
-      v-model="channel.protocol"
-      :options="protocolOptions"
+      :model-value="channel.protocol"
+      :options="options"
       label="接口协议"
-      :disabled="busy || !presets.length"
+      :disabled="busy"
+      @update:model-value="changeProtocol"
     />
-    <small class="admin-form-hint">协议决定请求格式；模型能力需保存后按实际权限配置。</small>
   </div>
-
-  <label
-    >渠道名称<input
-      v-model="channel.name"
-      required
-      maxlength="100"
-      placeholder="例如 主生图渠道"
-      autofocus
-  /></label>
-  <label
-    >路由优先级<input
-      v-model.number="channel.priority"
-      type="number"
-      min="-2147483648"
-      max="2147483647"
-      step="1"
-      required
-    /><small>数字越大越优先，同级按渠道名称自然排序。</small></label
-  >
   <label class="admin-field-wide"
-    >API 基础地址<input
+    >API 地址
+    <input
       v-model="channel.base_url"
       type="url"
       required
       maxlength="500"
       placeholder="https://api.example.com/v1"
-  /></label>
-  <label class="admin-field-wide"
-    >API Key<input
-      v-model="channel.api_key"
-      type="password"
-      :required="keyRequired"
-      maxlength="4096"
-      autocomplete="new-password"
-      :placeholder="item?.has_api_key ? '留空保留已保存的密钥' : '输入渠道密钥'"
-    /><small>{{
-      keyRequired && item?.has_api_key
-        ? '来源或协议已变更，请输入对应的新密钥。'
-        : '加密保存，提交后不会回显。'
-    }}</small></label
-  >
-  <div v-if="channel.protocol === 'openai'" class="admin-form-field">
-    <label for="admin-reference-field">参考图表单字段</label
-    ><StudioSelect
-      id="admin-reference-field"
-      :model-value="channel.reference_field"
-      :options="referenceOptions"
-      label="参考图表单字段"
-      :disabled="busy"
-      @update:model-value="channel.reference_field = $event === 'image[]' ? 'image[]' : 'image'"
     />
+  </label>
+  <div class="admin-form-field admin-field-wide">
+    <label :for="apiKeyId">API Key</label>
+    <div class="channel-secret-input">
+      <input
+        :id="apiKeyId"
+        v-model="channel.api_key"
+        :type="showApiKey ? 'text' : 'password'"
+        :required="keyRequired"
+        maxlength="4096"
+        autocomplete="new-password"
+        autocapitalize="none"
+        :spellcheck="false"
+        :placeholder="item?.has_api_key && !keyRequired ? '留空保留已保存的密钥' : '输入渠道密钥'"
+      />
+      <button
+        class="channel-secret-toggle"
+        type="button"
+        :aria-label="showApiKey ? '隐藏 API Key' : '显示 API Key'"
+        :aria-controls="apiKeyId"
+        :aria-pressed="showApiKey"
+        :disabled="busy"
+        @click="showApiKey = !showApiKey"
+      >
+        <component :is="showApiKey ? IconEyeOff : IconEye" aria-hidden="true" />
+      </button>
+    </div>
   </div>
-  <div class="admin-checks">
+  <details class="channel-advanced admin-field-wide">
+    <summary>高级设置</summary>
+    <label
+      >路由优先级
+      <input
+        v-model.number="channel.priority"
+        type="number"
+        min="-2147483648"
+        max="2147483647"
+        step="1"
+        required
+      />
+    </label>
+  </details>
+  <div class="admin-checks admin-field-wide">
     <StudioCheck v-model="channel.enabled" :disabled="busy">启用渠道</StudioCheck>
   </div>
-  <p class="admin-form-hint admin-field-wide">
-    保存后即可拉取此渠道的模型目录，勾选需要启用的模型。
-  </p>
 </template>
 <style scoped>
-.admin-preset-picker {
-  display: grid;
-  gap: 10px;
-}
-.admin-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.admin-preset-grid .admin-button {
-  white-space: normal;
+.channel-secret-input {
+  position: relative;
   min-width: 0;
-  justify-content: center;
 }
-.admin-preset-grid [aria-pressed='true'] {
-  color: var(--blue);
-  border-color: var(--blue);
-  background: var(--blue-tint);
+.admin-form-field .channel-secret-input > input[id] {
+  width: 100%;
+  padding-right: 48px;
+}
+.channel-secret-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--button-small-radius);
+  background: transparent;
+  color: var(--admin-muted);
+}
+.channel-secret-toggle:hover:not(:disabled) {
+  background: var(--admin-tint);
+  color: var(--admin-primary);
+}
+.channel-secret-toggle:focus-visible {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 1px;
 }
 </style>

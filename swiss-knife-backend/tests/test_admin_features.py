@@ -3,9 +3,10 @@ import uuid
 from datetime import timedelta
 from io import BytesIO
 
-import httpx
+import httpx2 as httpx
 import pytest
 from PIL import Image
+from sqlalchemy import select
 from support import (
     ADMIN,
     ADMIN_API,
@@ -23,7 +24,6 @@ from app.providers.catalog import CatalogError, discover_models
 
 
 def test_catalog_is_bounded_and_does_not_expose_provider_body(monkeypatch):
-    original_client = httpx.Client
 
     def handler(request):
         assert request.url.path == "/v1/models"
@@ -44,11 +44,8 @@ def test_catalog_is_bounded_and_does_not_expose_provider_body(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "app.providers.catalog.httpx.Client",
-        lambda **kwargs: original_client(
-            transport=httpx.MockTransport(handler),
-            **kwargs,
-        ),
+        "app.providers.sdk._make_transport",
+        lambda: httpx.MockTransport(handler),
     )
     models = discover_models("https://channel.test/v1", "private-test-key")
     assert models == [
@@ -235,3 +232,45 @@ def test_dashboard_and_job_details_use_real_timestamps_assets_and_filters(client
         ).status_code
         == 422
     )
+
+
+def test_dashboard_merges_legacy_failure_into_one_consistent_category(client):
+    """旧待确认与新失败同时存在时，图例、趋势、今日失败和成功率采用相同口径。"""
+    from app.admin.services.dashboard import dashboard
+
+    login_admin(client)
+    now = utc_now()
+    with client.app.state.session_factory.begin() as db:
+        user = db.scalar(select(User).where(User.username == ADMIN["username"]))
+        for status, seconds in [("failed", 10), ("uncertain", 20), ("succeeded", 30)]:
+            db.add(
+                Job(
+                    id=uuid.uuid4(),
+                    user_id=user.id,
+                    request_id=uuid.uuid4(),
+                    model_id=1,
+                    model_name="统计测试",
+                    upstream_model="test-image",
+                    prompt="统计状态合并测试",
+                    size="auto",
+                    count=1,
+                    quota_date=now.date(),
+                    quota_exempt=True,
+                    status=status,
+                    created_at=now - timedelta(minutes=1),
+                    started_at=now - timedelta(seconds=seconds),
+                    finished_at=now,
+                    expires_at=now + timedelta(days=7),
+                )
+            )
+        db.flush()
+        result = dashboard(db)
+    assert result["statuses"] == [
+        {"status": "queued", "count": 0},
+        {"status": "running", "count": 0},
+        {"status": "succeeded", "count": 1},
+        {"status": "failed", "count": 2},
+    ]
+    assert result["failed_today"] == result["trend"][-1]["failed"] == 2
+    assert result["success_rate"] == 33.3
+    assert result["average_duration_seconds"] == 20

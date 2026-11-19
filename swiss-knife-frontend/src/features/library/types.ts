@@ -40,24 +40,6 @@ export interface LibraryItem {
   license: string
   source_id?: string
   source_revision?: string
-  original_prompt?: string
-  /** 样式模板的封面对应真实案例，独立于同类别的通用模板。 */
-  cover_case?: {
-    id: number
-    title: string
-    original_prompt: string
-    author: string
-    source_url: string
-    requires_reference: boolean
-  }
-  source_image_unavailable?: boolean
-  prompt_variants?: {
-    label: string
-    prompt: string
-    original_prompt: string
-    fields: LibraryField[]
-    requires_reference?: boolean
-  }[]
   images?: LibraryMedia[]
   reference_images?: LibraryMedia[]
   favorite: boolean

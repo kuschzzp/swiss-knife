@@ -1,23 +1,26 @@
-"""受限 HTTP 传输与不可信图片下载；有界读取、DNS 固定和计费不确定性在此统一处理。"""
+"""不可信图片下载与格式校验；约束响应大小、截止时间、公网DNS及重定向。"""
 
 import base64
 import ipaddress
-import json
+import logging
 import socket
 from io import BytesIO
 from time import monotonic
 
+import anyio
 import httpx
 from PIL import Image
 
-from app.providers.types import GeneratedImage, ProviderError, ProviderUncertain
+from app.core.logging import log_event
+from app.providers.deadlines import run_before_deadline
+from app.providers.types import GeneratedImage, ProviderUncertain
+
+LOGGER = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024 * 1024
-MAX_ERROR_JSON_BYTES = 4096
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_ENCODED_IMAGE_BYTES = (MAX_IMAGE_BYTES + 2) // 3 * 4
-REQUEST_TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=5)
 DOWNLOAD_TIMEOUT = httpx.Timeout(connect=8, read=15, write=10, pool=5)
 IMAGE_FORMATS = {
     "PNG": ("image/png", "png"),
@@ -41,17 +44,18 @@ def _http_url(value: str) -> httpx.URL:
     return url
 
 
-def read_bounded(response: httpx.Response, maximum: int, deadline: float) -> bytes:
-    """流式读取响应，同时约束累计字节和统一截止时间；拒绝压缩编码防止解压后越界。"""
+async def read_bounded_async(response: httpx.Response, maximum: int, deadline: float) -> bytes:
+    """按实际网络分块读取；总超时由外层取消作用域约束，不能被空白心跳重置。"""
     if response.headers.get("content-encoding", "identity").lower() != "identity":
         raise ValueError("Unexpected content encoding")
     declared_size = response.headers.get("content-length")
     if declared_size and int(declared_size) > maximum:
         raise ValueError("Response too large")
-
     content = bytearray()
-    for chunk in response.iter_raw(chunk_size=64 * 1024):
-        if monotonic() > deadline or len(content) + len(chunk) > maximum:
+    async for chunk in response.aiter_raw():
+        if monotonic() >= deadline:
+            raise TimeoutError("Generation deadline exceeded")
+        if len(content) + len(chunk) > maximum:
             raise ValueError("Response limit exceeded")
         content.extend(chunk)
     return bytes(content)
@@ -85,42 +89,63 @@ def _public_address(url: httpx.URL) -> str:
     return str(min(addresses, key=lambda address: address.version))
 
 
+def _make_download_transport() -> httpx.AsyncBaseTransport:
+    """独立下载连接池与测试替换点；不允许底层重试或连接复用绕过DNS固定。"""
+    return httpx.AsyncHTTPTransport(
+        retries=0, limits=httpx.Limits(max_keepalive_connections=0), trust_env=False
+    )
+
+
 def _download_image(url: httpx.URL, deadline: float) -> bytes:
     # 连接使用刚验证的 IP，同时保留原始 Host 与 TLS SNI。
     # 如果下载时再次解析域名，攻击者可能通过 DNS 重绑定切换为内网地址。
     """每次重定向重新检查公网 DNS；连接使用已验证 IP，Host 与 TLS SNI 保留原域名。"""
-    with httpx.Client(
-        timeout=DOWNLOAD_TIMEOUT,
-        trust_env=False,
-        follow_redirects=False,
-        limits=httpx.Limits(max_keepalive_connections=0),
-    ) as client:
-        for _ in range(4):
-            if monotonic() > deadline:
-                raise ValueError("Image download expired")
-            address = _public_address(url)
-            with client.stream(
-                "GET",
-                url.copy_with(host=address),
-                headers={"Host": url.netloc.decode("ascii"), "Accept-Encoding": "identity"},
-                extensions={"sni_hostname": url.raw_host.decode("ascii")},
-            ) as response:
-                if response.is_redirect and response.headers.get("location"):
-                    url = _http_url(str(url.join(response.headers["location"])))
-                    continue
-                response.raise_for_status()
-                return read_bounded(response, MAX_IMAGE_BYTES, deadline)
-    raise ValueError("Too many image redirects")
+
+    async def download():
+        target = url
+        async with httpx.AsyncClient(
+            timeout=DOWNLOAD_TIMEOUT,
+            trust_env=False,
+            follow_redirects=False,
+            limits=httpx.Limits(max_keepalive_connections=0),
+            transport=_make_download_transport(),
+        ) as client:
+            for _ in range(4):
+                address = await anyio.to_thread.run_sync(
+                    _public_address, target, abandon_on_cancel=True
+                )
+                async with client.stream(
+                    "GET",
+                    target.copy_with(host=address),
+                    headers={"Host": target.netloc.decode("ascii"), "Accept-Encoding": "identity"},
+                    extensions={"sni_hostname": target.raw_host.decode("ascii")},
+                ) as response:
+                    if response.is_redirect and response.headers.get("location"):
+                        target = _http_url(str(target.join(response.headers["location"])))
+                        continue
+                    response.raise_for_status()
+                    return await read_bounded_async(response, MAX_IMAGE_BYTES, deadline)
+        raise ValueError("Too many image redirects")
+
+    return run_before_deadline(download, deadline)
 
 
 def _parse_images(payload: object, count: int, deadline: float) -> list[GeneratedImage]:
-    """兼容 Base64 与 URL 结果，逐张校验后仅保留实际有效图片；全无结果时归为计费不确定。"""
+    """兼容 Base64 与 URL 结果，逐张校验后仅保留实际有效图片；全无结果时抛出失败。"""
     entries = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
-        raise ProviderUncertain("上游返回的结果格式异常，无法确认生成结果。")
+        log_event(
+            LOGGER,
+            logging.WARNING,
+            "provider.images_invalid",
+            "上游图片结果结构无效",
+            reason="invalid_result_structure",
+            uncertain=True,
+        )
+        raise ProviderUncertain("生图失败：上游返回的结果格式异常，请点击重新生成。")
 
     images = []
-    for entry in entries[:count]:
+    for image_index, entry in enumerate(entries[:count]):
         if not isinstance(entry, dict):
             continue
         encoded = entry.get("b64_json")
@@ -141,85 +166,25 @@ def _parse_images(payload: object, count: int, deadline: float) -> list[Generate
             httpx.InvalidURL,
             Image.DecompressionBombError,
         ):
+            log_event(
+                LOGGER,
+                logging.DEBUG,
+                "provider.image_rejected",
+                "上游返回的一张图片无法读取",
+                exc_info=True,
+                image_index=image_index,
+                reason="unreadable_image",
+            )
             continue
 
     if not images:
-        raise ProviderUncertain("上游未返回可读取的图片，无法确认生成结果。")
+        log_event(
+            LOGGER,
+            logging.WARNING,
+            "provider.images_invalid",
+            "上游未返回任何可读取图片",
+            reason="no_readable_images",
+            uncertain=True,
+        )
+        raise ProviderUncertain("生图失败：上游未返回可读取的图片，请点击重新生成。")
     return images
-
-
-def _gateway_has_no_image_credentials(response: httpx.Response, deadline: float) -> bool:
-    """识别网关在发送到上游之前明确报出的无可用认证错误；不将其他 5xx 误认为确定失败。"""
-    if (
-        response.headers.get("content-type", "").partition(";")[0].strip().lower()
-        != "application/json"
-    ):
-        return False
-    try:
-        payload = json.loads(read_bounded(response, MAX_ERROR_JSON_BYTES, deadline))
-    except (ValueError, RecursionError):
-        return False
-    error = payload.get("error") if isinstance(payload, dict) else None
-    if not isinstance(error, dict):
-        return False
-    message = error.get("message")
-    # CLIProxyAPI 在请求尚未发往上游前产生此路由错误，因此可确定未生成。
-    return (
-        error.get("code") == "internal_server_error"
-        and isinstance(message, str)
-        and message.startswith("auth_not_found: no auth available (providers=")
-    )
-
-
-def request_json(
-    base_url: str, endpoint: str, api_key: str, count: int, *, headers: dict | None = None, **body
-):
-    """发送一次有截止时间的生图请求；连接前失败与可能已被上游计费的中断分开分类，不自动重试。"""
-    try:
-        url = _http_url(base_url)
-        if (
-            url.query
-            or url.fragment
-            or not api_key
-            or not api_key.isascii()
-            or not api_key.isprintable()
-        ):
-            raise ValueError("Invalid channel configuration")
-    except (ValueError, httpx.InvalidURL):
-        raise ProviderError("生图渠道的地址或密钥格式无效。") from None
-    request_headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Accept": "application/json",
-        "Accept-Encoding": "identity",
-        **(headers or {}),
-    }
-    if "x-goog-api-key" in request_headers:
-        request_headers.pop("Authorization", None)
-    deadline = monotonic() + 180
-    try:
-        with httpx.Client(
-            timeout=REQUEST_TIMEOUT, trust_env=False, follow_redirects=False
-        ) as client:
-            with client.stream(
-                "POST", str(url).rstrip("/") + endpoint, headers=request_headers, **body
-            ) as response:
-                status = response.status_code
-                if status == 503 and _gateway_has_no_image_credentials(response, deadline):
-                    raise ProviderError("生图网关没有可用的上游账号，请联系管理员检查渠道。")
-                # 超时或服务端异常可能发生在生成之后；不得按确定失败自动重试。
-                if status in {408, 499} or status >= 500:
-                    raise ProviderUncertain(f"上游返回 HTTP {status}，无法确认生成结果。")
-                if status in {401, 403}:
-                    raise ProviderError("生图渠道鉴权失败，请联系管理员。")
-                if status == 429:
-                    raise ProviderError("生图渠道暂时限流，请稍后重试。")
-                if not response.is_success:
-                    raise ProviderError(f"上游拒绝了生图请求（HTTP {status}），请检查模型与参数。")
-                maximum = min(MAX_JSON_BYTES, MAX_ENCODED_IMAGE_BYTES * count + 64 * 1024)
-                payload = json.loads(read_bounded(response, maximum, deadline))
-    # 连接阶段尚未发起请求，可归为确定连接失败；读取中断则保留不确定语义。
-    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
-        raise ProviderError("无法连接生图渠道，请稍后重试。") from None
-    except (httpx.HTTPError, ValueError, RecursionError):
-        raise ProviderUncertain("读取上游响应时中断，无法确认生成结果。") from None
-    return payload, deadline

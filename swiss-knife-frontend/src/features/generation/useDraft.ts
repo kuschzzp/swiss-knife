@@ -1,12 +1,12 @@
 /**
  * 生成草稿聚合：管理提示词、参数与参考素材关联。
- * 模型切换统一归一化参数；页面与模板入口不再各自猜测模型支持的组合。
+ * 模型切换只改变模型标识，四项公共画图参数始终保留用户选择。
  */
 import { computed, reactive, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { ImageBackground, ImageQuality, Model, PromptTemplate } from '../../api.ts'
 import type { DraftReference } from '../../domain/types.ts'
-import { normalizeOptions, referenceLimit } from '../../domain/generation.ts'
+import { referenceLimit } from '../../domain/generation.ts'
 import { defaultImageSize } from '../../domain/imageSizes.ts'
 import { validateReferences, validateReferencePrompt } from './references.ts'
 
@@ -14,7 +14,7 @@ export function useDraft(models: Ref<Model[]>) {
   const draft = reactive({
     prompt: '',
     model: '',
-    size: 'auto',
+    size: defaultImageSize(),
     count: 1,
     quality: 'auto' as ImageQuality,
     background: 'auto' as ImageBackground,
@@ -58,7 +58,7 @@ export function useDraft(models: Ref<Model[]>) {
     Object.assign(draft, {
       prompt: '',
       model: models.value.length ? String(models.value[0].id) : '',
-      size: defaultImageSize(models.value[0]?.sizes || []),
+      size: defaultImageSize(),
       count: 1,
       quality: 'auto',
       background: 'auto',
@@ -88,18 +88,9 @@ export function useDraft(models: Ref<Model[]>) {
     }
   }
 
-  /** 模型变化后统一收敛到实际可用的参数组合，避免界面显示无法提交的设置。 */
+  /** 模型、目录和参考图变化都不重新解释或覆盖四项公共参数。 */
   function selectModel(id: string) {
     draft.model = id
-    const { model, size, count, quality, background } = draft
-    Object.assign(
-      draft,
-      normalizeOptions(
-        selectedModel.value,
-        { model, size, count, quality, background },
-        draft.references.length,
-      ),
-    )
   }
 
   /** 添加前验证整批文件，失败不留下部分成功、顺序变化或模型变动。 */

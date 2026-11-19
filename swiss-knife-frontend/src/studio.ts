@@ -38,7 +38,7 @@ export function createStudio() {
     removeReference,
   } = draftContext
   const libraryBindings = useLibraryBindings(draftContext, models, () => sessionVersion)
-  const { jobs, upsertJob, loadRecent, pollJobs } = useJobs(
+  const { jobs, upsertJob, removeJob, isJobDeleted, loadRecent, pollJobs } = useJobs(
     session,
     () => sessionVersion,
     () => Date.now() - lastQuotaRefresh > 60_000,
@@ -163,6 +163,8 @@ export function createStudio() {
     appendReferences,
     removeReference,
     upsertJob,
+    removeJob,
+    isJobDeleted,
     loadRecent,
     loadModels,
     refreshSession,

@@ -8,11 +8,17 @@ import argparse
 import logging
 import os
 from pathlib import Path
+from time import perf_counter
 
-from app.core.settings import Settings
+from app.core.bootstrap import prepare_runtime
+from app.core.configuration import configuration_error_fields
+from app.core.logging import log_event
 from app.generation.execution import clean_storage, process_next_job, run_worker
+from app.library.scheduler import run_source_scheduler
 from app.persistence.database import build_engine, build_session_factory
 from app.persistence.schema import bootstrap_database
+
+LOGGER = logging.getLogger("app.worker")
 
 
 def main() -> None:
@@ -24,20 +30,51 @@ def main() -> None:
         "--once", action="store_true", help="清理过期数据，最多执行一个排队任务后退出"
     )
     options = parser.parse_args()
-    logging.basicConfig(level=logging.INFO)
-    settings = Settings()
-    settings.validate_runtime()
-    engine = build_engine(settings.database_url)
+    settings, _config = prepare_runtime("worker")
+    engine = None
+    started = perf_counter()
+    log_event(LOGGER, logging.INFO, "worker.starting", "Worker 正在初始化", once=options.once)
     try:
+        settings.validate_runtime()
+        engine = build_engine(settings.database_url, settings.database_type)
         bootstrap_database(engine, settings)
         factory = build_session_factory(engine)
+        log_event(
+            LOGGER,
+            logging.INFO,
+            "worker.ready",
+            "Worker 初始化完成",
+            database_backend=engine.dialect.name,
+            media_root=settings.media_root,
+            duration_ms=(perf_counter() - started) * 1000,
+        )
         if options.once:
             clean_storage(factory, settings)
-            process_next_job(factory, settings)
+            processed = process_next_job(factory, settings)
+            log_event(
+                LOGGER,
+                logging.INFO,
+                "worker.once_completed",
+                "Worker 单次执行结束",
+                processed=processed,
+            )
         else:
-            run_worker(factory, settings)
+            with run_source_scheduler(factory):
+                run_worker(factory, settings)
+    except Exception as error:
+        log_event(
+            LOGGER,
+            logging.ERROR,
+            "worker.failed",
+            "Worker 无法继续运行",
+            exc_info=True,
+            **configuration_error_fields(error),
+        )
+        raise SystemExit(1) from None
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
+        log_event(LOGGER, logging.INFO, "worker.stopped", "Worker 已释放数据库连接并停止")
 
 
 if __name__ == "__main__":

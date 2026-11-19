@@ -1,6 +1,6 @@
 """在本地与 CI 执行同一套质量检查，不连接开发服务器或真实生图渠道。
 
-使用项目虚拟环境运行：`.venv/bin/python tools/check.py`。
+激活所选虚拟环境后运行：`python tools/check.py`，也可使用该环境Python的完整路径。
 仅检查一侧时可传 `--backend-only` 或 `--frontend-only`，便于并行 CI。
 """
 

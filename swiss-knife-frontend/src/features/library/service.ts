@@ -11,6 +11,9 @@ import type {
 } from './types.ts'
 
 export const libraryService = {
+  /** 只传条目身份和参考图序号，下载地址与图片验证均由服务端决定。 */
+  reference: (id: string, index: number) =>
+    api<Blob>(`library/items/${encodeURIComponent(id)}/references/${index}/`, {}, 'image'),
   items(query: {
     q?: string
     category?: string

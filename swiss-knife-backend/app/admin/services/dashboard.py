@@ -16,7 +16,7 @@ def count_rows(model, *filters):
 
 
 def activity_summary(db: Session, today: date) -> dict:
-    """按北京时间统计近七日提交和完成趋势；提交日与完成日分别归属，未知终态不计入确定成功率。"""
+    """按北京时间统计近七日趋势；旧版待确认记录统一归入失败，保持各项统计口径一致。"""
     days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
     start = datetime.combine(days[0], datetime.min.time(), BEIJING).astimezone(UTC)
     end = datetime.combine(today + timedelta(days=1), datetime.min.time(), BEIJING).astimezone(UTC)
@@ -64,10 +64,10 @@ def activity_summary(db: Session, today: date) -> dict:
             trend[finished_day]["images"] += job.image_count
             succeeded += 1
             total_images += job.image_count
-        elif job.status == "failed":
+        elif job.status in {"failed", "uncertain"}:
             trend[finished_day]["failed"] += 1
             failed += 1
-        if job.started_at and job.status in {"succeeded", "failed"}:
+        if job.started_at and job.status in {"succeeded", "failed", "uncertain"}:
             durations.append(max(0, (job.finished_at - job.started_at).total_seconds()))
     status_counts = dict(
         db.execute(
@@ -79,11 +79,13 @@ def activity_summary(db: Session, today: date) -> dict:
             .group_by(Job.status)
         ).all()
     )
+    # 兼容清理程序尚未转换的旧终态，不再单独返回第五个同名失败分类。
+    status_counts["failed"] = status_counts.get("failed", 0) + status_counts.pop("uncertain", 0)
     return {
         "trend": list(trend.values()),
         "statuses": [
             {"status": status, "count": status_counts.get(status, 0)}
-            for status in ("queued", "running", "succeeded", "failed", "uncertain")
+            for status in ("queued", "running", "succeeded", "failed")
         ],
         "model_usage": [
             {"model": model, "count": count}
@@ -117,9 +119,9 @@ def dashboard(db: Session):
                 count_rows(Job, Job.status == "succeeded", Job.finished_at >= day_start).label(
                     "succeeded_today"
                 ),
-                count_rows(Job, Job.status == "failed", Job.finished_at >= day_start).label(
-                    "failed_today"
-                ),
+                count_rows(
+                    Job, Job.status.in_(["failed", "uncertain"]), Job.finished_at >= day_start
+                ).label("failed_today"),
             )
         )
         .mappings()
