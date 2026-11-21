@@ -2,4 +2,5 @@
 @import './styles/admin/shell.css';
 @import './styles/admin/overview-and-forms.css';
 @import './styles/admin/management.css';
+@import './styles/admin/channels.css';
 @import './styles/admin/motion-and-responsive.css';

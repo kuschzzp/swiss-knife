@@ -2,13 +2,25 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Response
 
+from app.auth.sessions import current_user
 from app.library import catalog, media
 from app.library.models import CatalogFavorite
 from app.library.routes.dependencies import Account, Db, ItemId, mutation
+from app.persistence.models import User
 
 router = APIRouter()
+
+
+@router.get("/recommendations/")
+def recommendations(
+    db: Db,
+    user: Annotated[User | None, Depends(current_user)],
+    limit: Annotated[int, Query(ge=1, le=12)] = 6,
+):
+    """首页只推荐系统内真实可见素材；空库返回空列表，不插入示例数据。"""
+    return catalog.recommendations(db, user.id if user else None, limit)
 
 
 @router.get("/items/")

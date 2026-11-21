@@ -1,14 +1,22 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 素材与配方共用的删除确认视图；等待服务端完成时禁止重复提交和关闭。 */
 import LibraryDialog from './LibraryDialog.vue'
-defineProps<{ name: string; description: string; busy: boolean; error?: string }>()
+const feedbackProps = defineProps<{
+  name: string
+  description: string
+  busy: boolean
+  error?: string
+}>()
 const emit = defineEmits<{ close: []; confirm: [] }>()
+
+useErrorToast(() => feedbackProps.error)
 </script>
 <template>
   <LibraryDialog :title="`删除「${name}」`" :busy="busy" @close="emit('close')"
     ><div class="library-delete">
       <p>{{ description }}</p>
-      <p v-if="error" class="library-delete-error" role="alert">{{ error }}</p>
     </div>
     <template #footer>
       <div class="library-delete-actions">

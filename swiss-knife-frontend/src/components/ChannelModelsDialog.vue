@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast, useInfoToast } from '../shared/useErrorToast'
+
 /** 渠道模型目录弹窗；组件仅组织输入，发现、能力编辑与批量保存由 useChannelCatalog 协调。 */
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
@@ -97,6 +99,9 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(error)
+useInfoToast(sizeNotice)
 </script>
 
 <template>
@@ -123,6 +128,9 @@ onUnmounted(() => {
         </button>
       </header>
       <div class="admin-dialog-body">
+        <p class="admin-dialog-description">
+          选择创作台可用的模型，并设置默认模型、画幅与参考图能力。
+        </p>
         <div class="channel-model-tabs" role="tablist" aria-label="模型来源" @keydown="tabKey">
           <button
             id="catalog-configured-tab"
@@ -170,7 +178,7 @@ onUnmounted(() => {
               <IconDownload /> 拉取模型
             </button>
           </div>
-          <form class="admin-catalog-toolbar" @submit.prevent="addManual">
+          <form novalidate class="admin-catalog-toolbar" @submit.prevent="addManual">
             <label class="admin-search"
               ><input
                 v-model="manualId"
@@ -187,10 +195,7 @@ onUnmounted(() => {
               手动添加模型
             </button>
           </form>
-          <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
-            {{ error }}
-          </p>
-          <p v-if="sizeNotice" class="admin-catalog-note" role="status">{{ sizeNotice }}</p>
+
           <div v-if="loading" class="admin-loading" role="status">
             <IconLoader2 class="admin-spin" /> 正在读取渠道模型
           </div>
@@ -327,7 +332,11 @@ onUnmounted(() => {
             </div>
             <p v-if="!shown.length" class="admin-catalog-note">没有匹配的模型，试试其他关键词。</p>
           </template>
-          <div v-else-if="!error" class="admin-empty">渠道尚未返回模型。</div>
+          <div v-else-if="!error" class="admin-empty">
+            <span class="admin-symbol"><IconServer2 /></span>
+            <h2>还没有模型配置</h2>
+            <p>拉取上游模型目录，或使用模型 ID 手动添加。</p>
+          </div>
         </div>
       </div>
       <footer class="admin-dialog-footer">

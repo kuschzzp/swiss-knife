@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /**
  * 提示词编辑器：普通文本为唯一数据源，预览通过安全 Markdown 组件生成。
  * 格式工具只插入标记并维护选择区，不执行模板表达式，也不创建第二份提示词状态。
@@ -27,12 +29,14 @@ const props = withDefaults(
     disabled?: boolean
     maxLength?: number
     minHeight?: number
+    compact?: boolean
   }>(),
   {
     label: '提示词',
     placeholder: '描述主体、构图、光线和细节，支持 Markdown…',
     maxLength: MAX_PROMPT_LENGTH,
     minHeight: 280,
+    compact: false,
   },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -41,6 +45,8 @@ const editorId = computed(() => props.id || `prompt-editor-${uid}`)
 const textarea = ref<HTMLTextAreaElement>()
 const mode = ref<'write' | 'preview'>('write')
 const expanded = ref(false)
+// 创作台默认把格式操作折叠，展开后仍使用同一份编辑内容和键盘契约。
+const toolbarOpen = ref(false)
 const notice = ref('')
 const tools = [
   {
@@ -148,6 +154,8 @@ async function focus() {
 }
 
 defineExpose({ focus })
+
+useErrorToast(notice)
 </script>
 
 <template>
@@ -156,17 +164,32 @@ defineExpose({ focus })
     :class="{
       'prompt-editor-expanded': expanded,
       'prompt-editor-disabled': disabled,
+      'prompt-editor-compact': compact,
     }"
     :style="{
       '--editor-height': `${expanded ? Math.max(minHeight, 460) : minHeight}px`,
     }"
   >
     <div class="prompt-editor-heading">
-      <label :for="editorId">{{ label }}</label>
+      <label :for="editorId" :class="{ 'sr-only': compact }">{{ label }}</label>
+      <button
+        v-if="compact"
+        class="text-button"
+        type="button"
+        :aria-expanded="toolbarOpen"
+        :aria-controls="`${editorId}-toolbar`"
+        @click="toolbarOpen = !toolbarOpen"
+      >
+        格式与预览
+      </button>
       <span class="prompt-editor-count">{{ modelValue.length }} / {{ maxLength }}</span>
     </div>
     <div class="prompt-editor-frame">
-      <div class="prompt-editor-toolbar">
+      <div
+        v-show="!compact || toolbarOpen"
+        :id="`${editorId}-toolbar`"
+        class="prompt-editor-toolbar"
+      >
         <div class="prompt-editor-tabs" role="group" aria-label="提示词编辑模式">
           <button type="button" :aria-pressed="mode === 'write'" @click="mode = 'write'">
             编写
@@ -224,7 +247,6 @@ defineExpose({ focus })
         <span v-else class="prompt-editor-placeholder">编写内容后，在这里查看排版效果。</span>
       </div>
     </div>
-    <p v-if="notice" class="prompt-editor-notice" role="alert">{{ notice }}</p>
   </div>
 </template>
 
@@ -258,8 +280,8 @@ defineExpose({ focus })
     box-shadow 0.17s;
 }
 .prompt-editor-frame:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #1677ff12;
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px var(--accent-tint);
 }
 .prompt-editor-toolbar {
   display: flex;
@@ -294,16 +316,16 @@ defineExpose({ focus })
   font-weight: 550;
 }
 .prompt-editor-toolbar button[aria-pressed='true'] {
-  color: var(--blue);
+  color: var(--accent);
   background: #fff;
   box-shadow: 0 1px 4px #21385e12;
 }
 .prompt-editor-toolbar button:hover:not(:disabled) {
-  color: var(--blue);
+  color: var(--accent);
   background: #f4f4f5;
 }
 .prompt-editor-toolbar button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 .prompt-editor-toolbar button:disabled {
@@ -344,7 +366,7 @@ defineExpose({ focus })
   color: #a1a1aa;
 }
 .prompt-editor textarea:focus-visible {
-  box-shadow: inset 0 0 0 2px #1677ff22;
+  box-shadow: inset 0 0 0 2px var(--accent-tint);
 }
 .prompt-editor-preview {
   min-height: var(--editor-height);
@@ -364,6 +386,35 @@ defineExpose({ focus })
   color: #a92731;
   font-size: 12px;
   margin: 7px 0 0;
+}
+.prompt-editor-compact .prompt-editor-heading {
+  margin-bottom: 0;
+  padding: 14px 22px 0;
+}
+.prompt-editor-compact .prompt-editor-heading .text-button {
+  color: var(--muted);
+  font-size: 12px;
+}
+.prompt-editor-compact .prompt-editor-frame {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.prompt-editor-compact .prompt-editor-toolbar {
+  margin-top: 10px;
+  padding-inline: 18px;
+  border-top: 1px solid var(--line);
+}
+.prompt-editor-compact textarea {
+  padding: 16px 22px 10px;
+  font-size: 16px;
+  line-height: 1.85;
+}
+.prompt-editor-compact .prompt-editor-preview {
+  padding: 16px 22px;
+}
+.prompt-editor-compact .prompt-editor-notice {
+  margin: 8px 22px;
 }
 @media (max-width: 520px) {
   .prompt-editor-toolbar {

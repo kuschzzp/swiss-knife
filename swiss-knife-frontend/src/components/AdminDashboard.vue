@@ -17,10 +17,10 @@ const props = defineProps<{ overview: AdminOverview; policy: AdminPolicy }>()
 const hover = ref<number | null>(null)
 const number = new Intl.NumberFormat('zh-CN')
 const colors: Record<string, string> = {
-  succeeded: '#2a9d82',
-  failed: '#e77587',
-  queued: '#7da2e5',
-  running: '#4d63d8',
+  succeeded: '#477a6b',
+  failed: '#bc7d7d',
+  queued: '#b9c4c7',
+  running: '#275565',
 }
 // 旧版接口或内存缓存可能仍含 uncertain；在展示边界合并，图例与圆环保持四种状态。
 const statuses = computed(() =>
@@ -37,8 +37,14 @@ const statuses = computed(() =>
   })),
 )
 const total = computed(() => statuses.value.reduce((sum, item) => sum + item.count, 0))
-const peak = computed(() =>
-  Math.max(1, ...props.overview.trend.flatMap((day) => [day.succeeded, day.failed, day.submitted])),
+const peak = computed(
+  () =>
+    Math.ceil(
+      Math.max(
+        1,
+        ...props.overview.trend.flatMap((day) => [day.succeeded, day.failed, day.submitted]),
+      ) / 2,
+    ) * 2,
 )
 const points = computed(() =>
   props.overview.trend.map((day, index) => ({
@@ -82,12 +88,14 @@ const cards = computed(() => [
     value: number.format(props.overview.users),
     icon: IconUsers,
     tone: 'blue',
+    caption: '所有注册账号',
   },
   {
     name: '近 7 天出图',
     value: number.format(props.overview.total_images),
     icon: IconPhoto,
     tone: 'green',
+    caption: '成功生成的图片张数',
   },
   {
     name: '近 7 天成功率',
@@ -95,6 +103,7 @@ const cards = computed(() => [
       props.overview.success_rate === null ? '—' : `${props.overview.success_rate.toFixed(1)}%`,
     icon: IconCheck,
     tone: 'violet',
+    caption: '按已结束的任务统计',
   },
   {
     name: '平均生成耗时',
@@ -104,6 +113,7 @@ const cards = computed(() => [
         : `${Math.round(props.overview.average_duration_seconds)} 秒`,
     icon: IconClock,
     tone: 'amber',
+    caption: '近 7 天已结束任务',
   },
 ])
 </script>
@@ -120,6 +130,7 @@ const cards = computed(() => [
         <h2>{{ card.name }}</h2>
       </div>
       <strong>{{ card.value }}</strong>
+      <p class="admin-metric-caption">{{ card.caption }}</p>
     </article>
   </div>
   <div class="admin-chart-grid">
@@ -142,8 +153,8 @@ const cards = computed(() => [
         <svg viewBox="0 0 700 220" role="img" aria-label="近七天成功与失败任务趋势">
           <defs>
             <linearGradient id="admin-trend-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop stop-color="#1677ff" stop-opacity=".28" />
-              <stop offset="1" stop-color="#1677ff" stop-opacity=".015" />
+              <stop stop-color="#275565" stop-opacity=".12" />
+              <stop offset="1" stop-color="#275565" stop-opacity=".01" />
             </linearGradient>
           </defs>
           <g v-for="fraction in [0, 0.5, 1]" :key="fraction">
@@ -152,7 +163,7 @@ const cards = computed(() => [
               x2="662"
               :y1="172 - fraction * 134"
               :y2="172 - fraction * 134"
-              stroke="#efeff2"
+              stroke="#e8eded"
               stroke-dasharray="4 5"
             />
             <text x="28" :y="176 - fraction * 134" text-anchor="end" class="chart-label">
@@ -163,7 +174,7 @@ const cards = computed(() => [
           <polyline
             :points="line"
             fill="none"
-            stroke="#1677ff"
+            stroke="#275565"
             stroke-width="3"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -176,7 +187,7 @@ const cards = computed(() => [
               width="24"
               :height="(point.failed / peak) * 134"
               rx="4"
-              fill="#e67d8e"
+              fill="#bc7d7d"
               opacity=".68"
             />
             <circle
@@ -184,7 +195,7 @@ const cards = computed(() => [
               :cy="point.y"
               r="4"
               fill="#fff"
-              stroke="#1677ff"
+              stroke="#275565"
               stroke-width="2"
             />
             <text :x="point.x" y="205" text-anchor="middle" class="chart-label">
@@ -223,7 +234,7 @@ const cards = computed(() => [
       <div class="admin-donut-layout">
         <div class="admin-donut">
           <svg viewBox="0 0 140 140" aria-hidden="true">
-            <circle cx="70" cy="70" r="52" fill="none" stroke="#f1f1f4" stroke-width="14" />
+            <circle cx="70" cy="70" r="52" fill="none" stroke="#edf1f2" stroke-width="14" />
             <circle
               v-for="segment in segments"
               :key="segment.status"

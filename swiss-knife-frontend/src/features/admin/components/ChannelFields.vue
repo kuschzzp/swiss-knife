@@ -159,7 +159,7 @@ onMounted(async () => {
   color: var(--admin-primary);
 }
 .channel-secret-toggle:focus-visible {
-  outline: 2px solid var(--admin-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 </style>

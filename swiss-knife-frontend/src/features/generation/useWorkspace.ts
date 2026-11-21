@@ -134,8 +134,8 @@ export function useWorkspace() {
       draft.quality !== (previous.quality || 'auto') ||
       draft.background !== (previous.background || 'auto')
     draft.libraryNotice = [
-      '原参考图已不可用，已恢复提示词和画图设置。补齐参考图后点击生成。',
-      referenceCount ? `请按原顺序重新添加全部 ${referenceCount} 张参考图。` : '',
+      '原参考图已不可用，已恢复提示词和画图设置。可以直接生成，也可重新添加参考图。',
+      referenceCount ? `如需还原参考效果，可按原顺序添加 ${referenceCount} 张参考图。` : '',
       !originalModel ? '原模型暂不可用，请检查当前模型。' : '',
       settingsChanged ? '部分原设置已按当前模型能力调整，请检查画图设置。' : '',
     ]

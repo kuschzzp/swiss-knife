@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /**
  * 画图设置弹窗：在局部副本编辑参数，只有确认后才发送给父组件。
  * 四项公共设置固定开放，模型切换保留用户选择；只按剩余额度限制数量。
@@ -6,7 +8,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   IconAdjustmentsHorizontal,
-  IconCheck,
   IconCpu,
   IconLayersSubtract,
   IconPhoto,
@@ -24,6 +25,7 @@ import {
   type SettingField,
 } from '../domain/generation'
 import type { DrawingOptions, ImageBackground, ImageQuality, Model } from '../api'
+import StudioSelect from './StudioSelect.vue'
 import { imageRatioChoices } from '../domain/imageSizes'
 
 const props = defineProps<{
@@ -170,6 +172,14 @@ onUnmounted(() => {
   document.body.style.overflow = previousOverflow
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(error)
+useErrorToast(() =>
+  selected.value && references.value > referenceLimit(selected.value)
+    ? '当前模型不支持此参考图数量，请切换模型或移除部分参考图。'
+    : '',
+)
+useErrorToast(() => (props.remaining === 0 ? '今日额度已用完，请明天再试。' : ''))
 </script>
 
 <template>
@@ -192,26 +202,12 @@ onUnmounted(() => {
       <div class="drawing-body">
         <section class="drawing-group">
           <h3><IconCpu /> 生成模型</h3>
-          <div v-if="models.length" class="drawing-models" role="group" aria-label="生成模型">
-            <button
-              v-for="model in models"
-              :key="model.id"
-              class="drawing-choice drawing-model"
-              type="button"
-              :aria-pressed="draft.model === String(model.id)"
-              :disabled="references > referenceLimit(model)"
-              :title="
-                references > referenceLimit(model) ? '此模型不支持当前参考图数量' : model.name
-              "
-              @click="draft.model = String(model.id)"
-            >
-              <IconPhoto /><span
-                >{{ model.name
-                }}<small>{{ model.supports_reference ? '文生图 / 参考图' : '文生图' }}</small></span
-              ><IconCheck v-if="draft.model === String(model.id)" class="model-check" />
-            </button>
-          </div>
-          <p v-else class="drawing-note">暂无可用模型，请联系管理员配置渠道。</p>
+          <StudioSelect
+            v-model="draft.model"
+            label="生图模型"
+            :options="models.map((model) => ({ value: String(model.id), label: model.name }))"
+            placeholder="请选择模型"
+          />
         </section>
         <section class="drawing-group">
           <h3>生成数量</h3>
@@ -306,17 +302,6 @@ onUnmounted(() => {
             </div>
           </section>
         </div>
-        <p v-if="error" class="drawing-error" role="alert">{{ error }}</p>
-        <p
-          v-if="selected && references > referenceLimit(selected)"
-          class="drawing-error"
-          role="alert"
-        >
-          当前模型不支持此参考图数量，请切换模型或移除部分参考图。
-        </p>
-        <p v-if="remaining === 0" class="drawing-error" role="status">
-          今日额度已用完，请明天再试。
-        </p>
       </div>
       <footer class="drawing-footer">
         <span>{{ summary }}</span>
@@ -335,17 +320,17 @@ onUnmounted(() => {
   max-height: calc(100dvh - 40px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 22px;
-  background: #fff;
+  border-radius: var(--radius);
+  background: var(--white);
   color: var(--ink);
-  box-shadow: 0 24px 90px rgb(24 24 27 / 16%);
+  box-shadow: var(--floating-shadow);
   overflow: hidden;
 }
 .drawing-dialog[open] {
   animation: settings-enter 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .drawing-dialog::backdrop {
-  background: rgb(24 24 27 / 30%);
+  background: rgb(17 23 25 / 30%);
   backdrop-filter: blur(3px);
 }
 .drawing-layout {
@@ -382,9 +367,9 @@ onUnmounted(() => {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 13px;
-  background: var(--blue-tint);
-  color: var(--blue);
+  border-radius: var(--control-radius);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .drawing-symbol svg {
   width: 21px;
@@ -405,7 +390,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 650;
 }
 .drawing-group h3 svg {
@@ -422,11 +407,11 @@ onUnmounted(() => {
   min-height: 44px;
   padding: 10px 13px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
+  border-radius: var(--control-radius);
+  background: var(--white);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   transition:
     border-color 0.16s,
@@ -435,19 +420,19 @@ onUnmounted(() => {
 }
 .drawing-choice:hover:not(:disabled) {
   background: var(--panel);
-  border-color: #c6c6cf;
+  border-color: var(--accent);
   transform: translateY(-1px);
 }
 .drawing-choice[aria-pressed='true'],
 .drawing-choice[aria-pressed='true']:hover:not(:disabled) {
-  color: var(--blue);
-  border-color: var(--blue);
-  background: var(--blue-tint);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
   font-weight: 650;
 }
 .drawing-choice:focus-visible,
 .drawing-custom input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .drawing-choice:disabled {
@@ -459,32 +444,6 @@ onUnmounted(() => {
   width: 18px;
   height: 18px;
   flex: none;
-}
-.drawing-models {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.drawing-model {
-  justify-content: flex-start;
-  min-height: 62px;
-  text-align: left;
-}
-.drawing-model > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.drawing-model small {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 450;
-}
-.drawing-model .model-check {
-  margin-left: auto;
-  width: 16px;
-  height: 16px;
 }
 .drawing-counts,
 .drawing-ratios {
@@ -515,7 +474,7 @@ onUnmounted(() => {
 .drawing-note {
   margin: 9px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 .drawing-custom {
@@ -523,7 +482,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   margin-top: 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .drawing-custom input {
   width: 90px;
@@ -531,7 +490,7 @@ onUnmounted(() => {
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--white);
   color: var(--ink);
   font: inherit;
 }
@@ -542,9 +501,9 @@ onUnmounted(() => {
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fff1f0;
-  color: #b42318;
-  font-size: 12px;
+  background: color-mix(in srgb, var(--danger) 6%, var(--white));
+  color: var(--danger);
+  font-size: 13px;
 }
 .drawing-footer {
   display: flex;
@@ -556,7 +515,7 @@ onUnmounted(() => {
 }
 .drawing-footer > span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -583,7 +542,7 @@ onUnmounted(() => {
   .drawing-dialog {
     width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
-    border-radius: 18px;
+    border-radius: var(--radius);
   }
   .drawing-layout {
     max-height: calc(100dvh - 18px);
@@ -602,13 +561,10 @@ onUnmounted(() => {
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
   }
-  .drawing-models {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .drawing-choice {
     padding: 9px 8px;
     gap: 7px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .drawing-footer {
     padding: 12px 16px max(12px, env(safe-area-inset-bottom));

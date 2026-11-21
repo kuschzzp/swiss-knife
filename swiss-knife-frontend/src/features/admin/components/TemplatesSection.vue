@@ -26,6 +26,7 @@ const shownTemplates = computed(() =>
   <div v-if="!templates.length" class="admin-panel admin-empty">
     <span class="admin-symbol"><IconBooks /></span>
     <h2>创建第一个提示词模板</h2>
+    <p>保存提示词和示例图，帮助用户更快开始创作。</p>
     <button class="admin-button admin-button-primary" type="button" @click="emit('edit', null)">
       <IconPlus /> 新增模板
     </button>
@@ -53,7 +54,7 @@ const shownTemplates = computed(() =>
       </button>
       <div class="admin-template-card-content">
         <div class="admin-template-title">
-          <h2>{{ item.name }}</h2>
+          <h2 :title="item.name">{{ item.name }}</h2>
           <span class="admin-badge" :data-state="item.enabled ? 'succeeded' : 'neutral'">{{
             item.enabled ? '启用' : '停用'
           }}</span>

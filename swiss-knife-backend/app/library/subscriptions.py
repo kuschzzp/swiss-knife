@@ -9,6 +9,7 @@ import anyio
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.library.references import REFERENCE_REVISION, prompt_uses_reference
 from app.library.schemas import CatalogRecord, validate_web_url
 from app.library.source_presets import SOURCE_MIRRORS
 from app.providers.deadlines import run_before_deadline
@@ -88,14 +89,15 @@ def parse_document(content: bytes, source_id: str, source_name: str, homepage: s
             category=tags[0][:40] if tags else "其他",
             tags=tags,
             fields=fields,
-            requires_reference=bool(references) or prompt.imageMode == "edit",
+            requires_reference=prompt_uses_reference(prompt.prompt)
+            or prompt.imageMode.lower() == "edit",
             cover_url=cover,
             cover_kind="example",
             source_name=source_name,
             source_url=prompt.sourceUrl or homepage,
             author=prompt.author[:200],
             source_id=prompt.id[:250],
-            source_revision=revision,
+            source_revision=REFERENCE_REVISION + revision,
             status="published",
         ).model_dump()
 
@@ -108,7 +110,9 @@ def parse_document(content: bytes, source_id: str, source_name: str, homepage: s
                 "subscription_id": source_id,
                 "available": True,
                 "images": [image(cover, "result")] if cover else [],
-                "reference_images": [image(url, "reference") for url in references],
+                "reference_images": [image(url, "reference") for url in references if url != cover]
+                if record["requires_reference"]
+                else [],
             }
         )
     return records

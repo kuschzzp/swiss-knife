@@ -36,6 +36,7 @@ def prepare_runtime(service: str) -> tuple[Settings, dict]:
         settings.log_format,
         service,
         (settings.secret_key, settings.channel_key, settings.admin_password),
+        color=settings.log_color,
     )
     if created:
         log_event(

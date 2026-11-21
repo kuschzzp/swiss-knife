@@ -51,9 +51,9 @@ watch(
   width: 100%;
   aspect-ratio: 6 / 7;
   overflow: hidden;
-  background: #f1f4f8;
+  background: #f0f3f3;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 .pose-thumbnail img {
   width: 100%;

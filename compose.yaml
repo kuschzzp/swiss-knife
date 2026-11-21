@@ -22,6 +22,7 @@ x-app: &app
     # Web 与 Worker 控制台格式一致；日志写入stdout，可由docker compose logs收集。
     STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
     STUDIO_LOG_FORMAT: ${STUDIO_LOG_FORMAT:-text}
+    STUDIO_LOG_COLOR: ${STUDIO_LOG_COLOR:-auto}
     # 两个进程读取同一超时策略，避免 Web 回收时限与 Worker 请求预算不一致。
     STUDIO_GENERATION_TIMEOUT_SECONDS: ${STUDIO_GENERATION_TIMEOUT_SECONDS:-600}
     STUDIO_QUEUE_TIMEOUT_SECONDS: ${STUDIO_QUEUE_TIMEOUT_SECONDS:-600}

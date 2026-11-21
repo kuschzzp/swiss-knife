@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast, useInfoToast } from '../shared/useErrorToast'
+
 /**
  * 姿势页以图库为默认入口；编辑器仅在新增、复制或编辑时创建。
  * 私人PNG和关节文档一起保存，页面切换不依赖内存中的假素材。
@@ -124,6 +126,11 @@ watch(
     notice.value = ''
   },
 )
+
+useErrorToast(error)
+useErrorToast(pageError)
+useErrorToast(libraryError)
+useInfoToast(notice)
 </script>
 <template>
   <section
@@ -132,8 +139,6 @@ watch(
     aria-label="姿势参考"
   >
     <template v-if="mode === 'gallery'">
-      <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
-      <p v-if="notice" class="inline-message" role="status">{{ notice }}</p>
       <PoseGallery
         v-model:section="gallerySection"
         :personal="personal"
@@ -159,7 +164,7 @@ watch(
         >
           <IconArrowLeft />返回图库
         </button>
-        <h1 ref="pageHeading" tabindex="-1">
+        <h1 class="sr-only" ref="pageHeading" tabindex="-1">
           {{ mode === 'new' ? '新增姿势' : mode === 'copy' ? '复制姿势' : '编辑姿势' }}
         </h1>
       </header>
@@ -168,11 +173,7 @@ watch(
           <PoseEditor ref="editor" :initial-state="initialState" studio compact />
         </div>
         <footer class="pose-page-actions">
-          <p v-if="error || pageError || libraryError" class="inline-message error" role="alert">
-            {{ error || pageError || libraryError }}
-          </p>
-          <p v-else-if="notice" class="inline-message" role="status">{{ notice }}</p>
-          <p v-else class="pose-action-note">按当前视角导出 PNG</p>
+          <p class="pose-action-note">按当前视角导出 PNG</p>
           <div class="pose-action-buttons">
             <button
               class="button secondary"
@@ -217,7 +218,7 @@ watch(
 </template>
 <style scoped>
 .poses-page {
-  padding-top: 24px;
+  padding-top: 32px;
   min-width: 0;
 }
 /* 高度由可用视口约束，底部动作不参与编辑正文滚动。 */
@@ -236,12 +237,12 @@ watch(
   margin-bottom: 14px;
 }
 .pose-edit-heading h1 {
-  font-size: 16px;
+  font-size: 24px;
   font-weight: 600;
 }
 .pose-edit-heading > .button {
   min-height: 34px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .pose-work-panel {
   display: flex;
@@ -273,7 +274,7 @@ watch(
 }
 .pose-page-actions > p {
   margin: 0;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.7;
 }
 .pose-action-note {
@@ -293,11 +294,11 @@ watch(
 }
 .pose-action-buttons .button {
   min-height: 38px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .pose-discard-note {
   padding: 26px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.8;
   color: var(--muted);
 }
@@ -324,13 +325,13 @@ watch(
     flex: 1;
     gap: 5px;
     padding-inline: 8px;
-    font-size: 10px;
+    font-size: 12px;
     min-height: 42px;
   }
 }
 @media (max-width: 540px) {
   .poses-page {
-    padding-top: 16px;
+    padding-top: 22px;
   }
   .poses-page-editing {
     padding-top: 10px;

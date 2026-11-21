@@ -18,3 +18,35 @@ defineProps<{ status: JobStatus }>()
     {{ statusLabels[status] }}
   </span>
 </template>
+
+<style scoped>
+.job-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.job-status svg {
+  width: 14px;
+  height: 14px;
+}
+.job-status.succeeded {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 9%, var(--white));
+}
+.job-status.running,
+.job-status.queued {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+.job-status.failed {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, var(--white));
+}
+</style>

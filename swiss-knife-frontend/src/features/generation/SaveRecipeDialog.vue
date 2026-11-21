@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 配方保存弹窗的展示与焦点边界；保存事务交给 useRecipeSave 组织。 */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { IconBookmark, IconX } from '@tabler/icons-vue'
@@ -27,6 +29,8 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(error)
 </script>
 
 <template>
@@ -36,7 +40,7 @@ onUnmounted(() => {
     aria-labelledby="recipe-save-title"
     @cancel.prevent="close"
   >
-    <form @submit.prevent="save">
+    <form novalidate @submit.prevent="save">
       <header>
         <h2 id="recipe-save-title"><IconBookmark />保存创作配方</h2>
         <button
@@ -63,12 +67,11 @@ onUnmounted(() => {
           >同时保存全部 {{ referenceCount }} 张参考图</StudioCheck
         >
         <p v-if="referenceCount && !keepReference" class="recipe-note">
-          再次套用时需重新添加 {{ referenceCount }} 张参考图。
+          再次套用时可以直接使用提示词，或重新添加 {{ referenceCount }} 张参考图。
         </p>
         <p v-if="job?.has_reference" class="recipe-note">
-          历史任务的临时参考图不随配方保存，再次使用时需要重新上传。
+          历史任务的临时参考图不随配方保存；需要参考效果时可重新上传。
         </p>
-        <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
       </fieldset>
       <footer>
         <button class="button secondary" type="button" :disabled="busy" @click="close">取消</button
@@ -86,10 +89,10 @@ onUnmounted(() => {
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--radius);
   color: var(--ink);
-  background: white;
-  box-shadow: 0 24px 70px #18294126;
+  background: var(--white);
+  box-shadow: var(--floating-shadow);
   overflow: hidden;
 }
 /* 短屏只滚动配方内容，名称较长或保存报错时主操作仍保持可见。 */
@@ -100,7 +103,7 @@ onUnmounted(() => {
   min-height: 0;
 }
 .recipe-dialog::backdrop {
-  background: #15213e55;
+  background: rgb(17 23 25 / 30%);
   backdrop-filter: blur(3px);
 }
 .recipe-dialog header,
@@ -122,7 +125,7 @@ onUnmounted(() => {
   font-size: 16px;
 }
 .recipe-dialog h2 svg {
-  color: var(--blue);
+  color: var(--accent);
 }
 .recipe-dialog fieldset {
   flex: 1 1 auto;
@@ -136,7 +139,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 .recipe-dialog label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 550;
 }
 .recipe-dialog input {
@@ -149,17 +152,17 @@ onUnmounted(() => {
   color: var(--ink);
 }
 .recipe-dialog input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .recipe-dialog p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 .recipe-dialog .recipe-note {
   padding: 10px 12px;
-  background: var(--blue-tint);
+  background: var(--accent-tint);
   border-radius: 10px;
 }
 .recipe-dialog footer {

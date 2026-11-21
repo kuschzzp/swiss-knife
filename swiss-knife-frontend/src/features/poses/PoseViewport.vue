@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 视口组件仅管理DOM和Three资源边界；姿态与撤销状态由父编辑器持有。 */
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { exportSizes } from './types.ts'
@@ -92,6 +94,8 @@ function zoom(factor: number) {
   viewport?.zoom(factor)
 }
 defineExpose({ exportPng, setView, zoom })
+
+useErrorToast(error)
 </script>
 <template>
   <div ref="frame" class="pose-viewport-wrap" :data-ratio="state.ratio">
@@ -100,8 +104,7 @@ defineExpose({ exportPng, setView, zoom })
       <span class="spinner"></span>
       <p>正在准备三维编辑器…</p>
     </div>
-    <div v-else-if="error" class="pose-viewport-message pose-viewport-error" role="alert">
-      <p>{{ error }}</p>
+    <div v-else-if="error" class="pose-viewport-message">
       <button class="button secondary" type="button" @click="initialize">重新加载视口</button>
     </div>
     <div v-else class="pose-viewport-caption" aria-hidden="true">
@@ -118,15 +121,15 @@ defineExpose({ exportPng, setView, zoom })
   height: clamp(410px, 62vh, 700px);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #e0e6ee;
-  border-radius: 14px;
-  background: #e8edf3;
+  border: 1px solid #e2e6e8;
+  border-radius: 10px;
+  background: #eef1f1;
 }
 .pose-viewport {
   width: 100%;
   height: 100%;
   touch-action: none;
-  box-shadow: 0 0 0 1px #dbe2eb;
+  box-shadow: 0 0 0 1px #e2e6e8;
 }
 .pose-viewport :deep(canvas) {
   display: block;
@@ -144,9 +147,9 @@ defineExpose({ exportPng, setView, zoom })
   gap: 16px;
   padding: 24px;
   text-align: center;
-  background: #f1f4f8;
+  background: #f0f3f3;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .pose-viewport-error p {
@@ -164,13 +167,13 @@ defineExpose({ exportPng, setView, zoom })
   background: #ffffffd9;
   border-radius: 7px;
   padding: 6px 9px;
-  font-size: 10px;
-  color: #6e7b8d;
+  font-size: 12px;
+  color: var(--muted);
   pointer-events: none;
 }
 .pose-viewport-caption span {
   color: var(--blue);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
 }
 @media (max-width: 620px) {

@@ -36,10 +36,6 @@ export function useGenerationSubmission(
   function validate(): string {
     if (!referencePrompt(draft.prompt, draft.references)) return '请输入图片提示词。'
     if (!selectedModel.value || !draft.size) return '请选择可用的模型和尺寸。'
-    if (draft.templateRequiresReference && !draft.references.length)
-      return '请上传这份模板需要的参考图。'
-    if (draft.references.length < draft.requiredReferenceCount)
-      return `这份配方还缺 ${draft.requiredReferenceCount - draft.references.length} 张参考图，请重新添加。`
     const referenceProblem = validateReferences(draft.references)
     if (referenceProblem) return referenceProblem
     try {
@@ -60,6 +56,7 @@ export function useGenerationSubmission(
 
   async function submit() {
     if (busy.value || !ready.value || !requireAccount()) return
+    error.value = ''
     error.value = validate()
     if (error.value) {
       if (!draft.prompt.trim()) focusPrompt()

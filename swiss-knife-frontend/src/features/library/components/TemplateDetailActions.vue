@@ -37,7 +37,7 @@ const emit = defineEmits<{ apply: [mode: ApplyMode] }>()
     flex: 1;
     justify-content: center;
     padding-inline: 10px;
-    font-size: 12px;
+    font-size: 14px;
   }
 }
 </style>

@@ -1,9 +1,10 @@
-/** 轻量成功反馈：统一顶部消息的寿命、去重和暂停规则，不让页面各自维护计时器。 */
+/** 轻量全站反馈：统一顶部消息的寿命、去重和暂停规则，不让页面各自维护计时器。 */
 import { readonly, ref } from 'vue'
 
 export interface ToastMessage {
   id: number
   message: string
+  tone: 'success' | 'error' | 'info'
 }
 
 type PauseReason = 'pointer' | 'focus'
@@ -15,6 +16,7 @@ interface Lifetime {
 }
 
 export const TOAST_DURATION = 3000
+export const ERROR_TOAST_DURATION = 6000
 const MAX_TOASTS = 3
 
 /** 独立工厂也供纯逻辑测试使用；生产环境只使用下方唯一实例。 */
@@ -41,13 +43,14 @@ export function createToastStore() {
     lifetime.timer = setTimeout(() => dismiss(id), lifetime.remaining)
   }
 
-  function success(value: string) {
+  function show(value: string, tone: ToastMessage['tone']) {
     const message = value.trim()
     if (!message) return
-    const existing = messages.value.find((item) => item.message === message)
+    const duration = tone === 'error' ? ERROR_TOAST_DURATION : TOAST_DURATION
+    const existing = messages.value.find((item) => item.message === message && item.tone === tone)
     if (existing) {
       const lifetime = lifetimes.get(existing.id)!
-      lifetime.remaining = TOAST_DURATION
+      lifetime.remaining = duration
       schedule(existing.id, lifetime)
       // 即使文字没变也标记新反馈，让顶层显示容器更新层级并重新计时。
       revision.value++
@@ -57,11 +60,11 @@ export function createToastStore() {
     const id = ++sequence
     const lifetime: Lifetime = {
       deadline: 0,
-      remaining: TOAST_DURATION,
+      remaining: duration,
       paused: new Set(),
     }
     lifetimes.set(id, lifetime)
-    messages.value = [...messages.value, { id, message }]
+    messages.value = [...messages.value, { id, message, tone }]
     schedule(id, lifetime)
     revision.value++
   }
@@ -94,7 +97,9 @@ export function createToastStore() {
   return {
     messages: readonly(messages),
     revision: readonly(revision),
-    success,
+    success: (value: string) => show(value, 'success'),
+    error: (value: string) => show(value, 'error'),
+    info: (value: string) => show(value, 'info'),
     dismiss,
     pause,
     resume,
@@ -106,6 +111,8 @@ const toasts = createToastStore()
 export const toastMessages = toasts.messages
 export const toastRevision = toasts.revision
 export const toastSuccess = toasts.success
+export const toastError = toasts.error
+export const toastInfo = toasts.info
 export const dismissToast = toasts.dismiss
 export const pauseToast = toasts.pause
 export const resumeToast = toasts.resume

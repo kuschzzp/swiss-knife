@@ -1,4 +1,7 @@
-/* 全站共享的字体、颜色、间距和动效令牌；组件与后台主题在此基础上扩展。 */
+/*
+ * 依墨共享设计语言：白色表面、墨黑操作、湖灰选中。
+ * 前台与后台共用同一组语义变量；旧 blue 名称作为组件兼容别名，避免散落主题色。
+ */
 :root {
   font-family:
     Inter,
@@ -9,26 +12,36 @@
     sans-serif;
   font-size: 14px;
   line-height: 1.55;
-  color: #18181b;
-  background: #fafafa;
+  color: #111719;
+  background: #f7f8f8;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --ink: #18181b;
-  --muted: #71717a;
-  --blue: #096fdf;
-  --blue-hover: #0964df;
-  --blue-tint: #eef6ff;
-  --line: #e8e8ed;
-  --panel: #f7f7f8;
+  --ink: #111719;
+  --muted: #727b80;
+  --primary: #111719;
+  --primary-hover: #2c373c;
+  --accent: #275565;
+  --accent-tint: #eaf0f0;
+  --blue: var(--primary);
+  --blue-hover: var(--primary-hover);
+  --blue-tint: var(--accent-tint);
+  --line: #e2e6e8;
+  --focus-border: #b6c7c8;
+  --focus-ring: #dce7e7;
+  --panel: #f4f5f5;
+  --canvas: #f7f8f8;
+  --danger: #a43849;
+  --success: #28715c;
   --white: #fff;
-  --radius: 18px;
-  --control-radius: 12px;
+  --radius: 16px;
+  --control-radius: 10px;
   /* 文字操作统一为圆角矩形；头像、状态点和纯图标按钮使用各自的形状。 */
   --button-radius: 10px;
   --button-small-radius: 8px;
-  --header-height: 60px;
-  --surface-shadow: 0 2px 8px rgb(24 24 27 / 3%);
+  --header-height: 68px;
+  --surface-shadow: 0 3px 18px rgb(17 23 25 / 4%);
+  --floating-shadow: 0 12px 36px rgb(17 23 25 / 10%);
   --motion-fast: 160ms;
   --motion-panel: 250ms;
   --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);

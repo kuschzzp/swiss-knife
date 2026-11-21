@@ -23,7 +23,7 @@ def remote(identifier="remote-1", **changes):
     return {
         "id": identifier,
         "title": "海边人像",
-        "prompt": "拍摄{{场景}}中的人像",
+        "prompt": "参考上传照片中的人物，在{{场景}}拍摄人像",
         "coverUrl": "https://example.com/result.png",
         "referenceImageUrls": ["https://example.com/reference.png"],
         "sourceUrl": "https://example.com/original",

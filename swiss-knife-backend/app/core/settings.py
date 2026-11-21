@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     log_format: Literal["text", "json"] = Field(
         default="text", validation_alias="STUDIO_LOG_FORMAT"
     )
+    log_color: Literal["auto", "always", "never"] = Field(
+        default="auto", validation_alias="STUDIO_LOG_COLOR"
+    )
     generation_timeout_seconds: int = Field(
         default=DEFAULT_JOB_TIMEOUT_SECONDS,
         ge=30,
@@ -68,10 +71,10 @@ class Settings(BaseSettings):
         """允许环境变量写小写级别，非法值仍在启动时明确拒绝。"""
         return value.strip().upper() if isinstance(value, str) else value
 
-    @field_validator("log_format", mode="before")
+    @field_validator("log_format", "log_color", mode="before")
     @classmethod
     def normalized_log_format(cls, value):
-        """文本便于本地阅读，JSON 便于部署后由日志采集器解析。"""
+        """格式与颜色模式统一转成小写，非法值仍由各字段的枚举校验。"""
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("media_root")

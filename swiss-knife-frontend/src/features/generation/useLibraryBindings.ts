@@ -94,7 +94,6 @@ export function useLibraryBindings(
       draft.pendingReferenceDescriptions = []
     }
     draft.libraryNotice = `已${mode === 'append' ? '追加' : '套用'}「${item.title}」，可继续编辑提示词。`
-    if (draft.templateRequiresReference) chooseReferenceModel()
   }
 
   /** 下载完成且草稿与账号均未变动时追加，失败保留原来的全部参考图。 */
@@ -112,6 +111,15 @@ export function useLibraryBindings(
   async function addCatalogReference(item: LibraryItem, index: number) {
     const version = identityVersion()
     const revision = context.revision()
+    const reference = item.reference_images?.[index]
+    if (
+      !reference ||
+      !item.requires_reference ||
+      reference.role === 'result' ||
+      reference.url === item.cover_url ||
+      item.images?.some((image) => image.role === 'result' && image.url === reference.url)
+    )
+      throw new Error('此图片是生成示例，不能作为原案例参考图。')
     const blob = await libraryService.reference(item.id, index)
     if (version !== identityVersion()) throw new Error('账号已发生变化，请重新选择参考图。')
     if (revision !== context.revision()) throw new Error('草稿已更新，请重新选择参考图。')
@@ -196,7 +204,9 @@ export function useLibraryBindings(
     draft.libraryNotice = [
       `已套用配方「${recipe.name}」。`,
       !originalModel ? '原模型暂不可用，已保留当前可用模型，请检查画图设置。' : '',
-      missing ? `原素材缺少 ${missing} 张，请按原顺序重新添加全部 ${expected} 张参考图。` : '',
+      missing
+        ? `原素材缺少 ${missing} 张，可直接使用提示词生成；如需还原参考效果，可按原顺序添加 ${expected} 张参考图。`
+        : '',
     ]
       .filter(Boolean)
       .join(' ')

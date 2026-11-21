@@ -1,7 +1,12 @@
 <script setup lang="ts">
-/** 全站顶部成功消息；原生顶层弹层保证管理对话框打开时仍可见，不抢走操作焦点。 */
+/** 全站顶部反馈消息；原生顶层弹层保证管理对话框打开时仍可见，不抢走操作焦点。 */
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { IconCircleCheckFilled, IconX } from '@tabler/icons-vue'
+import {
+  IconCircleCheckFilled,
+  IconAlertCircleFilled,
+  IconInfoCircleFilled,
+  IconX,
+} from '@tabler/icons-vue'
 import {
   clearToasts,
   dismissToast,
@@ -90,12 +95,24 @@ onUnmounted(() => {
           v-for="item in toastMessages"
           :key="item.id"
           class="toast-message"
+          :class="`toast-${item.tone}`"
+          :role="item.tone === 'error' ? 'alert' : 'status'"
           @pointerenter="pauseToast(item.id, 'pointer')"
           @pointerleave="resumeToast(item.id, 'pointer')"
           @focusin="pauseToast(item.id, 'focus')"
           @focusout="blur($event, item.id)"
         >
-          <IconCircleCheckFilled class="toast-success-icon" aria-hidden="true" />
+          <component
+            :is="
+              item.tone === 'error'
+                ? IconAlertCircleFilled
+                : item.tone === 'info'
+                  ? IconInfoCircleFilled
+                  : IconCircleCheckFilled
+            "
+            class="toast-success-icon"
+            aria-hidden="true"
+          />
           <span>{{ item.message }}</span>
           <button
             type="button"
@@ -125,7 +142,7 @@ onUnmounted(() => {
   margin: 0;
   border: 0;
   background: transparent;
-  color: var(--ink, #18181b);
+  color: var(--ink);
   overflow: visible;
   pointer-events: none;
 }
@@ -146,12 +163,10 @@ onUnmounted(() => {
   max-width: min(460px, calc(100vw - 32px));
   min-height: 48px;
   padding: 8px 8px 8px 16px;
-  border: 1px solid var(--line, #e8e8ed);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow:
-    0 6px 28px #182b471c,
-    0 2px 6px #182b470a;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--white);
+  box-shadow: var(--floating-shadow);
   pointer-events: auto;
   font-size: 14px;
   line-height: 1.5;
@@ -159,12 +174,15 @@ onUnmounted(() => {
 .toast-message > span {
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: min(40dvh, 260px);
+  overflow-y: auto;
 }
 .toast-success-icon {
   flex: none;
   width: 21px;
   height: 21px;
-  color: #2a9d82;
+  color: var(--success);
 }
 .toast-close {
   display: grid;
@@ -176,15 +194,24 @@ onUnmounted(() => {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--muted, #71717a);
+  color: var(--muted);
   cursor: pointer;
 }
+.toast-error .toast-success-icon {
+  color: var(--danger);
+}
+.toast-info .toast-success-icon {
+  color: var(--accent);
+}
+.toast-error {
+  border-color: #e4cdd0;
+}
 .toast-close:hover {
-  color: var(--ink, #18181b);
-  background: #f4f4f6;
+  color: var(--ink);
+  background: var(--panel);
 }
 .toast-close:focus-visible {
-  outline: 2px solid var(--blue, #1677ff);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .toast-close svg {

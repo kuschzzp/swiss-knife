@@ -1,52 +1,89 @@
-/* 提示词模板卡片和详情页；字段逻辑由功能模块管理。 */
+/* 模板页沿用创作台的轻表面，示例图片优先于装饰。 */
+.templates-page {
+  padding-top: 32px;
+}
+.templates-page-heading {
+  margin-bottom: 28px;
+}
+.templates-page-heading h1 {
+  font-size: clamp(26px, 2.5vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.3;
+}
+.templates-page-heading p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.templates-page .category-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.templates-page .category-button {
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 14px;
+}
+.templates-page .category-button[aria-pressed='true'] {
+  color: #275565;
+  background: #eaf0f0;
+}
+.templates-page .catalog-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
 .templates-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(265px, 1fr);
-  gap: clamp(14px, 1.8vw, 24px);
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 30px;
   align-items: start;
 }
 .template-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 24px 20px;
 }
 .template-card {
   min-width: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--white);
-  box-shadow: 0 2px 7px #1c335609;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
-  transition:
-    border-color var(--motion-fast),
-    box-shadow var(--motion-panel),
-    transform var(--motion-panel) var(--motion-ease);
+  transition: transform var(--motion-panel) var(--motion-ease);
 }
 .template-card:hover {
   transform: translateY(-2px);
-  border-color: #c5c5cc;
-  box-shadow: var(--surface-shadow);
 }
-.template-card[aria-pressed='true'] {
-  border-color: var(--blue);
-  box-shadow:
-    0 0 0 2px #e6f2ff,
-    var(--surface-shadow);
+.template-card[aria-pressed='true'] .template-card-image {
+  box-shadow: 0 0 0 2px #275565;
 }
 .template-card-image {
   position: relative;
   display: block;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
+  border-radius: 10px;
+  background: #eef1f1;
 }
 .template-card img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: var(--panel);
-  transition: transform 0.45s var(--motion-ease);
+  transition: transform 0.4s var(--motion-ease);
 }
 .template-card:hover img {
   transform: scale(1.025);
@@ -56,43 +93,41 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   height: 100%;
   min-height: 120px;
-  color: #909098;
-  background-color: #f7f7f8;
-  background-image: none;
-  background-size: 12px 12px;
-  font-size: 12px;
+  color: var(--muted);
+  background: #eef1f1;
+  font-size: 13px;
 }
 .template-no-cover svg {
   width: 32px;
   height: 32px;
-  color: #a1a1aa;
+  color: #98a3a6;
   stroke-width: 1.4;
 }
 .template-card-tag,
 .template-card-selected {
   position: absolute;
-  top: 10px;
+  top: 12px;
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  border-radius: 8px;
+  min-height: 26px;
+  border-radius: 6px;
   color: #fff;
-  background: #152846e8;
-  font-size: 12px;
+  background: #111719b8;
+  font-size: 11px;
 }
 .template-card-tag {
-  left: 10px;
-  padding: 2px 8px;
+  left: 12px;
+  padding: 3px 8px;
 }
 .template-card-selected {
-  right: 10px;
+  right: 12px;
   justify-content: center;
-  width: 28px;
-  background: var(--blue);
+  width: 26px;
+  background: #275565;
 }
 .template-card-selected svg {
   width: 16px;
@@ -102,56 +137,129 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  padding: 12px 13px;
+  gap: 10px;
+  padding: 13px 2px 2px;
   overflow-wrap: anywhere;
 }
+.template-card-body strong {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.6;
+}
 .template-card-body > svg {
-  color: #71717a;
+  flex: none;
+  width: 18px;
+  color: var(--muted);
+}
+.template-detail {
+  position: sticky;
+  top: 20px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 4px 18px #11171903;
+  overflow: hidden;
+}
+.template-detail .panel-heading {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.template-detail .panel-heading h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 550;
+}
+.template-detail .panel-heading svg {
+  width: 18px;
+  color: var(--muted);
 }
 .template-detail-body {
   display: grid;
-  gap: 13px;
-  padding: 16px;
+  gap: 20px;
+  padding: 22px;
 }
 .template-detail-identity {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 .template-detail-identity .option-chip {
   flex: none;
+  padding: 4px 8px;
+  background: #eaf0f0;
+  border: 0;
+  border-radius: 5px;
+  color: #275565;
+  font-size: 11px;
 }
 .template-detail-cover {
   width: 100%;
-  max-height: 250px;
+  max-height: 300px;
   border-radius: 8px;
   object-fit: contain;
   background: var(--panel);
 }
 .template-detail h3 {
-  font-size: 18px;
+  font-size: 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .template-prompt {
   max-height: 430px;
   overflow: auto;
   overflow-wrap: anywhere;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: #f7f8f8;
+  border: 0;
   border-radius: 8px;
-  padding: 14px;
-  font-size: 13px;
-  line-height: 1.65;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.85;
 }
 .template-reference {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.7;
+}
+.template-reference svg {
+  flex: none;
+  width: 18px;
 }
 .template-detail .primary {
   width: 100%;
   white-space: normal;
+}
+@media (max-width: 1000px) {
+  .templates-layout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
+    gap: 20px;
+  }
+  .template-grid {
+    gap: 20px 14px;
+  }
+}
+@media (max-width: 760px) {
+  .templates-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-detail {
+    position: static;
+  }
+}
+@media (max-width: 600px) {
+  .templates-page {
+    padding-top: 22px;
+  }
+  .template-detail-body {
+    padding: 18px;
+  }
+  .template-card-tag {
+    font-size: 10px;
+  }
 }

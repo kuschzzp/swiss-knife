@@ -70,30 +70,30 @@ const rendered = computed(() => markdown.render(props.content))
 .markdown-content blockquote {
   margin: 0.8em 0;
   padding: 7px 13px;
-  border-left: 3px solid #d4d4d8;
-  background: #fafafa;
-  color: #71717a;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  color: var(--muted);
 }
 .markdown-content pre {
   overflow: auto;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: #f7f7f8;
+  background: var(--canvas);
 }
 .markdown-content code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 0.88em;
   padding: 2px 5px;
   border-radius: 4px;
-  background: #f4f4f5;
+  background: var(--panel);
 }
 .markdown-content pre code {
   padding: 0;
   background: transparent;
 }
 .markdown-content a {
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -115,6 +115,6 @@ const rendered = computed(() => markdown.render(props.content))
   text-align: left;
 }
 .markdown-content th {
-  background: #fafafa;
+  background: var(--panel);
 }
 </style>

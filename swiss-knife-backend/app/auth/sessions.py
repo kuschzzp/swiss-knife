@@ -134,6 +134,14 @@ def session_payload(db: Session, user: User | None) -> dict:
     from app.generation.quota import user_quota
 
     return {
-        "user": {"username": user.username, "is_superuser": user.is_superuser},
+        "user": {
+            "username": user.username,
+            "is_superuser": user.is_superuser,
+            **(
+                {"avatar_url": f"/api/profile/avatar/{user.avatar_image}/"}
+                if user.avatar_image
+                else {}
+            ),
+        },
         "quota": user_quota(db, user),
     }

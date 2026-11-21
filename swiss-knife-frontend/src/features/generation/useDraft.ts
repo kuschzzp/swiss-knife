@@ -82,10 +82,6 @@ export function useDraft(models: Ref<Model[]>) {
     draft.templateRequiresReference = template.requires_reference
     draft.requiredReferenceCount = 0
     draft.pendingReferenceDescriptions = []
-    if (template.requires_reference && !selectedModel.value?.supports_reference) {
-      const model = models.value.find((model) => model.supports_reference)
-      if (model) selectModel(String(model.id))
-    }
   }
 
   /** 模型、目录和参考图变化都不重新解释或覆盖四项公共参数。 */

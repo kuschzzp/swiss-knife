@@ -23,3 +23,11 @@ class RegistrationCredentials(LoginCredentials):
     """注册在验证码基础上额外要求逐字符确认密码。"""
 
     password_confirmation: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChange(BaseModel):
+    """密码变更不接受账号字段，始终针对当前已认证身份。"""
+
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
+    password_confirmation: str = Field(min_length=1, max_length=256)

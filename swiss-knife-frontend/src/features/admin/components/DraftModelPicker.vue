@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 渠道草稿内的模型选择器，确认时才回填，取消时完整丢弃本次勾选。 */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { IconDownload, IconPlus, IconSearch, IconX } from '@tabler/icons-vue'
+import { IconDownload, IconLoader2, IconPlus, IconSearch, IconX } from '@tabler/icons-vue'
 import StudioCheck from '../../../components/StudioCheck.vue'
 import type { CatalogModel } from '../types'
 import { suggestedImageSizeProfile } from '../../../domain/imageSizes'
@@ -123,6 +125,9 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(() => props.error)
+useErrorToast(manualError)
 </script>
 <template>
   <dialog
@@ -184,20 +189,23 @@ onUnmounted(() => {
               <IconDownload />{{ loading ? '拉取中…' : '拉取模型' }}
             </button>
           </div>
-          <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">{{ error }}</p>
+
           <div class="admin-catalog-summary">
             <StudioCheck v-model="allShown" :disabled="loading || !shown.length"
               >全选当前结果</StudioCheck
             ><span>已选 {{ count }} 个</span>
           </div>
           <div class="channel-picker-list" :aria-busy="loading">
+            <div v-if="loading" class="admin-loading" role="status">
+              <IconLoader2 class="admin-spin" />正在读取上游模型
+            </div>
             <div v-for="row in shown" :key="row.upstream_model" class="channel-picker-row">
               <StudioCheck v-model="row.enabled">{{ row.upstream_model }}</StudioCheck><span
                 v-if="row.name !== row.upstream_model"
                 >{{ row.name }}</span
               >
             </div>
-            <p v-if="!shown.length" class="admin-empty">
+            <p v-if="!loading && !shown.length" class="admin-empty">
               {{
                 query
                   ? '没有匹配的模型'
@@ -224,9 +232,6 @@ onUnmounted(() => {
               <IconPlus />添加
             </button>
           </div>
-          <p v-if="manualError" class="admin-feedback admin-feedback-error" role="alert">
-            {{ manualError }}
-          </p>
         </div>
       </div>
       <footer class="admin-dialog-footer">

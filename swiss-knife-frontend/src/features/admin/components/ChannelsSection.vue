@@ -28,6 +28,7 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
   <div v-if="!channels.length" class="admin-panel admin-empty">
     <span class="admin-symbol"><IconServer2 /></span>
     <h2>连接第一个生图渠道</h2>
+    <p>添加服务地址和密钥，选择可供创作台使用的模型。</p>
     <button class="admin-button admin-button-primary" type="button" @click="emit('edit', null)">
       <IconPlus /> 新增渠道
     </button>
@@ -42,13 +43,13 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
       <header>
         <div class="admin-channel-heading">
           <span class="admin-channel-emblem"><IconServer2 /></span>
-          <h2>{{ item.name }}</h2>
+          <h2 :title="item.name">{{ item.name }}</h2>
         </div>
         <span class="admin-badge" :data-state="item.enabled ? 'succeeded' : 'neutral'">{{
           item.enabled ? '已启用' : '已停用'
         }}</span>
       </header>
-      <p class="admin-channel-url">{{ item.base_url }}</p>
+      <p class="admin-channel-url" :title="item.base_url">{{ item.base_url }}</p>
       <div class="admin-channel-facts">
         <span>{{ item.protocol === 'gemini' ? 'Gemini' : 'OpenAI' }}</span>
         <span
@@ -88,6 +89,7 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
           class="admin-channel-toggle"
           type="button"
           :disabled="saveBusy"
+          :aria-pressed="item.enabled"
           @click="emit('toggle', item)"
         >
           {{ item.enabled ? '停用' : '启用' }}</button

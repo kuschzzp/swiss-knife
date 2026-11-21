@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 独立渠道抽屉：配置和模型选择都属于会话草稿，原生 dialog 提供模态焦点约束。 */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { IconChevronRight, IconServer2, IconX } from '@tabler/icons-vue'
@@ -47,6 +49,9 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(directoryError)
+useErrorToast(error)
 </script>
 <template>
   <dialog
@@ -55,7 +60,7 @@ onUnmounted(() => {
     aria-labelledby="channel-editor-title"
     @cancel.prevent="close"
   >
-    <form class="admin-dialog-layout" @submit.prevent="submit">
+    <form novalidate class="admin-dialog-layout" @submit.prevent="submit">
       <header class="admin-dialog-header">
         <div class="admin-dialog-title">
           <span class="admin-symbol"><IconServer2 /></span>
@@ -72,6 +77,7 @@ onUnmounted(() => {
         </button>
       </header>
       <div class="admin-dialog-body">
+        <p class="admin-dialog-description">连接你的生图服务，并选择可在创作台使用的模型。</p>
         <fieldset class="admin-form-fields" :disabled="saving">
           <ChannelFields v-model="draft" :item="item" :busy="saving" />
         </fieldset>
@@ -94,14 +100,6 @@ onUnmounted(() => {
             row.name
           }}</span>
         </div>
-        <p
-          v-if="directoryError && !pickerOpen"
-          class="admin-feedback admin-feedback-error"
-          role="alert"
-        >
-          {{ directoryError }}
-        </p>
-        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">{{ error }}</p>
       </div>
       <footer class="admin-dialog-footer">
         <button type="button" class="admin-button" :disabled="saving" @click="close">取消</button

@@ -5,7 +5,7 @@ export type { PoseExport } from './types.ts'
 export function createPoseExport(blob: Blob, state: PoseState): PoseExport {
   if (blob.type !== 'image/png' || !blob.size) throw Error('三维画布未返回有效PNG。')
   return {
-    file: new File([blob], `折光-三维姿势-${state.presetId}.png`, { type: 'image/png' }),
+    file: new File([blob], `依墨-三维姿势-${state.presetId}.png`, { type: 'image/png' }),
     name: state.name,
     description: poseDescription(state),
   }

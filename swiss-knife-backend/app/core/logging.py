@@ -10,7 +10,9 @@ import json
 import logging
 import logging.config
 import math
+import os
 import re
+import sys
 import traceback
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -50,6 +52,33 @@ _PRIVATE_FIELDS = {
     "data",
 }
 _RESERVED = {"timestamp", "level", "service", "logger", "event", "message"}
+_LEVEL_COLORS = {
+    logging.DEBUG: "\033[36m",
+    logging.INFO: "\033[32m",
+    logging.WARNING: "\033[33m",
+    logging.ERROR: "\033[31m",
+    logging.CRITICAL: "\033[1;35m",
+}
+
+
+def console_uses_color(mode: str = "auto") -> bool:
+    """自动识别终端与 PyCharm；普通重定向保持纯文本，显式配置可覆盖自动判断。"""
+    if mode not in {"auto", "always", "never"}:
+        raise ValueError("日志颜色只能为 auto、always 或 never。")
+    if mode != "auto":
+        return mode == "always"
+    if "NO_COLOR" in os.environ:
+        return False
+    # Run/Debug 控制台不一定报告 TTY，但 PyCharm 会提供此标记并渲染 ANSI 颜色。
+    if os.environ.get("PYCHARM_HOSTED") == "1":
+        return True
+    if os.environ.get("TERM") == "dumb":
+        return False
+    try:
+        return bool(sys.stdout.isatty())
+    except (AttributeError, OSError, ValueError):
+        # 被关闭或替换的输出流不能导致应用的日志初始化失败。
+        return False
 
 
 @contextmanager
@@ -89,10 +118,12 @@ class ConsoleFormatter(logging.Formatter):
         service: str = "web",
         log_format: str = "text",
         sensitive_values: tuple[str, ...] | list[str] = (),
+        use_color: bool = False,
     ) -> None:
         super().__init__()
         self.service = service
         self.log_format = log_format
+        self.use_color = use_color
         self.sensitive_values = tuple(value for value in sensitive_values if len(value) >= 8)
 
     @staticmethod
@@ -236,7 +267,12 @@ class ConsoleFormatter(logging.Formatter):
         )
         request_id = f" {output['request_id']}" if output.get("request_id") else ""
         suffix = f" | {details}" if details else ""
-        return f"{output['timestamp']} {output['level']:<7} [{output['service']}]{request_id} {output['message']}{suffix}"
+        level = f"{output['level']:<7}"
+        # 仅在安全字段格式化完成后为级别着色；立即复位，避免后续正文或下一行串色。
+        # JSON 已在上方返回，永远不会被添加 ANSI 控制字符。
+        if self.use_color and (color := _LEVEL_COLORS.get(record.levelno)):
+            level = f"{color}{level}\033[0m"
+        return f"{output['timestamp']} {level} [{output['service']}]{request_id} {output['message']}{suffix}"
 
 
 class LibraryLogFilter(logging.Filter):
@@ -270,6 +306,7 @@ def logging_config(
     log_format: str = "text",
     service: str = "web",
     sensitive_values: tuple[str, ...] = (),
+    color: str = "auto",
 ) -> dict:
     """为入口和 Uvicorn 重载子进程生成相同配置；禁止第三方 HTTP/SQL 调试刷出数据。"""
     loggers = {
@@ -293,6 +330,7 @@ def logging_config(
                 "service": service,
                 "log_format": log_format,
                 "sensitive_values": sensitive_values,
+                "use_color": log_format == "text" and console_uses_color(color),
             }
         },
         "handlers": {
@@ -313,8 +351,9 @@ def configure_logging(
     log_format: str = "text",
     service: str = "web",
     sensitive_values: tuple[str, ...] = (),
+    color: str = "auto",
 ) -> dict:
     """替换本进程的控制台处理器，重复调用不叠加；返回配置供 Uvicorn 子进程复用。"""
-    config = logging_config(level, log_format, service, sensitive_values)
+    config = logging_config(level, log_format, service, sensitive_values, color)
     logging.config.dictConfig(config)
     return config

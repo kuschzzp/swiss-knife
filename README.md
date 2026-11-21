@@ -1,15 +1,27 @@
-# 折光 · AI 图片工作台
+# 依墨 · AI 图像工作室
 
 Vue 3 + TypeScript 前端，FastAPI + SQLAlchemy 后端，OpenAI/Gemini通过官方Python SDK调用。支持提示词生图、最多8张参考图、素材与姿势图库、个人素材、创作配方和七日生成记录。普通用户默认每天50张，管理员可配置个人和全站额度。
 
-工程统一使用 `swiss-knife` 命名：后端目录为 `swiss-knife-backend`，前端目录为 `swiss-knife-frontend`；页面品牌保留“折光”。
+产品页面统一使用“依墨”品牌；工程继续使用 `swiss-knife` 命名，后端目录为 `swiss-knife-backend`，前端目录为 `swiss-knife-frontend`。
+
+前端采用白色界面、墨黑主操作和湖绿色选中状态。登录与注册为 `/login`、`/register` 独立完整页面；管理员访问 `/admin` 时会先检查会话，未获得管理员权限则进入 `/admin/login`。认证页使用固定的雪山湖泊与红色列车图片，窄屏优先显示表单。入口与联调细节见[前端说明](swiss-knife-frontend/start.md#页面入口与界面说明)。
+
+## 2026-11-21 版本更新
+
+- 依墨前后台统一品牌、登录页和控件样式，移除内容区重复的大标题；图片创作保留画面联想标题，每七秒切换，输入时暂停，支持手动暂停和减少动态效果。
+- 首页随机推荐真实可见素材，管理员模板自动进入灵感素材；旧 `/templates` 跳转到 `/library`。参考图只作建议，封面和生成示例不会作为原案例参考图兜底。
+- 画图设置中的模型改为下拉框；订阅来源采用紧凑列表。校验与接口异常统一使用顶部消息，历史失败原因可查看、复制。
+- 前后台圆形头像菜单提供 `/profile` 个人中心、修改头像、修改密码与退出；修改密码后当前会话轮换，其他设备需重新登录。
+- 控制台按日志级别显示颜色，可通过 `STUDIO_LOG_COLOR=auto / always / never` 配置，JSON 日志保持无色。
+
+本次更新未新增 Python 或 npm 依赖。数据库版本 **7 → 8** 自动增加头像字段，并将已有管理员模板补入素材目录，保留版本 7 中的账号、任务、素材及收藏。更早版本的历史清理规则见[升级说明](swiss-knife-backend/start.md#素材订阅与后台配置)。更新后重启 Web、Worker 和前端。
 
 本地开发请直接阅读对应文档：
 
 - [后端本地启动与 PyCharm 配置](swiss-knife-backend/start.md)
 - [前端本地启动与后端联调](swiss-knife-frontend/start.md)
 
-已有本地项目升级时，拉取代码后还需要同步依赖，再重启 Web、Worker 和前端。本版本新增 OpenAI/Gemini 官方 SDK，仅拉取代码或重启进程不会安装新包。完整命令见[本地更新步骤](swiss-knife-backend/start.md#已有本地项目更新)。原有 `.env`、数据库和媒体目录应保留。
+已有本地项目升级时，按锁文件同步依赖，再重启 Web、Worker 和前端；从旧版本更新时尤其需要安装此前引入的 OpenAI/Gemini 官方 SDK。完整命令见[本地更新步骤](swiss-knife-backend/start.md#已有本地项目更新)。原有 `.env`、数据库和媒体目录应保留，个人中心修改的密码不会回写到初始化 `.env`。
 
 ## 服务器部署
 
@@ -50,7 +62,7 @@ Compose 内部显式设置 `DATABASE_TYPE=postgresql`，并覆盖 `.env` 中供�
 
 排查启动问题可执行 `docker compose logs --tail=100 web worker gateway db`。配置修改后使用 `docker compose up -d --force-recreate web worker gateway` 重新创建服务。已有管理员的密码不会因修改初始化配置而自动重置。
 
-应用日志直接写入控制台，不额外创建日志文件。时间使用 `yyyy-MM-dd HH:mm:ss.SSS`，文本中的请求编号直接显示，不再输出event。根目录 `.env` 设置 `STUDIO_LOG_LEVEL=DEBUG` 可查看第三方API参数和响应（提示词可见，密钥及图片编码脱敏），`STUDIO_LOG_FORMAT=json` 适合采集；修改后重启 Web/Worker。使用 `docker compose logs -f --tail=100 web worker gateway` 跟踪请求和任务：请求编号对应响应头 `X-Request-ID`，`job_id` 连接提交与 Worker 执行。详细配置见[后端日志说明](swiss-knife-backend/start.md#查看控制台日志)。
+应用日志直接写入控制台，不额外创建日志文件。时间使用 `yyyy-MM-dd HH:mm:ss.SSS`，文本中的请求编号直接显示，不再输出event。文本级别标签默认在终端和 PyCharm 中按颜色显示，`STUDIO_LOG_COLOR=auto / always / never` 控制自动、强制开启或关闭；JSON 始终无色。根目录 `.env` 设置 `STUDIO_LOG_LEVEL=DEBUG` 可查看第三方API参数和响应（提示词可见，密钥及图片编码脱敏），`STUDIO_LOG_FORMAT=json` 适合采集；修改后重启 Web/Worker。使用 `docker compose logs -f --tail=100 web worker gateway` 跟踪请求和任务：请求编号对应响应头 `X-Request-ID`，`job_id` 连接提交与 Worker 执行。详细配置见[后端日志说明](swiss-knife-backend/start.md#查看控制台日志)。
 
 ## 备份、更新与恢复
 

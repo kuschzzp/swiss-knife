@@ -3,15 +3,46 @@
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.library.models import CatalogFavorite, CatalogItem, LibrarySource
+from app.library.references import reference_metadata
 from app.library.schemas import CatalogRecord, CatalogUpdate
+from app.library.templates import update_template_origin
 from app.persistence.database import upsert_insert
 from app.persistence.queries import literal_contains_pattern
 
 PAGE_SIZE = 24
 CATALOG_FIELDS = tuple(CatalogRecord.model_fields)
+
+
+def recommendations(db: Session, user_id: int | None, limit: int = 6) -> dict:
+    """随机取真实可见条目；游客不读取私人示例图，绝不使用固定占位案例兜底。"""
+    rows = list(
+        db.scalars(
+            select(CatalogItem).where(*visible_conditions()).order_by(func.random()).limit(limit)
+        )
+    )
+    favorites = (
+        set(
+            db.scalars(
+                select(CatalogFavorite.item_id).where(
+                    CatalogFavorite.user_id == user_id,
+                    CatalogFavorite.item_id.in_([item.id for item in rows]),
+                )
+            )
+        )
+        if user_id is not None and rows
+        else set()
+    )
+    items = [serialize_item(item, item.id in favorites) for item in rows]
+    if user_id is None:
+        for item in items:
+            if item["cover_url"].startswith("/"):
+                item["cover_url"] = ""
+                item["images"] = []
+    return {"items": items}
 
 
 def build_search_text(item: CatalogRecord | CatalogItem) -> str:
@@ -21,6 +52,7 @@ def build_search_text(item: CatalogRecord | CatalogItem) -> str:
 
 def serialize_item(item: CatalogItem, favorite: bool = False) -> dict:
     """输出完整素材记录和当前用户的收藏状态，不将其他用户收藏混入响应。"""
+    suggested, references = reference_metadata(item)
     return {
         **{field: getattr(item, field) for field in CATALOG_FIELDS},
         "favorite": favorite,
@@ -28,7 +60,8 @@ def serialize_item(item: CatalogItem, favorite: bool = False) -> dict:
         "subscription_id": item.subscription_id,
         "available": item.available,
         "images": item.images,
-        "reference_images": item.reference_images,
+        "requires_reference": suggested,
+        "reference_images": references,
     }
 
 
@@ -185,5 +218,10 @@ def update_item(db: Session, item_id: str, body: CatalogUpdate) -> dict:
         if key != "id":
             setattr(item, key, value)
     item.search_text = build_search_text(item)
-    db.commit()
+    update_template_origin(db, item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "模板名称已存在，请使用其他名称。") from None
     return serialize_item(item)

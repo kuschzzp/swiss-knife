@@ -24,9 +24,9 @@ defineProps<{ disabled?: boolean }>()
   gap: 8px;
   min-height: 40px;
   width: fit-content;
-  color: var(--ink, #18181b);
-  font-size: 13px;
-  font-weight: 590;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
 }
 .studio-check input {
@@ -41,10 +41,10 @@ defineProps<{ disabled?: boolean }>()
   place-items: center;
   flex: 0 0 18px;
   height: 18px;
-  border: 1px solid #d4d4d8;
+  border: 1px solid var(--line);
   border-radius: 5px;
-  color: #fff;
-  background: #fff;
+  color: var(--white);
+  background: var(--white);
   transition:
     border-color 0.16s,
     background-color 0.16s,
@@ -56,17 +56,17 @@ defineProps<{ disabled?: boolean }>()
   opacity: 0;
 }
 .studio-check:hover .studio-check-box {
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .studio-check input:checked + .studio-check-box {
-  border-color: var(--blue);
-  background: var(--blue);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 .studio-check input:checked + .studio-check-box svg {
   opacity: 1;
 }
 .studio-check input:focus-visible + .studio-check-box {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .studio-check-disabled {

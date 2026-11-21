@@ -6,6 +6,7 @@
 export interface Account {
   username: string
   is_superuser: boolean
+  avatar_url?: string
 }
 
 /** 会话与每日额度；未登录时user/quota为空，管理员的limit/remaining为空表示不限额。 */

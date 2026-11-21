@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 完整素材库的搜索、来源/题材筛选与分页；只按需加载当前页缩略图。 */
 import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import {
@@ -104,6 +106,8 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   emit('apply', item, values, mode)
   selected.value = null
 }
+
+useErrorToast(error)
 </script>
 <template>
   <section class="catalog-browser" :class="{ compact }">
@@ -184,8 +188,8 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
         </div>
       </div>
     </div>
-    <p v-if="error" class="inline-message error" role="alert">
-      {{ error }}<button class="text-button" type="button" @click="refresh">重新加载</button>
+    <p v-if="error" class="feedback-actions">
+      <button class="text-button" type="button" @click="refresh">重新加载</button>
     </p>
     <div v-if="loading" class="catalog-skeleton" role="status" aria-label="正在加载灵感">
       <div v-for="n in 8" :key="n"></div>
@@ -254,18 +258,21 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 <style scoped>
 .catalog-browser {
   display: grid;
-  gap: 20px;
+  gap: 24px;
   min-width: 0;
 }
 .catalog-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .catalog-filter-toggle {
   flex: none;
+  min-height: 38px;
+  font-size: 13px;
+  border-radius: 8px;
 }
 .catalog-filter-toggle > svg:last-child {
   width: 14px;
@@ -281,9 +288,9 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   min-width: 19px;
   height: 19px;
   padding: 0 5px;
-  border-radius: 5px;
-  background: var(--blue-tint);
-  color: var(--blue);
+  border-radius: 4px;
+  background: #eaf0f0;
+  color: #275565;
   font-size: 11px;
 }
 .catalog-filter-summary {
@@ -294,7 +301,7 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .catalog-result-count {
   margin-left: auto;
@@ -304,8 +311,12 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 }
 .catalog-filters-panel {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
 }
 .catalog-search-row {
   display: flex;
@@ -316,18 +327,18 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 .catalog-search {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: min(100%, 600px);
-  min-height: 46px;
-  padding: 0 15px;
+  gap: 12px;
+  width: min(100%, 640px);
+  min-height: 44px;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-  color: #8a96a6;
+  border-radius: 8px;
+  background: #f7f8f8;
+  color: var(--muted);
 }
 .catalog-search:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-tint);
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px #eaf0f0;
 }
 .catalog-search input {
   width: 100%;
@@ -338,13 +349,15 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+}
+.catalog-search svg {
+  flex: none;
+  width: 18px;
 }
 .catalog-filter-stack {
   display: grid;
-  gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 18px;
+  gap: 14px;
 }
 .catalog-categories,
 .catalog-sources {
@@ -355,77 +368,89 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 }
 .catalog-categories > span,
 .catalog-sources > span {
-  width: 31px;
-  font-size: 10px;
-  color: #909baa;
+  width: 42px;
+  font-size: 12px;
+  color: var(--muted);
 }
 .catalog-categories button,
 .catalog-sources button {
+  min-height: 34px;
   padding: 6px 11px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
-  color: #718096;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.catalog-categories button:hover,
+.catalog-sources button:hover {
+  background: #f7f8f8;
 }
 .catalog-categories button[aria-pressed='true'],
 .catalog-sources button[aria-pressed='true'] {
-  color: var(--blue);
-  background: var(--blue-tint);
-  border-color: #d4e5fa;
+  color: #275565;
+  background: #eaf0f0;
+  border-color: #dbe5e5;
 }
 .catalog-categories small,
 .catalog-sources small {
   margin-left: 6px;
-  opacity: 0.55;
-  font-size: 9px;
+  opacity: 0.7;
+  font-size: 10px;
 }
 .catalog-grid {
   columns: 4 210px;
-  column-gap: 18px;
+  column-gap: 22px;
 }
 .catalog-skeleton {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 22px;
 }
 .catalog-skeleton > div {
-  height: 310px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  background: linear-gradient(135deg, #f4f7fb, #fff);
+  height: 320px;
+  border-radius: 10px;
+  background: #edf0f0;
+}
+.catalog-skeleton > div:nth-child(even) {
+  height: 270px;
 }
 .catalog-pagination {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 18px;
-  font-size: 11px;
+  gap: 20px;
+  font-size: 13px;
   color: var(--muted);
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .catalog-empty {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  min-height: 280px;
+  align-content: center;
+  gap: 14px;
+  min-height: 340px;
   padding: 32px;
   text-align: center;
-  border: 1px dashed var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
   color: var(--muted);
 }
 .catalog-empty > svg {
-  width: 30px;
-  height: 30px;
-  color: #8ea8c8;
+  width: 32px;
+  height: 32px;
+  color: #889b9f;
+  stroke-width: 1.4;
 }
 .catalog-empty h3 {
-  font-size: 16px;
+  font-size: 18px;
+  color: var(--ink);
   font-weight: 550;
 }
 .catalog-empty p {
-  font-size: 12px;
+  max-width: 390px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .compact .catalog-grid {
@@ -435,10 +460,11 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   .catalog-grid,
   .compact .catalog-grid {
     columns: 2 140px;
-    column-gap: 12px;
+    column-gap: 14px;
   }
   .catalog-skeleton {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
   .catalog-search input {
     font-size: 16px;
@@ -451,13 +477,19 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
   .catalog-categories > span,
   .catalog-sources > span {
     width: 100%;
+    padding-bottom: 4px;
   }
   .catalog-categories button,
   .catalog-sources button {
-    padding: 5px 9px;
+    padding: 6px 9px;
+    font-size: 12px;
   }
-  .catalog-filter-stack {
-    gap: 12px;
+  .catalog-filters-panel {
+    padding: 16px;
+  }
+  .catalog-empty {
+    min-height: 280px;
+    padding: 24px;
   }
 }
 @media (max-width: 370px) {

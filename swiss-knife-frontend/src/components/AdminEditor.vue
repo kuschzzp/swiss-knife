@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /** 模板编辑与删除确认入口；渠道基础编辑委托独立抽屉，避免维护重复草稿。 */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash, IconX } from '@tabler/icons-vue'
@@ -155,6 +157,8 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(error)
 </script>
 
 <template>
@@ -200,7 +204,10 @@ onUnmounted(() => {
           </p>
           <p v-else>模板和示例图将从模板库中移除。</p>
         </div>
-        <fieldset v-else class="admin-form-fields" :disabled="busy">
+        <p v-if="!selection.removing" class="admin-dialog-description">
+          保存可复用的创作提示词，并用示例图展示预期效果。
+        </p>
+        <fieldset v-if="!selection.removing" class="admin-form-fields" :disabled="busy">
           <div class="admin-template-form-main admin-field-wide">
             <div class="admin-template-fields">
               <div class="admin-form-fields">
@@ -271,13 +278,10 @@ onUnmounted(() => {
           <div class="admin-checks">
             <StudioCheck v-model="template.enabled" :disabled="busy">启用模板</StudioCheck
             ><StudioCheck v-model="template.requires_reference" :disabled="busy"
-              >需要参考图</StudioCheck
+              >建议使用参考图</StudioCheck
             >
           </div>
         </fieldset>
-        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
-          {{ error }}
-        </p>
       </div>
       <footer class="admin-dialog-footer">
         <button

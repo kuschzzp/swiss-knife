@@ -1,74 +1,54 @@
-/* 登录弹窗与图片查看器；不改变各组件的焦点管理。 */
+/* 共享浮层只保留通用结构；完整认证页已移至 styles/auth.css。 */
 .modal {
-  width: min(440px, calc(100% - 26px));
-  max-height: calc(100dvh - 26px);
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 18px;
   color: var(--ink);
-  background: var(--white);
-  box-shadow: 0 20px 80px rgb(24 24 27 / 18%);
+  background: #fff;
+  box-shadow: 0 22px 70px rgb(17 23 25 / 18%);
 }
 .modal[open] {
   animation: dialog-arrive var(--motion-panel) var(--motion-ease) both;
 }
 .modal::backdrop {
-  background: rgb(24 24 27 / 28%);
-  backdrop-filter: blur(4px);
+  background: rgb(17 23 25 / 30%);
+  backdrop-filter: blur(3px);
   animation: overlay-in var(--motion-panel) ease both;
-}
-.auth-modal {
-  width: min(460px, calc(100% - 32px));
-  border-radius: 24px;
-}
-.auth-layout {
-  display: block;
-}
-.auth-heading-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 17px;
-  font-weight: 650;
-}
-.auth-description {
-  margin-top: -8px;
-  color: var(--muted);
-  font-size: 13px;
 }
 .modal-content {
   display: grid;
   align-content: start;
-  gap: 16px;
-  padding: clamp(22px, 4vw, 36px);
+  gap: 20px;
+  padding: clamp(22px, 4vw, 34px);
 }
 .modal-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 .modal-top h2 {
-  font-size: 24px;
+  font-size: 22px;
 }
 .segmented-control {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-  background: #f4f4f5;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel);
 }
 .segmented-control button {
-  min-height: 34px;
-  padding: 5px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--button-small-radius);
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 7px;
   color: var(--muted);
   background: transparent;
-  font-weight: 650;
+  font-weight: 550;
   white-space: nowrap;
   transition:
     color var(--motion-fast),
@@ -76,95 +56,44 @@
     box-shadow var(--motion-fast);
 }
 .segmented-control button:hover:not(:disabled) {
-  color: var(--blue);
+  color: var(--ink);
 }
 .segmented-control button[aria-pressed='true'] {
-  border-color: var(--line);
-  color: var(--blue);
+  color: var(--ink);
   background: #fff;
-  box-shadow: 0 2px 4px #2344751c;
-}
-.auth-tabs button {
-  flex: 1;
-  min-height: 37px;
+  box-shadow: 0 1px 5px rgb(17 23 25 / 7%);
 }
 .field-stack {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  font-weight: 650;
-}
-.auth-input {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 45px;
-  padding: 0 6px 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--muted);
-  background: #fff;
-  transition:
-    border-color var(--motion-fast),
-    box-shadow var(--motion-fast);
-}
-.auth-input:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #e4f0ff;
-}
-.auth-input.has-error {
-  border-color: #c4534b;
-}
-.auth-input input {
-  flex: 1;
-  width: 0;
-  min-height: 43px;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  color: var(--ink);
-  background: transparent;
-  font-weight: 500;
-  font-size: 16px;
-}
-.auth-input input::placeholder {
-  color: #a1a1aa;
-  font-size: 14px;
-}
-.auth-input .icon-button {
-  flex-basis: 34px;
-}
-.auth-submit {
-  min-height: 44px;
-  margin-top: 3px;
+  font-weight: 550;
 }
 .image-viewer {
-  width: min(1080px, calc(100% - 26px));
+  width: min(1120px, calc(100% - 32px));
 }
 .viewer-content {
-  padding: 13px;
+  padding: 18px;
 }
 .viewer-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 .viewer-toolbar h2 {
-  font-size: 15px;
+  font-size: 16px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.viewer-toolbar .button-row {
-  flex-wrap: nowrap;
-}
 .image-viewer img {
   width: 100%;
-  max-height: 79dvh;
+  max-height: 78dvh;
   object-fit: contain;
   border-radius: 10px;
-  background: #f4f4f5;
+  background: var(--panel);
 }

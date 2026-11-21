@@ -3,7 +3,12 @@
 import { ref, watch } from 'vue'
 import { IconBookmark, IconBookmarkFilled, IconPhotoOff, IconPhotoPlus } from '@tabler/icons-vue'
 import type { LibraryItem } from '../types'
-const props = defineProps<{ item: LibraryItem; busy?: boolean; eager?: boolean }>()
+const props = defineProps<{
+  item: LibraryItem
+  busy?: boolean
+  eager?: boolean
+  uniform?: boolean
+}>()
 const emit = defineEmits<{ open: [item: LibraryItem]; favorite: [item: LibraryItem] }>()
 const imageFailed = ref(false)
 watch(
@@ -20,7 +25,11 @@ const sourceLabel = (name: string) =>
       : name
 </script>
 <template>
-  <article class="library-card" :data-category="item.category">
+  <article
+    class="library-card"
+    :class="{ 'uniform-cover': uniform }"
+    :data-category="item.category"
+  >
     <button
       class="library-card-open"
       type="button"
@@ -45,7 +54,7 @@ const sourceLabel = (name: string) =>
           }}</span></span
         >
         <span v-if="item.requires_reference" class="library-reference-tag"
-          ><IconPhotoPlus />参考图创作</span
+          ><IconPhotoPlus />建议参考图</span
         >
       </span>
       <span class="library-card-copy"
@@ -75,18 +84,30 @@ const sourceLabel = (name: string) =>
   break-inside: avoid;
   width: 100%;
   min-width: 0;
-  overflow: hidden;
-  margin-bottom: 18px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  background: #fff;
-  transition:
-    border-color 0.18s,
-    box-shadow 0.18s;
+  margin-bottom: 28px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
 }
-.library-card:hover {
-  border-color: #b6cee9;
-  box-shadow: 0 6px 20px #253a5010;
+/* 首页推荐保持整齐画幅，素材库仍按原图比例展示。 */
+.library-card.uniform-cover {
+  margin-bottom: 0;
+}
+.uniform-cover .library-card-cover {
+  aspect-ratio: 4 / 5;
+  min-height: 0;
+}
+.uniform-cover .library-card-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+.uniform-cover .library-cover-empty {
+  height: 100%;
+  min-height: 0;
 }
 .library-card-open {
   display: block;
@@ -98,97 +119,103 @@ const sourceLabel = (name: string) =>
   text-align: left;
 }
 .library-card-open:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: -3px;
-  border-radius: 15px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 10px;
 }
 .library-card-cover {
   display: block;
   position: relative;
   overflow: hidden;
-  min-height: 130px;
-  background: #f4f5f7;
+  min-height: 150px;
+  border-radius: 10px;
+  background: #eef1f1;
 }
 .library-card-cover img {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 470px;
+  max-height: 500px;
   object-fit: contain;
-  transition: transform 0.3s;
+  transition: transform 0.35s;
 }
 .library-card-open:hover img {
-  transform: scale(1.015);
+  transform: scale(1.025);
 }
 .library-cover-empty {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 12px;
-  min-height: 180px;
+  gap: 14px;
+  min-height: 210px;
+  padding: 20px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
+  text-align: center;
 }
 .library-cover-empty svg {
   width: 28px;
   height: 28px;
+  stroke-width: 1.4;
 }
 .library-reference-tag {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
+  left: 12px;
+  bottom: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 7px;
-  border-radius: 6px;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 5px;
   background: #fffffff0;
-  color: #40556e;
-  font-size: 9px;
+  color: #275565;
+  font-size: 11px;
 }
 .library-reference-tag svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 .library-card-copy {
   display: grid;
-  gap: 8px;
-  padding: 14px 14px 2px;
+  gap: 7px;
+  padding: 14px 1px 0;
 }
 .library-card-category {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  color: var(--blue);
-  font-size: 10px;
+  gap: 8px;
+  color: #275565;
+  font-size: 11px;
+  line-height: 1.6;
 }
 .library-card-category small {
-  color: #8a94a2;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .library-card-copy strong {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 .library-card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 9px 8px 14px;
+  padding: 3px 0 0 1px;
 }
 .library-card-footer > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #8a94a2;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .library-save {
   display: grid;
@@ -197,23 +224,42 @@ const sourceLabel = (name: string) =>
   height: 32px;
   flex: none;
   border: 0;
-  border-radius: 50%;
-  color: #7e8b9c;
+  border-radius: 7px;
+  color: var(--muted);
   background: none;
 }
 .library-save:hover {
-  background: var(--panel);
-  color: var(--blue);
+  background: #eaf0f0;
+  color: #275565;
 }
 .library-save[aria-pressed='true'] {
-  color: var(--blue);
+  color: #275565;
 }
 .library-save svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 600px) {
+  .library-card {
+    margin-bottom: 22px;
+  }
+  .library-card-cover {
+    min-height: 120px;
+  }
+  .library-card-copy strong {
+    font-size: 13px;
+  }
+  .library-card-category {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .library-reference-tag {
+    left: 8px;
+    bottom: 8px;
+    font-size: 10px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .library-card,
   .library-card-cover img {
     transition: none;
   }

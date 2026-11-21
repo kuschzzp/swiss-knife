@@ -91,3 +91,31 @@ test('暂停中收到同一消息，恢复后从三秒重新计时', (context) =
   context.mock.timers.tick(1)
   assert.equal(store.messages.value.length, 0)
 })
+
+test('错误消息有独立样式和六秒阅读时间，普通提示三秒消失', (context) => {
+  const store = harness(context)
+  store.error('上游返回：无可用认证')
+  store.info('已套用提示词，可以不上传参考图')
+  assert.deepEqual(
+    store.messages.value.map((item) => item.tone),
+    ['error', 'info'],
+  )
+  context.mock.timers.tick(TOAST_DURATION)
+  assert.deepEqual(
+    store.messages.value.map((item) => item.tone),
+    ['error'],
+  )
+  context.mock.timers.tick(TOAST_DURATION)
+  assert.equal(store.messages.value.length, 0)
+})
+
+test('相同错误只显示一条，信息与错误同文不会被错误去重', (context) => {
+  const store = harness(context)
+  store.error('请求失败')
+  const id = store.messages.value[0].id
+  store.error(' 请求失败 ')
+  assert.equal(store.messages.value.length, 1)
+  assert.equal(store.messages.value[0].id, id)
+  store.info('请求失败')
+  assert.equal(store.messages.value.length, 2)
+})

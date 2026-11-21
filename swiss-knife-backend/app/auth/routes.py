@@ -2,19 +2,23 @@
 
 import hmac
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import profile
+from app.auth.avatars import avatar_path
 from app.auth.challenges import consume_challenge, issue_challenge
 from app.auth.passwords import hash_password, normalize_username
-from app.auth.schemas import LoginCredentials, RegistrationCredentials
+from app.auth.schemas import LoginCredentials, PasswordChange, RegistrationCredentials
 from app.auth.service import allow_auth_attempt, authenticate_user
 from app.auth.sessions import (
     CSRF_COOKIE,
     SESSION_COOKIE,
     current_user,
     require_csrf,
+    require_user,
     revoke_session,
     session_payload,
     session_token,
@@ -26,6 +30,55 @@ from app.persistence.database import get_db
 from app.persistence.models import User
 
 router = APIRouter(prefix="/api")
+
+
+@router.post("/profile/avatar/", dependencies=[Depends(require_csrf)])
+def update_avatar(
+    request: Request,
+    image: UploadFile = File(...),
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """头像仅写入当前账号，校验并重编码后返回最新会话信息。"""
+    return session_payload(
+        db, profile.replace_avatar(db, user, request.app.state.settings.media_root, image)
+    )
+
+
+@router.delete("/profile/avatar/", dependencies=[Depends(require_csrf)])
+def reset_avatar(
+    request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)
+):
+    """移除当前头像，前端回退到系统默认图片。"""
+    return session_payload(
+        db, profile.replace_avatar(db, user, request.app.state.settings.media_root, None)
+    )
+
+
+@router.get("/profile/avatar/{filename}/")
+def read_avatar(filename: str, request: Request, user: User = Depends(require_user)):
+    """只读取本人当前版本，不能枚举他人头像或任意服务器文件。"""
+    path = avatar_path(request.app.state.settings.media_root, user.id, filename)
+    if filename != user.avatar_image or path is None or not path.is_file():
+        raise HTTPException(404, "头像不存在。")
+    return FileResponse(
+        path,
+        media_type="image/webp",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/profile/password/", dependencies=[Depends(require_csrf)])
+def change_password(
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """当前密码校验后更新密码并轮换会话，其他设备需重新登录。"""
+    allow_auth_attempt(request, db, "password-change", 10)
+    return session_payload(db, profile.change_password(db, user, body, request, response))
 
 
 @router.get("/login/captcha/")

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast, useInfoToast } from '../../../shared/useErrorToast'
+
 /** 默认套用所示案例的完整原稿；模板变体另列，不要求用户提前填写参数。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
@@ -43,9 +45,22 @@ const original = computed(() => props.item.prompt)
 const prompt = computed(() => edited.value ?? original.value)
 const segments = computed(() => promptSegments(prompt.value))
 const hasParameters = computed(() => segments.value.some((segment) => segment.kind !== 'text'))
-const needsReference = computed(
-  () => !!(props.item.requires_reference || props.item.reference_images?.length),
-)
+// 前端再过滤结果图；服务端详情与下载也使用相同边界，不把封面伪装成输入图。
+const originalReferences = computed(() => {
+  const results = new Set([
+    props.item.cover_url,
+    ...(props.item.images || [])
+      .filter((image) => image.role === 'result')
+      .map((image) => image.url),
+  ])
+  return (props.item.reference_images || [])
+    .map((image, index) => ({ image, index }))
+    .filter(
+      ({ image }) =>
+        props.item.requires_reference && image.role !== 'result' && !results.has(image.url),
+    )
+})
+const needsReference = computed(() => props.item.requires_reference)
 const source = computed(() => safeSourceUrl(props.item.source_url))
 const author = computed(() => props.item.author)
 const images = computed(() => props.item.images || [])
@@ -55,7 +70,7 @@ watch(activeImage, () => {
 })
 /** 参考图在用户点击后才通过本站获取，失败不影响原有草稿与参考图。 */
 async function addReference(index: number) {
-  if (referenceBusy.value !== null || props.busy) return
+  if (referenceBusy.value !== null || props.busy || !studio.requireAccount()) return
   referenceBusy.value = index
   error.value = ''
   try {
@@ -150,6 +165,9 @@ function apply(mode: ApplyMode) {
   )
 }
 defineExpose({ apply })
+
+useErrorToast(error)
+useInfoToast(notice)
 </script>
 <template>
   <section class="library-detail">
@@ -186,11 +204,11 @@ defineExpose({ apply })
           ><IconDownload />下载原图</a
         >
       </div>
-      <div v-if="item.reference_images?.length" class="library-reference-images">
+      <div v-if="originalReferences.length" class="library-reference-images">
         <h4><IconPhotoPlus />原案例参考图</h4>
         <div>
           <div
-            v-for="(image, index) in item.reference_images"
+            v-for="{ image, index } in originalReferences"
             :key="image.url"
             class="library-reference-card"
           >
@@ -220,13 +238,13 @@ defineExpose({ apply })
         <div class="library-detail-tags">
           <span v-for="tag in item.tags.slice(0, 8)" :key="tag">{{ tag }}</span><span
             v-if="needsReference"
-            ><IconPhotoPlus />需要参考图</span
+            ><IconPhotoPlus />建议使用参考图</span
           >
         </div>
       </header>
       <div class="library-template-form">
         <p v-if="needsReference" class="library-reference-note">
-          <IconPhotoPlus :size="14" />此案例需要参考图
+          <IconPhotoPlus :size="14" />建议参考图，也可以不上传、直接使用提示词
         </p>
         <section class="library-prompt-preview">
           <div class="library-prompt-heading">
@@ -292,8 +310,6 @@ defineExpose({ apply })
             >查看来源<IconExternalLink /></a
           ><small v-if="item.license">{{ item.license }}</small>
         </div>
-        <p v-if="notice" class="library-feedback" role="status">{{ notice }}</p>
-        <p v-if="error" class="library-feedback error" role="alert">{{ error }}</p>
       </div>
     </div>
   </section>
@@ -336,7 +352,7 @@ defineExpose({ apply })
   border: 1px dashed var(--line);
   border-radius: 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   text-align: center;
 }
 .library-image-actions {
@@ -346,10 +362,10 @@ defineExpose({ apply })
   gap: 10px;
   margin-top: 10px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-image-actions .text-button {
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-image-thumbs {
   display: flex;
@@ -381,7 +397,7 @@ defineExpose({ apply })
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .library-reference-images > div {
@@ -412,7 +428,7 @@ defineExpose({ apply })
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--blue);
 }
 .library-reference-images svg {
@@ -427,11 +443,11 @@ defineExpose({ apply })
   gap: 12px;
 }
 .library-detail-category {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--blue);
 }
 .library-detail-intro h3 {
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1.45;
   letter-spacing: -0.02em;
 }
@@ -446,9 +462,9 @@ defineExpose({ apply })
   gap: 4px;
   padding: 4px 6px;
   border-radius: 5px;
-  background: #f3f5f8;
-  color: #728095;
-  font-size: 9px;
+  background: #f1f3f3;
+  color: var(--muted);
+  font-size: 11px;
 }
 .library-detail-tags svg {
   width: 11px;
@@ -460,13 +476,13 @@ defineExpose({ apply })
   margin-top: 22px;
 }
 .library-template-form h4 {
-  font-size: 12px;
+  font-size: 14px;
 }
 .library-prompt-preview {
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: #fafbfc;
+  border-radius: 8px;
+  background: #f7f8f8;
 }
 .library-prompt-heading {
   display: flex;
@@ -481,7 +497,7 @@ defineExpose({ apply })
   gap: 12px;
 }
 .library-prompt-heading .text-button {
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-prompt-heading .library-prompt-title {
   gap: 6px;
@@ -512,7 +528,7 @@ defineExpose({ apply })
   color: var(--blue);
 }
 .library-color-help summary:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .library-color-help-content {
@@ -524,9 +540,9 @@ defineExpose({ apply })
   border-radius: 10px;
   background: #fff;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
-  box-shadow: 0 8px 28px rgb(24 24 27 / 10%);
+  box-shadow: 0 8px 28px rgb(17 23 25 / 8%);
 }
 .library-color-help-content p {
   margin: 0;
@@ -535,9 +551,9 @@ defineExpose({ apply })
   margin-top: 6px;
 }
 .library-prompt-text {
-  font-size: 11px;
-  line-height: 1.8;
-  color: #526176;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #46565b;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: inherit;
@@ -550,7 +566,7 @@ defineExpose({ apply })
   border-radius: 9px;
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   resize: vertical;
   min-height: 240px;
@@ -563,11 +579,11 @@ defineExpose({ apply })
   align-items: center;
   gap: 8px;
   margin-top: 10px;
-  color: #8a95a4;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .library-prompt-footer .text-button {
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-prompt-footer .overlong {
   color: #b46435;
@@ -578,8 +594,8 @@ defineExpose({ apply })
   align-items: center;
   gap: 7px 12px;
   overflow-wrap: anywhere;
-  font-size: 10px;
-  color: #8390a2;
+  font-size: 12px;
+  color: var(--muted);
 }
 .library-attribution a {
   display: inline-flex;
@@ -593,12 +609,12 @@ defineExpose({ apply })
 }
 .library-attribution small {
   flex-basis: 100%;
-  font-size: 9px;
+  font-size: 11px;
 }
 .library-feedback {
   padding: 10px 12px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
   color: #2f796b;
   background: #edf9f5;
@@ -634,7 +650,7 @@ defineExpose({ apply })
 }
 
 .library-reference-note {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
   color: var(--muted);
 }
@@ -642,8 +658,8 @@ defineExpose({ apply })
 .library-color-help mark {
   padding: 1px 3px;
   border-radius: 3px;
-  color: #174c99;
-  background: #e3edff;
+  color: #275565;
+  background: #eaf0f0;
   box-decoration-break: clone;
 }
 .library-prompt-text mark.reference,

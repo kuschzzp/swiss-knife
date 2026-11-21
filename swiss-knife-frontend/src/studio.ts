@@ -10,6 +10,7 @@ import { useDraft } from './features/generation/useDraft.ts'
 import { useJobs } from './features/generation/useJobs.ts'
 import { useCatalog } from './features/generation/useCatalog.ts'
 import { useLibraryBindings } from './features/generation/useLibraryBindings.ts'
+import { createToolDrafts } from './features/tools/toolDrafts.ts'
 
 export type AuthMode = 'login' | 'register'
 
@@ -19,6 +20,7 @@ export function createStudio() {
   const ready = ref(false)
   const authMode = ref<AuthMode | null>(null)
   const sessionError = ref('')
+  const toolDrafts = createToolDrafts()
   let sessionVersion = 0
   let lastQuotaRefresh = 0
   const { models, modelsError, modelsLoading, loadModels } = useCatalog(
@@ -53,6 +55,7 @@ export function createStudio() {
     models.value = []
     modelsLoading.value = false
     resetDraft()
+    toolDrafts.clear()
   }
 
   /** 读取会话并检测身份变化；版本号变动后，所有旧身份的异步结果均失效。 */
@@ -106,10 +109,7 @@ export function createStudio() {
     })
     sessionVersion += 1
     jobs.value = []
-    if (previous && previous !== session.value.user?.username) {
-      models.value = []
-      resetDraft()
-    }
+    if (previous && previous !== session.value.user?.username) clearPrivateState()
     lastQuotaRefresh = Date.now()
     authMode.value = null
     void Promise.allSettled([loadModels(), loadRecent()])
@@ -123,7 +123,7 @@ export function createStudio() {
     clearPrivateState()
   }
 
-  /** 已登录直接继续，否则打开前台登录弹窗并由调用方停止当前操作。 */
+  /** 已登录直接继续，否则由壳层进入认证页并由调用方停止当前操作。 */
   function requireAccount() {
     if (session.value.user) return true
     authMode.value = 'login'
@@ -146,6 +146,7 @@ export function createStudio() {
     ready,
     sessionError,
     authMode,
+    toolDrafts,
     jobs,
     models,
     modelsError,

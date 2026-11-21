@@ -99,7 +99,9 @@ class CatalogWrite(StrictInput):
     @field_validator("cover_url")
     @classmethod
     def valid_cover(cls, value):
-        """封面只使用远程 HTTPS 地址。"""
+        """封面使用 HTTPS 或服务端生成的模板示例入口，不接受任意本地路径。"""
+        if re.fullmatch(r"/api/templates/[1-9][0-9]*/example/", value):
+            return value
         return validate_web_url(value)
 
     @field_validator("source_url")

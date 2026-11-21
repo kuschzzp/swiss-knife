@@ -35,7 +35,7 @@ function diagnosticPath(path: string): string {
 /** 日志组件自身出错也不能中断请求错误处理或页面错误恢复。 */
 function emit(sink: DiagnosticSink, level: 'warn' | 'error', fields: object): void {
   try {
-    sink[level]('[折光]', fields)
+    sink[level]('[依墨]', fields)
   } catch {
     // 浏览器扩展可能替换 console；保持原业务异常的传播，不再递归写日志。
   }

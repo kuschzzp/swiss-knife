@@ -251,10 +251,11 @@ onBeforeUnmount(() => {
   min-height: 40px;
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--ink, #18181b);
-  background: #fff;
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  background: var(--white);
   font: inherit;
+  font-size: 14px;
   font-weight: 500;
   text-align: start;
   transition:
@@ -263,11 +264,11 @@ onBeforeUnmount(() => {
 }
 .studio-select-trigger:hover:not(:disabled),
 .studio-select-trigger[aria-expanded='true'] {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-tint);
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 .studio-select-trigger:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .studio-select-trigger > span {
@@ -279,7 +280,7 @@ onBeforeUnmount(() => {
   width: 16px;
   height: 16px;
   flex: none;
-  color: var(--muted, #71717a);
+  color: var(--muted);
   transition: transform 0.16s;
 }
 .studio-select-trigger[aria-expanded='true'] > svg {
@@ -295,10 +296,10 @@ onBeforeUnmount(() => {
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #fff;
-  color: var(--ink, #18181b);
-  box-shadow: 0 8px 32px rgb(24 24 27 / 10%);
+  border-radius: var(--control-radius);
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: var(--floating-shadow);
   list-style: none;
   animation: studio-select-enter 0.15s ease-out both;
 }
@@ -316,22 +317,22 @@ onBeforeUnmount(() => {
   gap: 6px;
   min-height: 38px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 .studio-select-option[data-active='true'] {
-  background: #f4f4f5;
+  background: var(--accent-tint);
 }
 .studio-select-option[aria-selected='true'] {
-  color: var(--blue);
-  font-weight: 700;
+  color: var(--accent);
+  font-weight: 600;
 }
 .studio-select-option[aria-disabled='true'] {
-  color: var(--muted, #71717a);
+  color: var(--muted);
   opacity: 0.65;
   cursor: default;
 }

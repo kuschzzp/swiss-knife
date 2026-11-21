@@ -8,6 +8,7 @@ from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.library.catalog import get_item
+from app.library.references import reference_metadata
 from app.providers.transport import _download_image, _http_url, _validate_image
 from app.providers.types import GeneratedImage
 
@@ -15,7 +16,7 @@ from app.providers.types import GeneratedImage
 def reference_image(db: Session, item_id: str, index: int) -> GeneratedImage:
     """仅用户明确添加时获取指定参考图；不接受客户端任意 URL，不下载整套图库。"""
     item = get_item(db, item_id)
-    references = item.reference_images or []
+    _, references = reference_metadata(item)
     if index < 0 or index >= len(references):
         raise HTTPException(404, "这张参考图不存在。")
     url = references[index].get("url")

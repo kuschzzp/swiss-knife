@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 配方列表与删除确认视图；不在组件内构造 API 路径或修改工作台草稿。 */
+import { toastInfo } from '../../../shared/toasts'
 import { IconBookmark, IconArrowRight, IconTrash } from '@tabler/icons-vue'
 import { useRecipes } from '../useRecipes'
 import type { LibraryRecipe } from '../types'
@@ -9,19 +12,17 @@ const emit = defineEmits<{ apply: [recipe: LibraryRecipe]; failed: [error: unkno
 const { rows, loading, error, removing, deleting, load, remove } = useRecipes((cause) =>
   emit('failed', cause),
 )
+
+useErrorToast(error)
 </script>
 <template>
   <section class="recipes-panel">
     <header>
-      <div>
-        <h2>我的创作配方</h2>
-        <p>保存提示词、画图设置和关联素材，下一次从熟悉的地方继续。</p>
-      </div>
       <button class="button secondary small" type="button" :disabled="loading" @click="load">
         刷新
       </button>
     </header>
-    <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
+
     <p v-if="loading" class="recipe-empty" role="status">正在读取配方…</p>
     <div v-else-if="!rows.length" class="recipe-empty">
       <IconBookmark />
@@ -50,12 +51,14 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
             >含 {{ item.reference_assets?.filter(Boolean).length || 1 }} 张参考素材</span
           >
         </div>
-        <p v-if="item.reference_missing" class="recipe-warning">
-          原参考素材已删除，套用后请重新选择。
-        </p>
-        <p v-else-if="item.requires_reference && !item.reference_asset" class="recipe-warning">
-          需要重新上传参考图。
-        </p>
+        <button
+          v-if="item.reference_missing || (item.requires_reference && !item.reference_asset)"
+          class="text-button"
+          type="button"
+          @click="toastInfo('原参考图未保存或已不可用，可以直接套用提示词，也可以重新上传参考图。')"
+        >
+          参考图说明
+        </button>
         <button
           class="button secondary"
           type="button"
@@ -84,15 +87,15 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
 }
 .recipes-panel > header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 18px;
 }
 .recipes-panel h2 {
-  font-size: 18px;
+  font-size: 20px;
 }
 .recipes-panel header p {
   margin-top: 7px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   line-height: 1.8;
 }
@@ -104,11 +107,11 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
 .recipe-grid article {
   display: flex;
   flex-direction: column;
-  gap: 17px;
+  gap: 20px;
   min-width: 0;
-  padding: 20px;
+  padding: 24px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 .recipe-heading {
@@ -134,14 +137,14 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
 .recipe-heading > .icon-button {
   width: 30px;
   min-height: 30px;
-  color: #a18f9b;
+  color: var(--muted);
 }
 .recipe-heading > .icon-button svg {
   width: 14px;
   height: 14px;
 }
 .recipe-excerpt {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
   color: var(--muted);
   display: -webkit-box;
@@ -153,8 +156,8 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-  font-size: 10px;
-  color: #7c8ca1;
+  font-size: 12px;
+  color: var(--muted);
 }
 .recipe-facts span {
   padding: 4px 6px;
@@ -166,7 +169,7 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
   justify-content: space-between;
 }
 .recipe-warning {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
   color: #967338;
 }
@@ -178,10 +181,10 @@ const { rows, loading, error, removing, deleting, load, remove } = useRecipes((c
   min-height: 260px;
   padding: 30px;
   text-align: center;
-  border: 1px dashed var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .recipe-empty > svg {
   width: 30px;

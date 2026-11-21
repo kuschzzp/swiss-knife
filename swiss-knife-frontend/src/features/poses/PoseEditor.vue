@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast, useInfoToast } from '../../shared/useErrorToast'
+
 /** 三维姿势工作区：预设、精确关节角度、镜像、构图、撤销和安全导入导出。 */
 import { computed, onUnmounted, reactive, ref } from 'vue'
 import {
@@ -143,7 +145,7 @@ function downloadDocument() {
   urls.add(url)
   const a = document.createElement('a')
   a.href = url
-  a.download = `折光-三维姿势-${state.presetId}.json`
+  a.download = `依墨-三维姿势-${state.presetId}.json`
   a.click()
   const timer = setTimeout(() => {
     URL.revokeObjectURL(url)
@@ -191,6 +193,9 @@ onUnmounted(() => {
   urls.forEach((url) => URL.revokeObjectURL(url))
 })
 defineExpose({ createFile, getSnapshot, description, currentName })
+
+useErrorToast(error)
+useInfoToast(notice)
 </script>
 <template>
   <div
@@ -448,8 +453,6 @@ defineExpose({ createFile, getSnapshot, description, currentName })
         </div>
       </aside>
     </div>
-    <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="inline-message" role="status">{{ notice }}</p>
   </div>
 </template>
 <style scoped>
@@ -477,7 +480,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   display: flex;
   padding: 3px;
   border-radius: 10px;
-  background: #f1f4f8;
+  background: #f0f3f3;
   gap: 2px;
 }
 .pose-mode-switch button {
@@ -489,13 +492,13 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   border: 0;
   border-radius: 8px;
   background: none;
-  color: #748196;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .pose-mode-switch button[aria-pressed='true'] {
   color: var(--blue);
   background: white;
-  box-shadow: 0 1px 4px #29374b12;
+  box-shadow: 0 1px 4px #1117190a;
 }
 .pose-history-tools {
   display: flex;
@@ -515,8 +518,8 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   margin-left: auto;
 }
 .pose-document-tools .text-button {
-  font-size: 10px;
-  color: #758399;
+  font-size: 12px;
+  color: var(--muted);
 }
 .pose-editor-layout {
   display: grid;
@@ -537,15 +540,15 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   margin-bottom: 12px;
 }
 .pose-section-heading h2 {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 650;
 }
 .pose-section-heading > span {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .pose-section-heading .text-button {
-  font-size: 9px;
+  font-size: 11px;
 }
 .pose-category-tabs {
   display: flex;
@@ -557,8 +560,8 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   border: 0;
   border-radius: 6px;
   background: none;
-  color: #7b8799;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 12px;
   padding: 5px 7px;
 }
 .pose-category-tabs button[aria-pressed='true'] {
@@ -582,25 +585,25 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   border-radius: 9px;
   background: white;
   text-align: left;
-  color: #6a788b;
+  color: #58686c;
 }
 .pose-preset:hover {
-  border-color: #adc9ed;
+  border-color: #b8cdce;
 }
 .pose-preset[aria-pressed='true'] {
-  border-color: #87baf5;
-  background: #f3f8ff;
+  border-color: #7b9c9f;
+  background: #eaf0f0;
   color: var(--blue);
 }
 .pose-preset-number {
   display: grid;
   place-items: center;
-  background: #f1f4f8;
+  background: #f0f3f3;
   width: 27px;
   height: 31px;
   border-radius: 6px;
-  font-size: 10px;
-  color: #91a1b6;
+  font-size: 12px;
+  color: var(--muted);
   flex: none;
 }
 .pose-preset-image {
@@ -616,7 +619,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
 }
 .pose-name-field > span {
   flex: none;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pose-name-field input {
@@ -627,7 +630,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   background: white;
   color: var(--ink);
   padding: 7px 8px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .pose-preset > span:nth-child(2) {
   display: grid;
@@ -635,12 +638,12 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   flex: 1;
 }
 .pose-preset strong {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 550;
 }
 .pose-preset small {
-  font-size: 9px;
-  color: #99a3b2;
+  font-size: 11px;
+  color: var(--muted);
 }
 .pose-preset-dot {
   width: 5px;
@@ -662,8 +665,8 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   font-size: 14px;
 }
 .pose-preview-heading > span {
-  font-size: 9px;
-  color: #91a1b4;
+  font-size: 11px;
+  color: var(--muted);
 }
 .pose-camera-tools {
   display: flex;
@@ -682,8 +685,8 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   border: 1px solid var(--line);
   border-radius: 6px;
   background: white;
-  color: #718096;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .pose-camera-tools .icon-button {
   width: 27px;
@@ -698,9 +701,9 @@ defineExpose({ createFile, getSnapshot, description, currentName })
 }
 .pose-interaction-hint {
   margin-top: 9px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.7;
-  color: #98a3b3;
+  color: var(--muted);
 }
 .pose-controls {
   display: flex;
@@ -718,8 +721,8 @@ defineExpose({ createFile, getSnapshot, description, currentName })
 .pose-slider {
   display: grid;
   gap: 7px;
-  font-size: 10px;
-  color: #67758b;
+  font-size: 12px;
+  color: #58686c;
 }
 .pose-slider > span {
   display: flex;
@@ -729,15 +732,15 @@ defineExpose({ createFile, getSnapshot, description, currentName })
 .pose-slider strong {
   margin-left: auto;
   font-weight: 450;
-  color: #91a0b3;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .pose-slider i {
   display: grid;
   place-items: center;
   font-style: normal;
-  font-size: 8px;
+  font-size: 10px;
   border-radius: 4px;
   width: 16px;
   height: 16px;
@@ -760,7 +763,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   cursor: pointer;
 }
 .pose-slider input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .pose-divider {
@@ -773,12 +776,12 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   gap: 6px;
 }
 .pose-display-options :deep(.studio-check) {
-  font-size: 10px;
+  font-size: 12px;
 }
 .pose-control-note {
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.8;
-  color: #98a3b3;
+  color: var(--muted);
 }
 @media (max-width: 1100px) {
   .pose-editor-layout {
@@ -828,7 +831,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
     flex: 0 0 122px;
   }
   .pose-preview-heading > span {
-    font-size: 8px;
+    font-size: 10px;
   }
   .pose-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -847,14 +850,14 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   }
   .pose-mode-switch button {
     padding: 6px 9px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .pose-camera-tools {
     align-items: flex-start;
   }
   .pose-camera-tools button:not(.icon-button) {
     padding: 6px;
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 /* 工作室模式使用真实可用高度：画布占剩余空间，长列表和设置独立滚动。 */
@@ -950,16 +953,16 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   border: 1px solid var(--line);
   border-radius: 8px;
   background: white;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .pose-workspace-tools button[aria-pressed='true'] {
   background: var(--blue-tint);
-  border-color: #adc9ed;
+  border-color: #b8cdce;
   color: var(--blue);
 }
 .pose-workspace-tools button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 /* 依据弹窗实际内容宽度切换，普通窗口与放大窗口可使用各自合适的面板布局。 */
@@ -1007,7 +1010,7 @@ defineExpose({ createFile, getSnapshot, description, currentName })
   .pose-editor-studio .pose-mode-switch button {
     min-height: 32px;
     padding: 6px 8px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .pose-editor-studio .pose-document-tools {
     gap: 12px;

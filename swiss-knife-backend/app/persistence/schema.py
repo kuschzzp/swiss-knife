@@ -13,11 +13,12 @@ from app.auth.passwords import hash_password, normalize_username
 from app.core.settings import Settings
 from app.library.models import LIBRARY_TABLES
 from app.library.sources import seed_sources
+from app.library.templates import sync_existing_templates
 from app.persistence.database import Base, build_engine
 from app.persistence.models import StudioPolicy, User
 from app.persistence.rebuild import discard_previous_catalog, discard_retired_content
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SCHEMA_LOCK = 828_623_134_625
 schema_revision = Table(
     "studio_schema_revision",
@@ -69,7 +70,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
         )
         if revision is None:
             Base.metadata.create_all(connection)
-        elif revision not in (1, 2, 3, 4, 5, 6, SCHEMA_VERSION):
+        elif revision not in (1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION):
             raise RuntimeError(
                 f"Unsupported studio schema revision {revision}; expected {SCHEMA_VERSION}."
             )
@@ -134,6 +135,13 @@ def bootstrap_database(engine, settings: Settings) -> None:
                         connection.exec_driver_sql(
                             f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
                         )
+        # 版本8只增加私人头像引用，不重建已有账号、任务或公共素材。
+        if revision is not None and revision < 8:
+            columns = {column["name"] for column in inspect(connection).get_columns("users")}
+            if "avatar_image" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE users ADD COLUMN avatar_image VARCHAR(37) NOT NULL DEFAULT ''"
+                )
         if revision is not None and revision != SCHEMA_VERSION:
             connection.execute(
                 update(schema_revision)
@@ -148,6 +156,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
                 discard_retired_content(db)
             initialize_admin(db, settings)
             seed_sources(db)
+            sync_existing_templates(db)
             db.flush()
         if revision is None:
             connection.execute(insert(schema_revision).values(id=1, version=SCHEMA_VERSION))

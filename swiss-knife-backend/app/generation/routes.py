@@ -27,6 +27,9 @@ from app.generation.deletion import delete_job
 from app.generation.queries import available_models, visible_jobs
 from app.generation.retry import retry_job
 from app.generation.submission import submit_job
+from app.library.catalog import visible_conditions
+from app.library.models import CatalogItem
+from app.library.templates import TEMPLATE_PREFIX
 from app.media.files import (
     MAX_REFERENCE_BYTES,
     MAX_REFERENCES,
@@ -122,9 +125,18 @@ def list_models(db: Session = Depends(get_db)):
 @router.get("/templates/", dependencies=[Depends(require_user)])
 def list_templates(db: Session = Depends(get_db)):
     """返回启用的旧模板；这里只暴露示例图 API 地址，不暴露私有文件名路径。"""
+    visible_ids = {
+        int(identifier.removeprefix(TEMPLATE_PREFIX))
+        for identifier in db.scalars(
+            select(CatalogItem.id).where(
+                *visible_conditions(), CatalogItem.id.startswith(TEMPLATE_PREFIX)
+            )
+        )
+        if identifier.removeprefix(TEMPLATE_PREFIX).isdigit()
+    }
     templates = db.scalars(
         select(PromptTemplate)
-        .where(PromptTemplate.enabled.is_(True))
+        .where(PromptTemplate.enabled.is_(True), PromptTemplate.id.in_(visible_ids))
         .order_by(PromptTemplate.order, PromptTemplate.id)
     )
     return [

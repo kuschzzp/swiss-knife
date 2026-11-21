@@ -257,3 +257,44 @@ test('提交等待期间切换账号，响应不进入新账号任务缓存且�
   assert.deepEqual(navigated, [])
   assert.equal(submission.busy.value, false)
 })
+
+test('建议使用参考图的案例可以只套用提示词，保留当前模型且提交纯文生图', async (context) => {
+  mockDocument(context)
+  const { studio, error, submission } = submissionHarness()
+  studio.models.value = [{ ...model(1), supports_reference: false }, model(2)]
+  studio.selectModel('1')
+  studio.applyInspiration(
+    {
+      id: 'real-material',
+      title: '真实素材',
+      description: '',
+      category: '人像',
+      tags: [],
+      prompt: '日落中的人物肖像',
+      fields: [],
+      requires_reference: true,
+      cover_url: 'https://example.com/result.png',
+      cover_kind: 'example',
+      source_name: '测试',
+      source_url: '',
+      author: '',
+      license: '',
+      favorite: false,
+    },
+    {},
+    'replace',
+  )
+  assert.equal(studio.draft.model, '1')
+  assert.equal(studio.draft.templateRequiresReference, true)
+  studio.draft.requiredReferenceCount = 2
+  context.mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+    const data = init?.body as FormData
+    assert.equal(data.get('prompt'), '日落中的人物肖像')
+    assert.equal(data.get('model'), '1')
+    assert.equal(data.getAll('references').length, 0)
+    return json(job('prompt-only-job'))
+  })
+  await submission.submit()
+  assert.equal(error.value, '')
+  assert.equal(studio.jobs.value[0].id, 'prompt-only-job')
+})

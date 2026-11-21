@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /**
  * 七日生成记录页面：路由保存分页，应用任务缓存提供轮询后的最新状态。
  * 页面只保存当前页任务ID，避免额外维护一份会与轮询结果不同步的任务副本。
@@ -160,26 +162,27 @@ function view(job: Job, image: JobImage) {
 function changePage(number: number) {
   return { name: 'history', query: number === 1 ? {} : { page: number } }
 }
+
+useErrorToast(imageEditError)
+useErrorToast(error)
 </script>
 
 <template>
-  <section class="content-page page-section" aria-labelledby="history-title">
-    <h1 id="history-title" class="sr-only">生成记录</h1>
-    <div ref="toolbar" class="page-toolbar" role="group" aria-label="生成记录操作" tabindex="-1">
-      <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留7天</span>
-      <button
-        class="button secondary"
-        type="button"
-        :disabled="busy || !session.user"
-        @click="refresh++"
-      >
-        <IconRefresh aria-hidden="true" />刷新
-      </button>
-    </div>
-
-    <p v-if="imageEditError && !pendingEdit" class="inline-message error" role="alert">
-      {{ imageEditError }}
-    </p>
+  <section class="content-page page-section history-page" aria-labelledby="history-title">
+    <header class="history-page-heading">
+      <h1 class="sr-only" id="history-title">生成记录</h1>
+      <div ref="toolbar" class="page-toolbar" role="group" aria-label="生成记录操作" tabindex="-1">
+        <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留7天</span>
+        <button
+          class="button secondary"
+          type="button"
+          :disabled="busy || !session.user"
+          @click="refresh++"
+        >
+          <IconRefresh aria-hidden="true" />刷新
+        </button>
+      </div>
+    </header>
 
     <div v-if="!ready || busy" class="page-state" role="status">
       <IconLoader2 class="spinner" /> 正在加载生成记录
@@ -189,8 +192,8 @@ function changePage(number: number) {
       <p>登录后查看你的生成记录。</p>
       <button class="button outline" type="button" @click="requireAccount">登录</button>
     </div>
-    <div v-else-if="error" class="page-state" role="alert">
-      {{ error }} <button class="button outline" type="button" @click="refresh++">重新加载</button>
+    <div v-else-if="error" class="page-state">
+      <button class="button outline" type="button" @click="refresh++">重新加载</button>
     </div>
     <div v-else-if="!rows.length" class="page-state">
       <IconHistory aria-hidden="true" />
@@ -237,7 +240,6 @@ function changePage(number: number) {
                 v-if="item.status === 'failed' || item.status === 'uncertain'"
                 :error="item.error"
               />
-              <p v-else-if="item.error" class="muted history-error">{{ item.error }}</p>
             </div>
             <div class="history-actions">
               <button
@@ -254,7 +256,14 @@ function changePage(number: number) {
                 />
               </button>
               <button class="button quiet small" type="button" @click="reuse(item)">
-                <IconCopy /> 复用提示词
+                <IconRefresh
+                  v-if="item.status === 'failed' || item.status === 'uncertain'"
+                /><IconCopy v-else />
+                {{
+                  item.status === 'failed' || item.status === 'uncertain'
+                    ? '重新创作'
+                    : '复用提示词'
+                }}
               </button>
               <button
                 v-if="item.images.length"

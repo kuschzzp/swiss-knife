@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /** 管理员任务详情的只读弹窗；离开页面后忽略未完成请求，并恢复原触发器焦点。 */
 import { onMounted, onUnmounted, ref } from 'vue'
 import {
@@ -57,6 +59,8 @@ onUnmounted(() => {
   dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
+
+useErrorToast(error)
 </script>
 
 <template>
@@ -85,10 +89,7 @@ onUnmounted(() => {
         </button>
       </header>
       <div class="admin-dialog-body">
-        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
-          {{ error }}
-        </p>
-        <div v-if="loading" class="admin-loading">
+        <div v-if="loading" class="admin-loading" role="status">
           <IconLoader2 class="admin-spin" /> 正在读取详情
         </div>
         <template v-else-if="record">
@@ -202,19 +203,9 @@ onUnmounted(() => {
             </div>
           </section>
           <JobFailureReason
-            v-if="record.status === 'failed' || record.status === 'uncertain'"
+            v-if="record.error || record.status === 'failed' || record.status === 'uncertain'"
             :error="record.error"
           />
-          <div
-            v-else-if="record.error"
-            class="admin-feedback"
-            :class="
-              record.status === 'succeeded' ? 'admin-feedback-success' : 'admin-feedback-error'
-            "
-            role="status"
-          >
-            {{ record.error }}
-          </div>
           <section class="admin-task-prompt">
             <header>
               <h3>完整提示词</h3>
@@ -222,6 +213,7 @@ onUnmounted(() => {
                 <IconCopy /> {{ copied ? '已复制' : '复制提示词' }}
               </button>
             </header>
+            <p v-if="copied" class="admin-copy-status" role="status">提示词已复制到剪贴板。</p>
             <MarkdownContent :content="record.prompt" />
           </section>
         </template>

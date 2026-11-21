@@ -63,10 +63,10 @@ onUnmounted(() => {
   max-height: calc(100dvh - 36px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 12px;
   color: var(--ink);
   background: #fff;
-  box-shadow: 0 24px 90px #182b471c;
+  box-shadow: 0 24px 90px #11171916;
   overflow: hidden;
 }
 .library-dialog[open] {
@@ -81,10 +81,10 @@ onUnmounted(() => {
   width: calc(100vw - 16px);
   height: calc(100dvh - 16px);
   max-height: calc(100dvh - 16px);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .library-dialog::backdrop {
-  background: #18253655;
+  background: #11171955;
   backdrop-filter: blur(3px);
 }
 .library-dialog-header {
@@ -99,7 +99,7 @@ onUnmounted(() => {
 }
 .library-dialog-header h2 {
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .library-dialog-header button {
@@ -141,7 +141,7 @@ onUnmounted(() => {
   .library-dialog-wide {
     width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
-    border-radius: 18px;
+    border-radius: 12px;
   }
   .library-dialog-header {
     padding: 13px 16px;

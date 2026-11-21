@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 原图编辑会建立新的修改草稿，已有输入须明确确认后才替换。 */
 import LibraryDialog from '../library/components/LibraryDialog.vue'
-defineProps<{ busy: boolean; error: string }>()
+const feedbackProps = defineProps<{ busy: boolean; error: string }>()
 defineEmits<{ close: []; confirm: [] }>()
+
+useErrorToast(() => feedbackProps.error)
 </script>
 
 <template>
   <LibraryDialog title="用这张图片开始编辑？" @close="$emit('close')">
     <div class="edit-confirm-body">
       <p>将清空当前提示词并添加编辑原图，已有参考图会保留。</p>
-      <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
     </div>
     <template #footer>
       <button class="button secondary" type="button" @click="$emit('close')">取消</button>
@@ -23,8 +26,8 @@ defineEmits<{ close: []; confirm: [] }>()
 <style scoped>
 .edit-confirm-body {
   padding: 22px;
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 14px;
   line-height: 1.8;
 }
 </style>

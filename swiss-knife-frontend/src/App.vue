@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from './shared/useErrorToast'
+
 /**
  * 应用壳层：创建唯一的工作室上下文，协调前台导航、账号菜单与后台入口。
  * 响应式导航、定时轮询和全局事件只在此安装，并在卸载时成对释放。
@@ -6,12 +8,9 @@
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  IconAperture,
   IconArrowsDiagonal,
   IconHistory,
-  IconLayersIntersect,
   IconMenu2,
-  IconLogout,
   IconPhoto,
   IconSettings,
   IconSparkles,
@@ -20,7 +19,8 @@ import {
   IconWalk,
   IconBookmark,
 } from '@tabler/icons-vue'
-import AuthDialog from './components/AuthDialog.vue'
+import AccountMenu from './components/AccountMenu.vue'
+import BrandLogo from './components/BrandLogo.vue'
 import ToastMessages from './components/ToastMessages.vue'
 import { createStudio, studioKey } from './studio'
 
@@ -28,7 +28,7 @@ const route = useRoute()
 const router = useRouter()
 const studio = createStudio()
 provide(studioKey, studio)
-const { session, sessionError, ready, authMode, initialize, signOut, pollJobs } = studio
+const { session, sessionError, ready, authMode, initialize, pollJobs } = studio
 const mobileNav = ref(false)
 const railCollapsed = ref(false)
 const narrowScreen = ref(false)
@@ -62,16 +62,11 @@ function trapNavigation(event: KeyboardEvent) {
 const mainContent = ref<HTMLElement | null>(null)
 const navToggle = ref<HTMLButtonElement | null>(null)
 const navClose = ref<HTMLButtonElement | null>(null)
-const logoutError = ref('')
-const logoutBusy = ref(false)
-const accountMenu = ref<HTMLElement | null>(null)
-const openedMenu = ref<'account' | null>(null)
 const quota = computed(() => session.value.quota)
 const studioNavigation = [
   { label: '图片生成', route: 'workspace', icon: IconPhoto },
   { label: '灵感素材', route: 'library', icon: IconBookmark },
   { label: '姿势参考', route: 'poses', icon: IconWalk },
-  { label: '提示词模板', route: 'templates', icon: IconLayersIntersect },
   { label: '生成记录', route: 'history', icon: IconHistory },
 ]
 const toolsNavigation = [
@@ -79,24 +74,6 @@ const toolsNavigation = [
   { label: '图片放大', route: 'upscale', icon: IconArrowsDiagonal },
   { label: '图片增强', route: 'enhance', icon: IconSparkles },
 ]
-
-function toggleMenu(menu: 'account') {
-  openedMenu.value = openedMenu.value === menu ? null : menu
-}
-
-function closeMenu(focus = false) {
-  const menu = accountMenu.value
-  if (!openedMenu.value) return
-  openedMenu.value = null
-  if (focus) menu?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
-}
-
-function dismissMenus(event: PointerEvent) {
-  const target = event.target
-  if (!(target instanceof Node)) return
-  const menu = accountMenu.value
-  if (openedMenu.value && !menu?.contains(target)) closeMenu()
-}
 
 // 全站只创建一个轮询时钟；各页面从同一任务缓存读取状态。
 let timer: number | undefined
@@ -107,24 +84,32 @@ onMounted(() => {
   void initialize()
   timer = window.setInterval(() => void pollJobs(), 3000)
   document.addEventListener('visibilitychange', pollJobs)
-  document.addEventListener('pointerdown', dismissMenus)
 })
 onUnmounted(() => {
   mediaQuery?.removeEventListener('change', resizeNavigation)
   document.body.style.overflow = ''
   window.clearInterval(timer)
   document.removeEventListener('visibilitychange', pollJobs)
-  document.removeEventListener('pointerdown', dismissMenus)
 })
 
 watch(
   () => route.fullPath,
   () => {
     mobileNav.value = false
-    closeMenu()
     if (route.meta.admin) authMode.value = null
   },
 )
+// 所有旧入口仍可设置 authMode；由壳层统一进入完整认证页并保留返回地址和草稿。
+watch(authMode, async (mode) => {
+  if (!mode) return
+  authMode.value = null
+  if (route.meta.admin) return
+  const redirect = route.meta.auth ? route.query.redirect : route.fullPath
+  await router.push({
+    name: mode,
+    query: { redirect: typeof redirect === 'string' ? redirect : '/create' },
+  })
+})
 watch(mobileNav, async (open) => {
   document.body.style.overflow = open ? 'hidden' : ''
   await nextTick()
@@ -132,22 +117,11 @@ watch(mobileNav, async (open) => {
   else navToggle.value?.focus()
 })
 
-async function logout() {
-  logoutBusy.value = true
-  logoutError.value = ''
-  try {
-    await signOut()
-    await router.push({ name: 'workspace' })
-  } catch (error) {
-    logoutError.value = (error as Error).message
-  } finally {
-    logoutBusy.value = false
-  }
-}
+useErrorToast(sessionError)
 </script>
 
 <template>
-  <RouterView v-if="route.meta.admin" />
+  <RouterView v-if="route.meta.admin || route.meta.auth" />
   <div v-else class="app-shell" :class="{ 'nav-collapsed': railCollapsed }">
     <a href="#main-content" class="skip-link" @click.prevent="mainContent?.focus()">跳到主要内容</a>
     <header class="topbar" :inert="mobileNav">
@@ -166,10 +140,13 @@ async function logout() {
           >
             <IconMenu2 />
           </button>
-          <RouterLink :to="{ name: 'workspace' }" class="brand-link" aria-label="折光，前往图片生成"
-            ><span class="brand-icon"><IconAperture aria-hidden="true" /></span>折光</RouterLink
+          <RouterLink
+            :to="{ name: 'workspace' }"
+            class="mobile-topbar-brand"
+            aria-label="依墨，前往图片生成"
           >
-          <span class="brand-edition">图像工作室</span>
+            <BrandLogo />
+          </RouterLink>
         </div>
         <div class="topbar-account">
           <template v-if="session.user">
@@ -181,46 +158,7 @@ async function logout() {
                 ><span>/ {{ quota.limit }}</span></template
               ></span
             >
-            <div ref="accountMenu" class="header-menu" @keydown.esc.prevent="closeMenu(true)">
-              <button
-                class="avatar-button"
-                type="button"
-                :aria-label="`账号菜单，${session.user.username}`"
-                :aria-expanded="openedMenu === 'account'"
-                aria-controls="studio-account-menu"
-                @click="toggleMenu('account')"
-              >
-                <span aria-hidden="true">{{
-                  session.user.username.slice(0, 1).toUpperCase()
-                }}</span>
-              </button>
-              <Transition name="panel-reveal"
-                ><div
-                  v-show="openedMenu === 'account'"
-                  id="studio-account-menu"
-                  class="header-popover account-popover"
-                >
-                  <p class="account-name">{{ session.user.username }}</p>
-                  <RouterLink
-                    v-if="session.user.is_superuser"
-                    class="account-action nav-link"
-                    :to="{ name: 'admin' }"
-                    ><IconSettings />管理后台</RouterLink
-                  >
-                  <button
-                    class="account-action nav-link"
-                    type="button"
-                    :disabled="logoutBusy"
-                    @click="logout"
-                  >
-                    <IconLogout />{{ logoutBusy ? '正在退出…' : '退出登录' }}
-                  </button>
-                  <p v-if="logoutError" class="inline-message error" role="alert">
-                    {{ logoutError }}
-                  </p>
-                </div></Transition
-              >
-            </div>
+            <AccountMenu />
           </template>
           <template v-else
             ><button
@@ -261,12 +199,17 @@ async function logout() {
       @keydown.esc="mobileNav = false"
       @keydown="trapNavigation"
     >
-      <div class="mobile-brand">
-        <span class="brand-link"
-          ><span class="brand-icon"><IconAperture /></span>折光</span
-        ><button
+      <div class="rail-brand">
+        <RouterLink
+          :to="{ name: 'workspace' }"
+          aria-label="依墨，前往图片生成"
+          @click="mobileNav = false"
+        >
+          <BrandLogo :compact="railCollapsed && !narrowScreen" />
+        </RouterLink>
+        <button
           ref="navClose"
-          class="icon-button"
+          class="icon-button mobile-nav-close"
           type="button"
           aria-label="关闭导航"
           @click="mobileNav = false"
@@ -314,15 +257,13 @@ async function logout() {
       </div>
     </aside>
     <main id="main-content" ref="mainContent" class="app-main" tabindex="-1" :inert="mobileNav">
-      <div v-if="sessionError" class="global-error inline-message error" role="alert">
-        {{ sessionError
-        }}<button class="text-button" type="button" @click="initialize">重新连接</button>
+      <div v-if="sessionError" class="feedback-actions">
+        <button class="text-button" type="button" @click="initialize">重新连接</button>
       </div>
       <RouterView v-slot="{ Component }"
         ><component :is="Component" :key="String(route.name)"
       /></RouterView>
     </main>
   </div>
-  <AuthDialog v-if="!route.meta.admin" />
   <ToastMessages />
 </template>

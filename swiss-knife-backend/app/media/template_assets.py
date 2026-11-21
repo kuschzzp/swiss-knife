@@ -16,6 +16,8 @@ from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_user
+from app.library.models import CatalogItem
+from app.library.templates import TEMPLATE_PREFIX
 from app.media.files import read_reference, write_private_file
 from app.persistence.database import get_db
 from app.persistence.models import PromptTemplate, User
@@ -70,6 +72,14 @@ def template_example(
     """登录后读取模板示例；停用模板仅管理员可访问，缺失文件统一返回 404。"""
     template = db.get(PromptTemplate, template_id)
     if template is None or (not template.enabled and not user.is_superuser):
+        raise HTTPException(404, "模板示例图不存在。")
+    # 隐藏素材后普通用户不能通过旧模板示例直链绕过可见性。
+    mirror = db.get(CatalogItem, f"{TEMPLATE_PREFIX}{template_id}")
+    if (
+        not user.is_superuser
+        and mirror is not None
+        and (mirror.status != "published" or not mirror.available)
+    ):
         raise HTTPException(404, "模板示例图不存在。")
     path = example_path(request.app.state.settings.media_root, template.example_image)
     if path is None or not path.is_file():

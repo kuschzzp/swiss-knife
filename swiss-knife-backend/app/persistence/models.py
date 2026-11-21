@@ -41,6 +41,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(150))
     username_key: Mapped[str] = mapped_column(String(450), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    avatar_image: Mapped[str] = mapped_column(String(37), default="", server_default="")
     is_superuser: Mapped[bool] = mapped_column(default=False)
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)

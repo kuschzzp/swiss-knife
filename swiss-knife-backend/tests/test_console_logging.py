@@ -1,6 +1,7 @@
 """控制台日志契约：关联编号、异常传播、并发隔离、脱敏与配置可重复初始化。"""
 
 import asyncio
+import io
 import json
 import logging
 import os
@@ -13,8 +14,16 @@ import httpx
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
-from app.core.logging import ConsoleFormatter, log_context, log_event, logging_config
+from app.core.configuration import configuration_error_fields
+from app.core.logging import (
+    ConsoleFormatter,
+    console_uses_color,
+    log_context,
+    log_event,
+    logging_config,
+)
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.settings import Settings
 from main import create_app
@@ -256,3 +265,74 @@ def test_request_cancellation_is_logged_without_swallowing_cancellation(caplog):
         record for record in caplog.records if getattr(record, "event", "") == "request.cancelled"
     )
     assert record.fields["status"] == 499 and not record.fields["response_started"]
+
+
+@pytest.mark.parametrize(
+    ("level", "escape"),
+    [
+        (logging.DEBUG, "\033[36m"),
+        (logging.INFO, "\033[32m"),
+        (logging.WARNING, "\033[33m"),
+        (logging.ERROR, "\033[31m"),
+        (logging.CRITICAL, "\033[1;35m"),
+    ],
+)
+def test_color_only_changes_level_label_and_preserves_safe_text(level, escape):
+    """颜色不能破坏列对齐、编号、脱敏或正文，标签结束必须立即复位。"""
+    record = logging.LogRecord("app.color", level, __file__, 1, "保存 " + PRIVATE, (), None)
+    record.log_context = {"request_id": "color-request"}
+    plain = ConsoleFormatter(sensitive_values=(PRIVATE,)).format(record)
+    colored = ConsoleFormatter(use_color=True, sensitive_values=(PRIVATE,)).format(record)
+    assert f"{escape}{record.levelname:<7}\033[0m [web] color-request" in colored
+    assert re.sub(r"\033\[[0-9;]*m", "", colored) == plain
+    assert PRIVATE not in colored
+    assert colored.count("\033[") == 2
+
+
+@pytest.mark.parametrize(
+    ("mode", "tty", "hosted", "term", "no_color", "expected"),
+    [
+        ("auto", True, None, "xterm", None, True),
+        ("auto", False, None, "xterm", None, False),
+        ("auto", False, "1", "dumb", None, True),
+        ("auto", True, "1", "xterm", "1", False),
+        ("auto", True, None, "dumb", None, False),
+        ("always", False, None, "dumb", "1", True),
+        ("never", True, "1", "xterm", None, False),
+    ],
+)
+def test_color_mode_detects_terminal_ide_and_overrides(
+    monkeypatch, mode, tty, hosted, term, no_color, expected
+):
+    """普通管道默认无色；PyCharm 可识别，显式颜色模式优先于自动环境判断。"""
+    stream = io.StringIO()
+    stream.isatty = lambda: tty
+    monkeypatch.setattr(sys, "stdout", stream)
+    for key, value in {"PYCHARM_HOSTED": hosted, "TERM": term, "NO_COLOR": no_color}.items():
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    assert console_uses_color(mode) is expected
+    config = logging_config(color=mode)
+    assert config["formatters"]["console"]["use_color"] is expected
+
+
+def test_json_never_contains_color_even_when_forced():
+    record = logging.LogRecord("app.color", logging.ERROR, __file__, 1, "请求失败", (), None)
+    output = ConsoleFormatter(log_format="json", use_color=True).format(record)
+    assert json.loads(output)["level"] == "ERROR"
+    assert "\033" not in output and "\\u001b" not in output
+    assert (
+        logging_config(log_format="json", color="always")["formatters"]["console"]["use_color"]
+        is False
+    )
+
+
+def test_color_setting_normalizes_and_reports_invalid_mode_safely():
+    assert Settings(_env_file=None, log_color=" ALWAYS ").log_color == "always"
+    with pytest.raises(ValidationError) as raised:
+        Settings(_env_file=None, log_color=PRIVATE)
+    fields = configuration_error_fields(raised.value)
+    assert fields["invalid_field"] == "STUDIO_LOG_COLOR"
+    assert PRIVATE not in json.dumps(fields)

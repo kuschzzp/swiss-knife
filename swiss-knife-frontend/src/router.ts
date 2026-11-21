@@ -4,7 +4,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import WorkspaceView from './views/WorkspaceView.vue'
 import HistoryView from './views/HistoryView.vue'
-import TemplatesView from './views/TemplatesView.vue'
 import ToolView from './views/ToolView.vue'
 
 import { operations } from './features/tools/operations'
@@ -16,11 +15,25 @@ export type { Operation } from './features/tools/operations'
 const AdminAccess = () => import('./views/AdminAccess.vue')
 const LibraryView = () => import('./views/LibraryView.vue')
 const PosesView = () => import('./views/PosesView.vue')
+const AuthView = () => import('./views/AuthView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: { name: 'workspace' } },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: () => import('./views/ProfileView.vue'),
+      meta: { title: '个人中心' },
+    },
+    { path: '/login', name: 'login', component: AuthView, meta: { title: '登录', auth: true } },
+    {
+      path: '/register',
+      name: 'register',
+      component: AuthView,
+      meta: { title: '注册', auth: true },
+    },
     {
       path: '/create/:id?',
       name: 'workspace',
@@ -30,7 +43,7 @@ const router = createRouter({
     {
       path: '/templates',
       name: 'templates',
-      component: TemplatesView,
+      redirect: { name: 'library' },
       meta: { title: '提示词模板' },
     },
     { path: '/library', name: 'library', component: LibraryView, meta: { title: '灵感素材' } },
@@ -60,7 +73,7 @@ const router = createRouter({
 })
 
 router.afterEach((route) => {
-  document.title = `${route.meta.title || '图片生成'} · 折光`
+  document.title = `${route.meta.title || '图片生成'} · 依墨`
 })
 
 export default router

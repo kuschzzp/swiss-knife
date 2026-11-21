@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 图库只展示预设和私人姿势；进入编辑器必须由明确的新增、编辑或复制动作触发。 */
 import { computed, ref } from 'vue'
 import { IconPlus, IconCopy, IconEdit, IconArrowRight } from '@tabler/icons-vue'
@@ -8,7 +10,7 @@ import { editablePose } from './service'
 import type { PersonalPose } from './service'
 import type { PoseState } from './types'
 
-defineProps<{
+const feedbackProps = defineProps<{
   personal: PersonalPose[]
   loading: boolean
   error: string
@@ -30,13 +32,13 @@ const shown = computed(() =>
   presets.filter((preset) => !category.value || preset.category === category.value),
 )
 const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
+
+useErrorToast(() => feedbackProps.error)
 </script>
 <template>
   <div class="pose-gallery">
     <header class="pose-gallery-heading">
-      <div>
-        <h1>姿势图库</h1>
-      </div>
+      <h1 class="sr-only">姿势参考</h1>
       <button class="button primary" type="button" :disabled="busy" @click="emit('create')">
         <IconPlus />新增姿势
       </button>
@@ -112,8 +114,7 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
       <span class="spinner"></span>
       <p>正在加载我的姿势…</p>
     </div>
-    <div v-else-if="error" class="pose-gallery-empty" role="alert">
-      <p>{{ error }}</p>
+    <div v-else-if="error" class="pose-gallery-empty">
       <button class="button secondary" type="button" @click="emit('reload')">重新加载</button>
     </div>
     <div v-else-if="!personal.length" class="pose-gallery-empty">
@@ -176,18 +177,26 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
 <style scoped>
 .pose-gallery {
   display: grid;
-  gap: 22px;
+  gap: 28px;
+  min-width: 0;
 }
 .pose-gallery-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 24px;
 }
 .pose-gallery-heading h1 {
-  font-size: 23px;
-  letter-spacing: -0.6px;
+  font-size: clamp(26px, 2.5vw, 30px);
+  letter-spacing: -0.045em;
   font-weight: 650;
+  line-height: 1.3;
+}
+.pose-gallery-heading p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
 }
 .pose-gallery-heading > .button {
   flex: none;
@@ -197,9 +206,8 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 18px;
   border-bottom: 1px solid var(--line);
-  padding-bottom: 14px;
 }
 .pose-gallery-tabs,
 .pose-gallery-filters {
@@ -207,51 +215,68 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
   gap: 6px;
   flex-wrap: wrap;
 }
+.pose-gallery-tabs {
+  gap: 28px;
+}
 .pose-gallery-tabs button,
 .pose-gallery-filters button {
   border: 0;
   background: transparent;
   color: var(--muted);
   min-height: 36px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 .pose-gallery-tabs button {
-  font-weight: 600;
-  font-size: 13px;
+  padding: 0 0 15px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 550;
+  font-size: 14px;
 }
 .pose-gallery-tabs span {
   margin-left: 5px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 450;
+  color: var(--muted);
 }
-.pose-gallery-tabs button[aria-pressed='true'],
+.pose-gallery-tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+.pose-gallery-filters {
+  padding-bottom: 10px;
+}
 .pose-gallery-filters button[aria-pressed='true'] {
-  background: var(--blue-tint);
-  color: var(--blue);
+  background: #eaf0f0;
+  color: #275565;
 }
 .pose-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 30px 22px;
 }
 .pose-gallery-card {
   min-width: 0;
   overflow: hidden;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  background: white;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
 }
 .pose-gallery-preview {
   display: block;
   width: 100%;
   padding: 0;
-  border: 0;
-  border-radius: 9px;
+  border: 1px solid #e7ebeb;
+  border-radius: 10px;
   overflow: hidden;
-  background: #f1f4f8;
+  background: #f0f3f3;
+  transition: border-color 0.2s;
+}
+.pose-gallery-preview:hover {
+  border-color: #a3b7bc;
 }
 .pose-gallery-preview :deep(.pose-thumbnail) {
   aspect-ratio: 6 / 7;
@@ -260,122 +285,130 @@ const categories = ['', '站姿', '坐跪', '手臂', '动态', '伸展']
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin: 14px 5px 8px;
+  gap: 10px;
+  margin: 16px 0 8px;
 }
 .pose-gallery-card-info h2 {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 550;
   overflow-wrap: anywhere;
+  line-height: 1.6;
 }
 .pose-gallery-card-info > span {
   flex: none;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .pose-gallery-description {
-  min-height: 35px;
-  margin: 0 5px 13px;
-  font-size: 10px;
-  line-height: 1.7;
+  min-height: 44px;
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.8;
   color: var(--muted);
 }
 .pose-gallery-card-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .pose-gallery-card-actions .button {
   flex: 1;
   min-width: 0;
-  min-height: 35px;
+  min-height: 36px;
   gap: 5px;
-  padding: 7px 5px;
-  font-size: 10px;
+  padding: 7px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.pose-gallery-card-actions .button:last-child {
+  color: #275565;
+  background: #eaf0f0;
+  border-color: transparent;
 }
 .pose-gallery-card-actions svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 .pose-gallery-empty {
   display: flex;
-  min-height: 300px;
+  min-height: 340px;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   gap: 16px;
   text-align: center;
-  padding: 30px 15px;
+  padding: 32px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
 }
 .pose-gallery-empty h2 {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 550;
 }
 .pose-gallery-empty p {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
   color: var(--muted);
 }
 .pose-gallery button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 @media (max-width: 620px) {
   .pose-gallery {
-    gap: 17px;
+    gap: 22px;
   }
   .pose-gallery-heading {
     align-items: flex-start;
-  }
-  .pose-gallery-heading h1 {
-    font-size: 20px;
+    gap: 14px;
   }
   .pose-gallery-heading .button {
     min-height: 40px;
     padding-inline: 10px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .pose-gallery-navigation {
-    gap: 10px;
+    gap: 14px;
   }
   .pose-gallery-filters {
     width: 100%;
-    gap: 3px;
+    gap: 4px;
   }
   .pose-gallery-filters button {
     flex: 1;
-    padding-inline: 5px;
-    font-size: 11px;
+    padding-inline: 6px;
+    font-size: 12px;
   }
   .pose-gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .pose-gallery-card {
-    border-radius: 12px;
-    padding: 6px;
+    gap: 24px 14px;
   }
   .pose-gallery-card-info {
     flex-wrap: wrap;
     gap: 4px;
-    margin-inline: 3px;
+    margin-top: 12px;
   }
   .pose-gallery-card-info h2 {
-    font-size: 12px;
+    font-size: 14px;
   }
   .pose-gallery-description {
-    font-size: 9px;
-    margin-inline: 3px;
+    font-size: 11px;
   }
   .pose-gallery-card-actions {
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 6px;
   }
   .pose-gallery-card-actions .button {
     min-height: 38px;
-    font-size: 9px;
+    font-size: 11px;
   }
   .pose-card-use {
     flex-basis: 100% !important;
+  }
+}
+@media (max-width: 360px) {
+  .pose-gallery-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

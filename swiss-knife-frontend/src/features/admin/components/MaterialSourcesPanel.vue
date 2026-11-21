@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { toastError } from '../../../shared/toasts'
+
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 来源管理复用现有对话框、选择控件与删除确认，不引入另一套浮层。 */
 import { useId } from 'vue'
 import { IconPlus, IconRefresh, IconPencil, IconTrash, IconExternalLink } from '@tabler/icons-vue'
@@ -34,6 +38,8 @@ function confirmRemove(item: MaterialSource) {
   error.value = ''
   removing.value = item
 }
+
+useErrorToast(error)
 </script>
 <template>
   <section class="material-sources">
@@ -53,13 +59,7 @@ function confirmRemove(item: MaterialSource) {
         </button>
       </div>
     </header>
-    <p
-      v-if="error && !editor && !removing"
-      class="admin-feedback admin-feedback-error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
+
     <div v-if="loading && !sources.length" class="admin-loading" role="status">正在读取来源…</div>
     <div v-else-if="!sources.length" class="admin-panel admin-empty">还没有订阅来源。</div>
     <article v-for="item in sources" :key="item.id" class="admin-panel material-source-card">
@@ -73,6 +73,14 @@ function confirmRemove(item: MaterialSource) {
         <span class="admin-badge" :data-state="item.enabled ? 'succeeded' : 'failed'">{{
           item.enabled ? '已启用' : '已关闭'
         }}</span>
+        <button
+          v-if="item.last_error"
+          class="text-button"
+          type="button"
+          @click="toastError(item.last_error)"
+        >
+          查看失败原因
+        </button>
       </div>
       <dl class="material-source-stats">
         <div>
@@ -90,9 +98,6 @@ function confirmRemove(item: MaterialSource) {
           <dd>{{ item.last_synced_at ? formatDate(item.last_synced_at) : '尚未同步' }}</dd>
         </div>
       </dl>
-      <p v-if="item.last_error" class="admin-feedback admin-feedback-error" role="status">
-        {{ item.last_error }}
-      </p>
       <footer class="material-row-actions">
         <button
           class="admin-button"
@@ -137,7 +142,7 @@ function confirmRemove(item: MaterialSource) {
       :busy="busy"
       @close="editor = null"
     >
-      <form :id="formId" class="material-source-form" @submit.prevent="save">
+      <form novalidate :id="formId" class="material-source-form" @submit.prevent="save">
         <label
           >来源名称<input v-model="editor.draft.name" maxlength="120" required autofocus
         /></label>
@@ -172,7 +177,6 @@ function confirmRemove(item: MaterialSource) {
           ]"
         />
         <StudioCheck v-model="editor.draft.enabled" :disabled="busy">启用来源</StudioCheck>
-        <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">{{ error }}</p>
       </form>
       <template #footer
         ><button class="admin-button" :disabled="busy" type="button" @click="editor = null">
@@ -199,34 +203,54 @@ function confirmRemove(item: MaterialSource) {
   </section>
 </template>
 <style scoped>
+/* 来源卡片保留同步状态和失败恢复动作；不把可变名称或日期限制在固定高度内。 */
 .material-sources {
   display: grid;
-  gap: 16px;
+  gap: 8px;
+}
+.material-sources > .admin-section-toolbar {
+  margin-bottom: 0;
+}
+.material-sources > .admin-section-toolbar > strong {
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 400;
 }
 .material-source-card {
-  padding: 22px;
   display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(180px, 1fr) minmax(250px, 1.3fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 9px;
 }
 .material-source-heading {
   display: flex;
-  justify-content: space-between;
   align-items: start;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 14px;
+}
+.material-source-heading > div {
+  min-width: 0;
 }
 .material-source-heading h2 {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
-  font-size: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .material-source-heading a {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--muted);
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--admin-muted);
   font-size: 12px;
-  margin-top: 8px;
+}
+.material-source-heading a:hover {
+  color: var(--admin-accent);
 }
 .material-source-heading a svg {
   width: 14px;
@@ -235,56 +259,113 @@ function confirmRemove(item: MaterialSource) {
 .material-source-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
+  margin: 0;
 }
 .material-source-stats dt {
-  color: var(--muted);
+  margin-bottom: 3px;
+  color: var(--admin-muted);
   font-size: 12px;
-  margin-bottom: 6px;
 }
 .material-source-stats dd {
   margin: 0;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .material-row-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 10px;
+}
+.material-source-card footer {
+  justify-content: flex-end;
+  gap: 5px;
 }
 .material-danger {
-  color: #bb3c53;
-  margin-left: auto;
+  color: var(--admin-danger);
 }
 .material-source-form {
-  padding: 24px;
   display: grid;
   gap: 20px;
+  padding: 24px;
 }
 .material-source-form label {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
 }
 .material-source-form input {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  padding: 12px;
-  color: var(--ink);
+  padding: 11px 12px;
+  border: 1px solid var(--admin-line, #e2e6e8);
+  border-radius: 8px;
+  color: var(--admin-ink, #111719);
+  background: #fff;
   font: inherit;
 }
+.material-source-form input:focus {
+  border-color: var(--focus-border);
+}
+.material-source-card footer .admin-button {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.material-source-heading {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.material-source-heading > .text-button {
+  font-size: 12px;
+}
+@media (max-width: 1380px) {
+  .material-source-card {
+    grid-template-columns: minmax(180px, 1fr) minmax(250px, 1fr);
+    gap: 10px 16px;
+  }
+  .material-source-card footer {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
 @media (max-width: 640px) {
+  .material-source-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
   .material-source-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .material-source-stats > div {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .material-source-stats dt {
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+  .material-source-stats dd {
+    text-align: right;
+  }
+  .material-source-form {
+    padding: 20px 16px;
   }
   .material-source-form input {
     font-size: 16px;
   }
   .material-source-card {
-    padding: 16px;
+    padding: 12px;
+  }
+  .material-danger {
+    margin-left: 0;
   }
 }
 </style>

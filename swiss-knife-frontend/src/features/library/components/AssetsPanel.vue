@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast, useInfoToast } from '../../../shared/useErrorToast'
+
 /** 私人素材面板只展示表单和卡片；文件生命周期与服务请求由 useAssets 管理。 */
 import { ref } from 'vue'
 import {
@@ -45,14 +47,14 @@ function confirmDelete(asset: LibraryAsset) {
   selectedDelete.value = asset
   deleteError.value = ''
 }
+
+useErrorToast(error)
+useInfoToast(success)
+useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除不再需要的图片。' : ''))
 </script>
 <template>
   <section class="library-assets" :class="{ compact }" aria-label="我的素材">
     <div class="library-assets-intro">
-      <div>
-        <h2>常用的图片，留在手边</h2>
-        <p>人物、商品、场景与姿势参考仅自己可见，手动保存后不会随七日生成记录清理。</p>
-      </div>
       <span v-if="data" class="library-storage"
         >{{ data.usage.count }} / {{ data.usage.max_count }} 份 ·
         {{ formatBytes(data.usage.bytes) }} / {{ formatBytes(data.usage.max_bytes) }}</span
@@ -117,13 +119,11 @@ function confirmDelete(asset: LibraryAsset) {
         </div>
       </div>
     </form>
-    <p v-if="!uploadAvailable" class="library-panel-message" role="status">
-      素材数量已满，请先删除不再需要的图片。
+
+    <p v-if="error" class="feedback-actions">
+      <button class="text-button" type="button" @click="load">重新加载</button>
     </p>
-    <p v-if="error" class="library-panel-message error" role="alert">
-      {{ error }}<button class="text-button" type="button" @click="load">重新加载</button>
-    </p>
-    <p v-if="success" class="library-panel-message success" role="status">{{ success }}</p>
+
     <div class="library-assets-toolbar">
       <div class="library-kind-chips" role="group" aria-label="素材分类">
         <button type="button" :aria-pressed="filter === ''" @click="filter = ''">全部</button
@@ -200,41 +200,41 @@ function confirmDelete(asset: LibraryAsset) {
 .library-assets-intro {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 20px;
 }
 .library-assets-intro h2 {
-  font-size: 18px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 600;
 }
 .library-assets-intro p {
   max-width: 590px;
   margin-top: 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .library-storage {
-  color: #7a8799;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 12px;
   white-space: nowrap;
 }
 .library-upload {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 24px;
-  padding: 22px;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 28px;
+  padding: 24px;
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-radius: 12px;
   background: #fff;
 }
 .library-upload-target {
-  min-height: 150px;
+  min-height: 160px;
   overflow: hidden;
   padding: 0;
-  border: 1px dashed #c8d8e8;
+  border: 1px dashed #cad4d5;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f7f8f8;
   color: var(--blue);
 }
 .library-upload-target > span {
@@ -245,12 +245,12 @@ function confirmDelete(asset: LibraryAsset) {
   padding: 18px;
 }
 .library-upload-target strong {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 550;
 }
 .library-upload-target small {
-  font-size: 9px;
-  color: #8392a8;
+  font-size: 11px;
+  color: var(--muted);
 }
 .library-upload-target svg {
   width: 25px;
@@ -273,8 +273,8 @@ function confirmDelete(asset: LibraryAsset) {
 .library-upload-fields label {
   display: grid;
   gap: 8px;
-  color: #5d6a7e;
-  font-size: 12px;
+  color: #556367;
+  font-size: 14px;
 }
 .library-upload-fields > div > label {
   margin-bottom: 8px;
@@ -285,9 +285,9 @@ function confirmDelete(asset: LibraryAsset) {
   min-height: 40px;
   padding: 9px 11px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 8px;
   color: var(--ink);
-  background: #fbfcfd;
+  background: #fff;
   font: inherit;
   font-size: 13px;
 }
@@ -299,7 +299,7 @@ function confirmDelete(asset: LibraryAsset) {
   gap: 14px;
 }
 .library-upload-actions .text-button {
-  font-size: 11px;
+  font-size: 13px;
 }
 .library-panel-message {
   display: flex;
@@ -310,7 +310,7 @@ function confirmDelete(asset: LibraryAsset) {
   border-radius: 9px;
   color: #7a6c47;
   background: #fffbef;
-  font-size: 12px;
+  font-size: 14px;
 }
 .library-panel-message.error {
   color: #b03c53;
@@ -335,13 +335,13 @@ function confirmDelete(asset: LibraryAsset) {
   padding: 6px 11px;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: #738094;
+  color: var(--muted);
   background: none;
-  font-size: 11px;
+  font-size: 13px;
 }
 .library-kind-chips button[aria-pressed='true'] {
   color: var(--blue);
-  border-color: #d3e4f7;
+  border-color: #dbe5e5;
   background: var(--blue-tint);
 }
 .library-panel-empty {
@@ -350,12 +350,12 @@ function confirmDelete(asset: LibraryAsset) {
   align-items: center;
   justify-content: center;
   gap: 13px;
-  min-height: 180px;
-  border: 1px dashed var(--line);
-  border-radius: 15px;
-  color: #8995a5;
+  min-height: 210px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
 }
 .library-panel-empty svg {
   width: 27px;
@@ -370,14 +370,14 @@ function confirmDelete(asset: LibraryAsset) {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: #fff;
 }
 .library-asset-image {
   position: relative;
   display: block;
   width: 100%;
-  height: 180px;
+  height: 210px;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -397,9 +397,9 @@ function confirmDelete(asset: LibraryAsset) {
   gap: 5px;
   padding: 5px 8px;
   border-radius: 6px;
-  color: #43556e;
+  color: #275565;
   background: #fffffff0;
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-asset-image > span svg {
   width: 12px;
@@ -415,11 +415,11 @@ function confirmDelete(asset: LibraryAsset) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 14px;
 }
 .library-asset-card > div > span {
-  font-size: 10px;
-  color: #8a95a4;
+  font-size: 12px;
+  color: var(--muted);
 }
 .library-asset-card .icon-button {
   position: absolute;
@@ -428,7 +428,7 @@ function confirmDelete(asset: LibraryAsset) {
   width: 30px;
   height: 30px;
   min-height: 30px;
-  color: #9b8790;
+  color: var(--muted);
 }
 .library-asset-card .icon-button svg {
   width: 14px;

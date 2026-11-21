@@ -72,7 +72,7 @@ export function parsePoseDocument(text: string): PoseState {
     !raw.rotations ||
     typeof raw.rotations !== 'object'
   )
-    throw Error('这不是有效的折光三维姿势文件。')
+    throw Error('这不是有效的依墨三维姿势文件。')
   const next = createPoseState()
   const finite = (v: unknown, min: number, max: number) => {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)

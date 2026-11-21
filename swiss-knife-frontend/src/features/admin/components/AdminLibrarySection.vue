@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../../shared/useErrorToast'
+
 /** 订阅来源与素材可见性共用一个管理入口，替代手动导入和审核流程。 */
 import { computed, ref } from 'vue'
 import { IconSearch, IconEye, IconEyeOff } from '@tabler/icons-vue'
@@ -25,13 +27,14 @@ function changeTab(value: 'items' | 'sources') {
   tab.value = value
   if (value === 'items') void load()
 }
+
+useErrorToast(error)
 </script>
 <template>
   <section class="admin-library">
     <div class="material-tabs" role="group" aria-label="素材管理视图">
       <button
         class="admin-button"
-        :class="{ 'admin-button-primary': tab === 'items' }"
         type="button"
         :aria-pressed="tab === 'items'"
         @click="changeTab('items')"
@@ -40,7 +43,6 @@ function changeTab(value: 'items' | 'sources') {
       </button>
       <button
         class="admin-button"
-        :class="{ 'admin-button-primary': tab === 'sources' }"
         type="button"
         :aria-pressed="tab === 'sources'"
         @click="changeTab('sources')"
@@ -55,7 +57,7 @@ function changeTab(value: 'items' | 'sources') {
     />
     <template v-else>
       <div class="admin-section-toolbar">
-        <form class="admin-search" @submit.prevent="search">
+        <form novalidate class="admin-search" @submit.prevent="search">
           <IconSearch /><input
             v-model="query"
             aria-label="搜索素材管理"
@@ -73,7 +75,7 @@ function changeTab(value: 'items' | 'sources') {
           label="素材可见性"
         />
       </div>
-      <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">{{ error }}</p>
+
       <div v-if="loading" class="admin-loading" role="status">正在读取素材…</div>
       <div v-else-if="!data?.items.length" class="admin-panel admin-empty">没有匹配的素材。</div>
       <div v-else class="admin-library-list">
@@ -94,7 +96,12 @@ function changeTab(value: 'items' | 'sources') {
             /><span v-else>无预览</span>
           </button>
           <div>
-            <button class="material-title" type="button" @click="selected = item">
+            <button
+              class="material-title"
+              :title="item.title"
+              type="button"
+              @click="selected = item"
+            >
               {{ item.title }}
             </button>
             <p>{{ item.category }} · {{ item.source_name }} · {{ item.author || '未署名' }}</p>
@@ -140,39 +147,67 @@ function changeTab(value: 'items' | 'sources') {
   </section>
 </template>
 <style scoped>
+/* 素材采用紧凑列表，封面帮助识别对象，状态和可见性操作始终可见。 */
 .admin-library {
   display: grid;
-  gap: 20px;
+  gap: 22px;
 }
 .material-tabs {
   display: flex;
-  gap: 8px;
+  gap: 28px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.material-tabs .admin-button {
+  min-height: 44px;
+  padding: 6px 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--admin-muted);
+  background: transparent;
+  font-size: 14px;
+}
+.material-tabs .admin-button[aria-pressed='true'] {
+  border-bottom-color: var(--admin-ink);
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+.admin-library .admin-section-toolbar {
+  margin-bottom: 0;
+}
+.admin-library .admin-section-toolbar > .studio-select {
+  min-width: 160px;
 }
 .admin-library-list {
   display: grid;
-  gap: 12px;
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: #fff;
 }
 .admin-library-list article {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #fff;
+  gap: 18px;
+  padding: 18px 20px;
+}
+.admin-library-list article + article {
+  border-top: 1px solid var(--admin-line);
 }
 .material-preview {
   display: grid;
   place-items: center;
-  width: 96px;
-  height: 76px;
-  overflow: hidden;
-  background: var(--panel);
-  border: 0;
-  border-radius: 9px;
   flex: none;
-  color: var(--muted);
+  width: 88px;
+  height: 76px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  color: var(--admin-muted);
+  background: #f0f4f4;
   font-size: 12px;
+  cursor: pointer;
 }
 .material-preview img {
   width: 100%;
@@ -184,35 +219,50 @@ function changeTab(value: 'items' | 'sources') {
   min-width: 0;
 }
 .material-title {
-  display: block;
+  display: -webkit-box;
+  width: 100%;
   padding: 0;
-  background: none;
+  overflow: hidden;
   border: 0;
+  color: var(--admin-ink);
+  background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
   text-align: left;
-  color: var(--ink);
   overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  cursor: pointer;
 }
 .material-title:hover {
-  color: var(--blue);
+  color: var(--admin-accent);
 }
 .admin-library-list p {
-  color: var(--muted);
+  margin: 6px 0 8px;
+  overflow: hidden;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.7;
-  margin: 6px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (max-width: 620px) {
   .admin-library-list article {
     flex-wrap: wrap;
+    gap: 14px;
+    padding: 16px;
   }
   .admin-library-list article > .admin-button {
     margin-left: auto;
   }
   .material-preview {
-    width: 70px;
-    height: 70px;
+    width: 64px;
+    height: 64px;
+  }
+  .admin-library .admin-section-toolbar > .studio-select {
+    flex: 1;
+    min-width: 130px;
   }
 }
 </style>

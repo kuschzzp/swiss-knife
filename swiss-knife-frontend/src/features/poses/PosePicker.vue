@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 工作台姿势选择弹窗；导出为一张独立参考图，统一工作台负责追加和数量校验。 */
 import { ref } from 'vue'
 import { IconMaximize, IconMinimize } from '@tabler/icons-vue'
 import LibraryDialog from '../library/components/LibraryDialog.vue'
 import PoseEditor from './PoseEditor.vue'
-defineProps<{ hasReference?: boolean; externalError?: string }>()
+const feedbackProps = defineProps<{ hasReference?: boolean; externalError?: string }>()
 const emit = defineEmits<{ select: [file: File, description: string]; close: [] }>()
 const editor = ref<InstanceType<typeof PoseEditor>>(),
   busy = ref(false),
@@ -24,6 +26,9 @@ async function apply() {
     busy.value = false
   }
 }
+
+useErrorToast(error)
+useErrorToast(() => feedbackProps.externalError)
 </script>
 <template>
   <LibraryDialog
@@ -51,9 +56,6 @@ async function apply() {
     </div>
     <template #footer>
       <div class="pose-picker-footer">
-        <p v-if="error || externalError" class="inline-message error" role="alert">
-          {{ error || externalError }}
-        </p>
         <div class="pose-picker-actions">
           <span class="pose-picker-note">追加为姿势参考，保留其他参考图</span>
           <button class="button secondary" type="button" :disabled="busy" @click="emit('close')">
@@ -92,7 +94,7 @@ async function apply() {
 .pose-expand-button {
   min-height: 34px;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .pose-expand-button svg {
@@ -108,7 +110,7 @@ async function apply() {
   margin: 0;
 }
 .pose-picker-confirm {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   color: var(--muted);
 }
@@ -120,7 +122,7 @@ async function apply() {
 }
 .pose-picker-note {
   margin-right: auto;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 @media (max-width: 620px) {
@@ -136,7 +138,7 @@ async function apply() {
   }
   .pose-picker-actions .button {
     min-height: 40px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .pose-picker-note {
     display: none;
@@ -145,7 +147,7 @@ async function apply() {
     flex: 1;
   }
   .pose-expand-button {
-    font-size: 10px;
+    font-size: 12px;
     padding-inline: 7px;
   }
 }

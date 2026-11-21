@@ -1,23 +1,24 @@
 <script setup lang="ts">
+import { useErrorToast } from '../shared/useErrorToast'
+
 /** 后台管理页面壳层；功能导航、列表与弹窗在此组合，查询和保存行为集中在功能 composable。 */
 import { nextTick, ref, watch } from 'vue'
 import {
-  IconAperture,
   IconArrowLeft,
   IconArrowRight,
   IconChevronLeft,
   IconChevronRight,
   IconHistory,
   IconLoader2,
-  IconLogout,
   IconPhoto,
   IconPlus,
   IconRefresh,
   IconSearch,
-  IconUserShield,
 } from '@tabler/icons-vue'
 import { formatDate, statusLabels } from '../api'
 import type { JobStatus } from '../api'
+import AccountMenu from '../components/AccountMenu.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import AdminEditor from '../components/AdminEditor.vue'
 import AdminDashboard from '../components/AdminDashboard.vue'
 import AdminJobDetail from '../components/AdminJobDetail.vue'
@@ -61,11 +62,9 @@ const {
   deleteError,
   confirmRemoval,
   saveBusy,
-  logoutBusy,
   statusOptions,
   channelOptions,
   policyChanged,
-  today,
   link,
   manageError,
   load,
@@ -73,12 +72,11 @@ const {
   clearFilters,
   savePolicy,
   toggleChannel,
-  leave,
   saved,
   catalogSaved,
   catalogChanged,
-  session,
 } = useAdminConsole()
+/** 删除后的焦点返回工具栏，避免原行销毁后焦点丢失。 */
 const headerActions = ref<HTMLElement>()
 let deleteTrigger: HTMLElement | null = null
 watch(editor, (current, previous) => {
@@ -98,15 +96,16 @@ function changeChannel(value: string | number) {
   channelFilter.value = value === '' ? '' : Number(value)
   page.value = 1
 }
+
+useErrorToast(error)
 </script>
 
 <template>
   <div class="admin-console">
     <aside class="admin-rail">
-      <RouterLink :to="link('dashboard')" class="admin-brand" aria-label="折光管理台首页"
-        ><span class="admin-brand-mark"><IconAperture /></span
-        ><span><strong>折光</strong><small>管理台</small></span></RouterLink
-      >
+      <RouterLink :to="link('dashboard')" class="admin-brand" aria-label="依墨管理台首页">
+        <BrandLogo /><span class="admin-brand-caption">管理台</span>
+      </RouterLink>
       <nav class="admin-nav" aria-label="管理功能">
         <span class="admin-nav-label">工作空间</span>
         <RouterLink
@@ -123,34 +122,23 @@ function changeChannel(value: string | number) {
             }}<IconChevronRight class="admin-nav-arrow" /></a
         ></RouterLink>
       </nav>
-      <div class="admin-rail-note"><span class="admin-live-dot"></span> 图片创作管理中心</div>
+      <div class="admin-rail-note"><span class="admin-live-dot"></span> 依墨图像工作室</div>
       <RouterLink :to="{ name: 'workspace' }" class="admin-rail-return"
         ><IconArrowLeft /> 返回创作台</RouterLink
       >
     </aside>
     <div class="admin-main">
       <header class="admin-topbar">
-        <span class="admin-location"
-          ><span>折光管理台</span><IconChevronRight />{{ section.name }}</span
-        ><RouterLink :to="{ name: 'workspace' }" class="admin-mobile-return"
+        <RouterLink :to="{ name: 'workspace' }" class="admin-mobile-return"
           >创作台 <IconArrowRight
         /></RouterLink>
-        <div class="admin-account">
-          <span class="admin-account-icon"><IconUserShield /></span
-          ><span>{{ session.user?.username }}</span
-          ><button class="admin-button" type="button" :disabled="logoutBusy" @click="leave">
-            <IconLogout />{{ logoutBusy ? '正在退出…' : '退出登录' }}
-          </button>
-        </div>
+        <AccountMenu admin />
       </header>
       <main class="admin-content">
         <div v-if="canManage" :key="section.id" class="admin-section">
           <div class="admin-page-header">
             <div class="admin-page-intro">
-              <div class="admin-page-title">
-                <h1>{{ section.name }}</h1>
-                <span v-if="section.id === 'dashboard'" class="admin-page-date">{{ today }}</span>
-              </div>
+              <h1 class="sr-only">{{ section.name }}</h1>
             </div>
             <div ref="headerActions" class="admin-header-actions" tabindex="-1">
               <button
@@ -176,9 +164,7 @@ function changeChannel(value: string | number) {
               </button>
             </div>
           </div>
-          <p v-if="error" class="admin-feedback admin-feedback-error" role="alert">
-            {{ error }}
-          </p>
+
           <div
             v-if="loading && section.id !== 'jobs'"
             class="admin-page-skeleton"
@@ -223,6 +209,9 @@ function changeChannel(value: string | number) {
               <h2>每日生成上限</h2>
               <span class="admin-context-label">北京时间每日重置</span>
             </header>
+            <p class="admin-policy-summary">
+              额度按成功生成的图片张数结算，预占额度会在任务结束后自动释放或结算。
+            </p>
             <form novalidate @submit.prevent="savePolicy">
               <div class="admin-form-fields">
                 <label

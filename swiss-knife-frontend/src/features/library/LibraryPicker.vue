@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useErrorToast } from '../../shared/useErrorToast'
+
 /** 工作台内的素材选择容器；标签切换只切换功能面板，套用与账号协调交给调用方。 */
 import { ref } from 'vue'
 import type {
@@ -35,6 +37,8 @@ const tabs: { id: LibraryView; name: string }[] = [
   { id: 'assets', name: '我的素材' },
   { id: 'recipes', name: '创作配方' },
 ]
+
+useErrorToast(() => props.error)
 </script>
 <template>
   <LibraryDialog title="从素材库开始创作" :busy="busy" wide @close="emit('close')"
@@ -51,7 +55,7 @@ const tabs: { id: LibraryView; name: string }[] = [
           {{ item.name }}
         </button>
       </nav>
-      <p v-if="error" class="inline-message error" role="alert">{{ error }}</p>
+
       <AssetsPanel
         v-if="tab === 'assets'"
         compact
@@ -84,21 +88,23 @@ const tabs: { id: LibraryView; name: string }[] = [
 .picker-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 20px;
   border-bottom: 1px solid var(--line);
-  padding-bottom: 15px;
+  padding-bottom: 0;
 }
 .picker-tabs button {
-  padding: 8px 13px;
+  padding: 8px 0 15px;
   border: 0;
-  border-radius: 9px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   color: var(--muted);
   background: none;
-  font-size: 12px;
+  font-size: 14px;
 }
 .picker-tabs button[aria-pressed='true'] {
-  background: var(--blue-tint);
-  color: var(--blue);
+  background: transparent;
+  border-bottom-color: var(--ink);
+  color: var(--ink);
 }
 @media (max-width: 540px) {
   .picker-content {
@@ -110,7 +116,7 @@ const tabs: { id: LibraryView; name: string }[] = [
   }
   .picker-tabs button {
     padding: 7px 9px;
-    font-size: 11px;
+    font-size: 13px;
   }
 }
 </style>

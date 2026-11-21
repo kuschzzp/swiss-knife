@@ -21,11 +21,13 @@ def configuration_error_fields(error: Exception) -> dict:
             "DATABASE_TYPE": "数据库类型只能为 sqlite 或 postgresql。",
             "STUDIO_LOG_LEVEL": "日志级别只能为 DEBUG、INFO、WARNING、ERROR 或 CRITICAL。",
             "STUDIO_LOG_FORMAT": "日志格式只能为 text 或 json。",
+            "STUDIO_LOG_COLOR": "日志颜色只能为 auto、always 或 never。",
         }
         aliases = {
             "database_type": "DATABASE_TYPE",
             "log_level": "STUDIO_LOG_LEVEL",
             "log_format": "STUDIO_LOG_FORMAT",
+            "log_color": "STUDIO_LOG_COLOR",
         }
         for item in error.errors(include_input=False, include_context=False):
             for location in item["loc"]:

@@ -1,37 +1,13 @@
-/* 沿用原先断点及覆盖顺序，保持移动导航、列数和减少动态效果行为。 */
-@media (max-width: 940px) {
-  .templates-layout {
-    grid-template-columns: minmax(0, 1.5fr) minmax(230px, 1fr);
-  }
-  .history-row {
-    grid-template-columns: 72px minmax(0, 1fr);
-  }
-  .history-cover {
-    width: 72px;
-  }
-  .history-actions {
-    grid-column: 2;
-  }
-  .history-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
+/* 页面各自维护内容断点；这里只负责应用导航、顶栏和全站减少动态偏好。 */
 @media (max-width: 1120px) {
   .app-shell {
-    --rail-width: 184px;
+    --rail-width: 166px;
   }
-  .brand-edition {
-    display: none;
+  .app-main {
+    padding-inline: 24px;
   }
-  .workspace-grid {
-    grid-template-columns: minmax(290px, 0.9fr) minmax(0, 1fr);
-  }
-  .templates-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .template-detail {
-    position: static;
+  .topbar-inner {
+    padding-inline: 20px;
   }
 }
 @media (max-width: 860px) {
@@ -39,17 +15,32 @@
   .app-shell.nav-collapsed {
     --rail-width: 0px;
   }
+  .topbar {
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+  }
   .topbar-inner {
-    padding-inline: 12px;
-    gap: 10px;
+    min-height: 62px;
+    padding-inline: 14px;
+    gap: 12px;
+  }
+  .topbar-start {
+    gap: 8px;
+  }
+  .topbar-context {
+    display: none;
+  }
+  .mobile-topbar-brand {
+    display: inline-flex;
+  }
+  .mobile-topbar-brand .brand-logo-name {
+    font-size: 21px;
   }
   .studio-navigation {
-    top: 0;
-    z-index: 12;
+    z-index: 31;
     width: min(272px, 84vw);
     visibility: hidden;
     transform: translateX(-100%);
-    padding-top: 14px;
     transition:
       transform var(--motion-panel) var(--motion-ease),
       visibility var(--motion-panel);
@@ -58,11 +49,11 @@
     visibility: visible;
     transform: translateX(0);
   }
-  .mobile-brand {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 8px 26px;
+  .rail-brand {
+    margin-bottom: 18px;
+  }
+  .mobile-nav-close {
+    display: inline-flex;
   }
   .nav-collapsed .studio-navigation .nav-copy,
   .nav-collapsed .studio-navigation .nav-label,
@@ -73,122 +64,69 @@
     justify-content: flex-start;
     padding-inline: 12px;
   }
+  .nav-collapsed .rail-brand {
+    margin-inline: 10px;
+  }
   .nav-scrim {
     display: block;
     position: fixed;
-    z-index: 11;
+    z-index: 30;
     inset: 0;
     border: 0;
-    background: rgb(24 24 27 / 25%);
+    background: rgb(17 23 25 / 28%);
     backdrop-filter: blur(2px);
-    animation: overlay-in var(--motion-panel) ease both;
   }
   .app-main {
     padding-inline: 20px;
   }
-}
-@media (max-width: 760px) {
-  :root {
-    --header-height: 54px;
+  .page-section {
+    padding-top: 24px;
   }
-  .workspace-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .editor-panels {
-    gap: 10px;
-  }
-  .editor-preview {
-    height: clamp(180px, 37vw, 300px);
+  .rail-note {
+    font-size: 11px;
   }
 }
-
 @media (max-width: 560px) {
   .topbar-inner {
-    gap: 5px;
-  }
-  .app-main {
-    padding-inline: 14px;
+    padding-inline: 10px;
   }
   .topbar-start {
-    gap: 6px;
-  }
-  .topbar-account {
     gap: 3px;
   }
-  .brand-link {
-    font-size: 18px;
+  .topbar-account {
+    gap: 7px;
   }
-  .brand-icon {
-    width: 26px;
-    height: 26px;
+  .topbar-account > .button {
+    padding: 8px 11px;
+    min-height: 36px;
+    font-size: 13px;
   }
   .quota {
-    padding-inline: 5px;
+    padding: 7px;
+    font-size: 11px;
   }
   .quota-label {
     display: none;
   }
-  .page-section {
-    padding-top: 14px;
+  .quota svg {
+    display: none;
   }
-  .workspace-grid,
-  .editor-panels,
-  .templates-layout {
-    grid-template-columns: minmax(0, 1fr);
+  .app-main {
+    padding-inline: 14px;
+    padding-bottom: 26px;
   }
-  .stage-ready {
-    min-height: 350px;
-  }
-  .prompt-composer .generate-button,
-  .editor-controls .button {
-    min-height: 40px;
-  }
-  .editor-preview {
-    height: clamp(190px, 70vw, 315px);
-  }
-  .history-actions {
-    grid-column: 1 / -1;
-  }
-  .history-row {
-    gap: 12px;
-    padding: 13px;
-  }
-  .history-details {
-    padding: 14px;
-  }
-  .job-timeline {
-    gap: 10px;
-  }
-  .job-timeline time {
-    font-size: 10px;
-  }
-  .template-grid {
-    gap: 9px;
-  }
-  .template-card-body {
-    padding: 9px 10px;
+  .page-toolbar {
+    align-items: flex-start;
+    gap: 14px;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .app-shell *,
-  .app-shell *::before,
-  .app-shell *::after,
-  .auth-modal,
-  .auth-modal *,
-  .auth-modal::backdrop {
-    animation: none;
-    transition: none;
-  }
-  .button:active:not(:disabled),
-  .button.primary:active:not(:disabled),
-  .icon-button:active:not(:disabled),
-  .template-card:hover,
-  .result-image:hover .zoom-indicator,
-  .result-image:focus-visible .zoom-indicator,
-  .panel-reveal-enter-from,
-  .panel-reveal-leave-to {
-    transform: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

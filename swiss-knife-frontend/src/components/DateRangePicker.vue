@@ -323,17 +323,17 @@ onBeforeUnmount(() => close(false))
   width: auto;
   border: 1px solid var(--line);
   border-radius: var(--button-radius);
-  background: #fff;
+  background: var(--white);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
 }
 .date-range-trigger:hover {
-  border-color: #9abde9;
+  border-color: var(--accent);
 }
 .date-range-trigger[aria-expanded='true'] {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-tint);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
 }
 .date-range-trigger > svg,
 .placeholder {
@@ -349,11 +349,11 @@ onBeforeUnmount(() => close(false))
   overflow: auto;
   z-index: 150;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   color: var(--ink);
-  background: #fff;
-  box-shadow: 0 12px 40px #14233b22;
-  font-size: 12px;
+  background: var(--white);
+  box-shadow: var(--floating-shadow);
+  font-size: 13px;
 }
 .date-range-popup header {
   display: flex;
@@ -379,19 +379,19 @@ onBeforeUnmount(() => close(false))
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: var(--button-small-radius);
-  background: #fff;
+  background: var(--white);
   font: inherit;
 }
 .date-shortcuts button:hover,
 .date-clear:hover,
 .date-cancel:hover {
-  color: var(--blue);
-  border-color: #b6d4fa;
-  background: var(--blue-tint);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
 }
 .date-shortcuts > span {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .date-calendars {
@@ -433,8 +433,8 @@ onBeforeUnmount(() => close(false))
   color: var(--muted);
 }
 .date-icon:hover {
-  color: var(--blue);
-  background: var(--blue-tint);
+  color: var(--accent);
+  background: var(--accent-tint);
 }
 .date-icon svg {
   width: 16px;
@@ -449,7 +449,7 @@ onBeforeUnmount(() => close(false))
 .date-calendar th {
   height: 32px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 .date-calendar td {
@@ -457,7 +457,7 @@ onBeforeUnmount(() => close(false))
   height: 36px;
 }
 .date-calendar td.date-in-range {
-  background: var(--blue-tint);
+  background: var(--accent-tint);
 }
 .date-calendar td button {
   display: block;
@@ -471,20 +471,20 @@ onBeforeUnmount(() => close(false))
   font: inherit;
 }
 .date-calendar td button:hover {
-  background: #e3efff;
-  color: var(--blue);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .date-calendar td .date-today {
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 700;
 }
 .date-calendar td .date-selected {
-  color: #fff;
-  background: var(--blue);
+  color: var(--white);
+  background: var(--accent);
 }
 .date-calendar td .date-selected:hover {
-  color: #fff;
-  background: var(--blue-hover);
+  color: var(--white);
+  background: var(--primary-hover);
 }
 .date-range-popup footer {
   position: sticky;
@@ -495,10 +495,10 @@ onBeforeUnmount(() => close(false))
   gap: 12px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  background: #fff;
+  background: var(--white);
 }
 .date-range-popup footer > span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .date-range-popup footer > div {
@@ -506,9 +506,13 @@ onBeforeUnmount(() => close(false))
   gap: 7px;
 }
 .date-range-popup .date-confirm {
-  color: #fff;
-  background: var(--blue);
-  border-color: var(--blue);
+  color: var(--white);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.date-range-popup .date-confirm:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 @media (max-width: 540px) {
   .date-range-trigger {

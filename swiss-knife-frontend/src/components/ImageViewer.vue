@@ -75,10 +75,17 @@ watch(
 
 <style scoped>
 .image-viewer {
+  width: min(1080px, calc(100vw - 32px));
+  border-radius: var(--radius);
+  border-color: var(--line);
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: var(--floating-shadow);
   max-height: calc(100dvh - 26px);
   overflow: hidden;
 }
 .viewer-content {
+  padding: 16px;
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 54px);
@@ -89,14 +96,21 @@ watch(
   flex: none;
 }
 .viewer-toolbar h2 {
+  font-size: 16px;
+  font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .viewer-image {
+  border-radius: var(--control-radius);
+  background: var(--panel);
   min-height: 0;
   overflow: auto;
 }
 .viewer-image img {
+  width: 100%;
+  object-fit: contain;
+  background: var(--panel);
   display: block;
   max-height: min(72dvh, 900px);
 }
@@ -105,6 +119,6 @@ watch(
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 12px;
+  padding-top: 16px;
 }
 </style>
