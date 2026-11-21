@@ -69,6 +69,7 @@ const {
   models,
   modelsError,
   modelsLoading,
+  modelsLoaded,
   draft,
   selectedModel,
   requireAccount,
@@ -118,7 +119,7 @@ useErrorToast(modelsError)
 useErrorToast(detailError)
 useInfoToast(() => draft.libraryNotice)
 useErrorToast(() =>
-  session.value.user && !modelsLoading.value && !models.value.length && !modelsError.value
+  session.value.user && modelsLoaded.value && !models.value.length && !modelsError.value
     ? '暂无可用模型，请联系管理员配置渠道与模型。'
     : '',
 )

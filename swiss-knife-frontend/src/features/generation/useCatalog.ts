@@ -15,6 +15,8 @@ export function useCatalog(
   const models = ref<Model[]>([])
   const modelsError = ref('')
   const modelsLoading = ref(false)
+  /** 目录是否已完成一次加载。加载完成（无论成败）前列表为空不代表没有可用模型。 */
+  const modelsLoaded = ref(false)
   /** 按身份版本加载目录；无论成功或失败，都只影响发起请求的当前账号。 */
   async function loadModels() {
     const version = getVersion()
@@ -35,9 +37,12 @@ export function useCatalog(
     } catch (error) {
       if (version === getVersion()) modelsError.value = (error as Error).message
     } finally {
-      if (version === getVersion()) modelsLoading.value = false
+      if (version === getVersion()) {
+        modelsLoading.value = false
+        modelsLoaded.value = true
+      }
     }
   }
 
-  return { models, modelsError, modelsLoading, loadModels }
+  return { models, modelsError, modelsLoading, modelsLoaded, loadModels }
 }

@@ -9,7 +9,7 @@
 | `yimo-login.webp`     | 登录、注册、管理员登录的固定背景       |
 | `default-avatar.webp` | 未设置头像或头像加载失败时的圆形裁切图 |
 
-以上图片使用内置 image_gen 生成，再编码为 PNG / WebP。默认头像为抽象中性人物，不代表真实用户。用户上传头像保存在后端私人媒体目录，不写入本目录。
+以上图片使用内置 image_gen 生成，再编码为 PNG / WebP。默认头像为带简单表情的拟人小墨团，不代表真实用户。用户上传头像保存在后端私人媒体目录，不写入本目录。
 
 ## 生成提示词归档
 
@@ -23,6 +23,10 @@ Use case: photorealistic-natural. Asset type: finished standalone full-bleed pho
 
 ### 默认头像
 
+2026-11-22 更新为「小墨团」：圆润墨黑主体、暖白眼睛与微笑、浅湖绿背景。主体完整保留在中央圆形安全区域，小尺寸时也能辨认表情；不再使用灰色人像。
+
 ```text
-Create a single original default user avatar for YIMO, square composition. A calm gender-neutral abstract person bust, rounded head and shoulders, soft matte charcoal silhouette against a pale lake-gray-green background. Clean contemporary minimal profile illustration, balanced centered composition suitable for a circular crop, readable at 32 pixels. Flat restrained shapes with subtle natural depth, no facial detail, no text, no lettering, no logo, no border, no frame, no multiple avatars, no UI. Entire image is the avatar artwork.
+Use case: stylized-concept. Create ONE polished original default account avatar artwork for YIMO, a calm Chinese AI image creation studio with an ink-black and pale lake-green visual identity. Square 1:1 full-bleed image. Subject: a single charming little ink-creature, a soft rounded ink-black pebble with a gently irregular organic ink-drop silhouette, sitting centered. Its entire compact body is also its head, no human torso, no arms, no legs, no accessories. Give it two small well-spaced warm ivory oval eyes and a tiny subtle curved smile; an approachable, quietly curious expression that remains readable at 32 pixels. The eyes look straight at the viewer, clean simple shapes. Refined contemporary editorial character design, restrained and sophisticated rather than babyish. Smooth matte dark charcoal-black material (#182528) with extremely subtle soft dimensional shading, a broad unobtrusive muted teal highlight; no shiny plastic. The single character occupies about 65 percent of the canvas width, centered with generous even breathing room; its complete silhouette stays inside the central circle for a circular avatar crop. Background: uniform very pale misty lake-green (#EAF0EC), filling all corners, with only a very soft short contact shadow immediately beneath the character. Clear contrast and a strong memorable silhouette. Large simple shapes, minimal detail, beautiful balanced negative space. Only this single artwork, no layout, no multiple options, no collage, no embedded circular badge, no frame, no border, no typography, no letters, no logo, no watermark, no human face, no long neck, no shoulders, no robot, no headset, no sparkles, no busy scenery.
 ```
+
+使用内置 image_gen 生成，完整画面等比缩放为 512×512 WebP（质量 90），不裁切主体。前后台与个人中心沿用 UserAvatar 的圆形裁切及原有默认图片地址。

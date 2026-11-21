@@ -23,7 +23,7 @@ export function createStudio() {
   const toolDrafts = createToolDrafts()
   let sessionVersion = 0
   let lastQuotaRefresh = 0
-  const { models, modelsError, modelsLoading, loadModels } = useCatalog(
+  const { models, modelsError, modelsLoading, modelsLoaded, loadModels } = useCatalog(
     () => sessionVersion,
     () => draft.model,
     () => draft.templateRequiresReference,
@@ -54,6 +54,7 @@ export function createStudio() {
     jobs.value = []
     models.value = []
     modelsLoading.value = false
+    modelsLoaded.value = false
     resetDraft()
     toolDrafts.clear()
   }
@@ -151,6 +152,7 @@ export function createStudio() {
     models,
     modelsError,
     modelsLoading,
+    modelsLoaded,
     draft,
     selectedModel,
     initialize,
