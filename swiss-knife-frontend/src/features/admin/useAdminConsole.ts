@@ -1,5 +1,5 @@
 /** 后台页面协调器：按当前功能加载数据，维护筛选、编辑状态和权限变化，具体表单仍在独立模块。 */
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   IconDashboard,
@@ -101,12 +101,14 @@ export function useAdminConsole() {
     if (cause instanceof ApiError && cause.status === 401) handleUnauthorized(cause, false)
     return cause instanceof Error ? cause.message : '操作未完成，请重试。'
   }
-  /** 各功能只加载自身需要的数据；服务端负责查询范围和权限。 */
-  async function load() {
+  /** 各功能只加载自身需要的数据；服务端负责查询范围和权限。silent 供轮询使用，不触发整页骨架。 */
+  async function load(options?: { silent?: boolean }) {
     if (!ready.value || !canManage.value) return
     const version = ++loadVersion
-    loading.value = true
-    error.value = ''
+    if (!options?.silent) {
+      loading.value = true
+      error.value = ''
+    }
     try {
       const tab = section.value.id
       if (tab === 'library') {
@@ -194,6 +196,21 @@ export function useAdminConsole() {
     },
     { immediate: true },
   )
+  /** 运营概览每 10 秒静默轮询；页面不可见时跳过本轮，切换功能或退出登录即停止。 */
+  let pollTimer: ReturnType<typeof setInterval> | undefined
+  watch(
+    [ready, canManage, () => section.value.id],
+    () => {
+      clearInterval(pollTimer)
+      pollTimer = undefined
+      if (!ready.value || !canManage.value || section.value.id !== 'dashboard') return
+      pollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') void load({ silent: true })
+      }, 10_000)
+    },
+    { immediate: true },
+  )
+  onUnmounted(() => clearInterval(pollTimer))
   /** 输入草稿与已提交筛选分开，避免在日期或关键词输入一半时请求后台。 */
   function applyFilters() {
     error.value = ''

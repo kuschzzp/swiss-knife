@@ -151,10 +151,6 @@ useErrorToast(error)
   background: var(--panel);
   color: var(--ink);
 }
-.recipe-dialog input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .recipe-dialog p {
   color: var(--muted);
   font-size: 13px;

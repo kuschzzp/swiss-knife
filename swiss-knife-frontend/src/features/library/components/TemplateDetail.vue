@@ -16,6 +16,7 @@ import { toastSuccess } from '../../../shared/toasts'
 import { MAX_PROMPT_LENGTH } from '../../../domain/prompt'
 import { promptSegments, safeSourceUrl } from '../template'
 import type { ApplyMode, LibraryItem, TemplateValues } from '../types'
+import LibraryCoverPlaceholder from './LibraryCoverPlaceholder.vue'
 const props = withDefaults(defineProps<{ item: LibraryItem; busy?: boolean }>(), { busy: false })
 const emit = defineEmits<{ apply: [item: LibraryItem, values: TemplateValues, mode: ApplyMode] }>()
 const studio = useStudio()
@@ -185,7 +186,10 @@ useInfoToast(notice)
           referrerpolicy="no-referrer"
           @error="imageFailed = true"
       /></a>
-      <div v-else class="library-image-unavailable">原来源图片不可用，完整提示词仍可使用。</div>
+      <div v-else class="library-image-unavailable">
+        <LibraryCoverPlaceholder />
+        <p>原来源图片不可用，完整提示词仍可使用。</p>
+      </div>
       <div v-if="images.length > 1" class="library-image-thumbs" aria-label="案例图片">
         <button
           v-for="(image, index) in images"
@@ -347,6 +351,8 @@ useInfoToast(notice)
 .library-image-unavailable {
   display: grid;
   place-items: center;
+  justify-items: center;
+  gap: 14px;
   min-height: 250px;
   padding: 24px;
   border: 1px dashed var(--line);
@@ -354,6 +360,9 @@ useInfoToast(notice)
   color: var(--muted);
   font-size: 14px;
   text-align: center;
+}
+.library-image-unavailable p {
+  margin: 0;
 }
 .library-image-actions {
   display: flex;

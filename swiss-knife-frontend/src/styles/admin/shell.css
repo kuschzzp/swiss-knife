@@ -48,6 +48,11 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
+/* 文本类输入以光标指示焦点，点击与 Tab 都不显示线框；覆盖上方的全局后台焦点环。 */
+.admin-console
+  :is(input:not([type='checkbox']):not([type='radio']), textarea, select):focus-visible {
+  outline: none;
+}
 .admin-rail {
   position: sticky;
   top: 0;

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** 真实案例卡片只显示来源图片；加载失败明确反馈，不用装饰图冒充效果。 */
 import { ref, watch } from 'vue'
-import { IconBookmark, IconBookmarkFilled, IconPhotoOff, IconPhotoPlus } from '@tabler/icons-vue'
+import { IconBookmark, IconBookmarkFilled, IconPhotoPlus } from '@tabler/icons-vue'
 import type { LibraryItem } from '../types'
+import LibraryCoverPlaceholder from './LibraryCoverPlaceholder.vue'
 const props = defineProps<{
   item: LibraryItem
   busy?: boolean
@@ -49,7 +50,7 @@ const sourceLabel = (name: string) =>
           @error="imageFailed = true"
         />
         <span v-else class="library-cover-empty"
-          ><IconPhotoOff /><span>{{
+          ><LibraryCoverPlaceholder /><span>{{
             imageFailed ? '原图暂未加载' : '该案例未提供预览图'
           }}</span></span
         >
@@ -152,11 +153,6 @@ const sourceLabel = (name: string) =>
   color: var(--muted);
   font-size: 13px;
   text-align: center;
-}
-.library-cover-empty svg {
-  width: 28px;
-  height: 28px;
-  stroke-width: 1.4;
 }
 .library-reference-tag {
   position: absolute;

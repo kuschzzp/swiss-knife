@@ -14,14 +14,17 @@ export function useLibraryCatalog(onError: (error: unknown) => void) {
     live = false
     version++
   })
-  /** 连续切换筛选时只接受最新请求，组件卸载会使所有在途响应失效。 */
-  async function load(query: Parameters<typeof libraryService.items>[0]) {
+  /** 连续切换筛选时只接受最新请求，组件卸载会使所有在途响应失效。append 用于滚动加载追加下一页。 */
+  async function load(query: Parameters<typeof libraryService.items>[0], append = false) {
     const request = ++version
     loading.value = true
     error.value = ''
     try {
       const data = await libraryService.items(query)
-      if (live && request === version) result.value = data
+      if (live && request === version) {
+        result.value =
+          append && result.value ? { ...data, items: [...result.value.items, ...data.items] } : data
+      }
     } catch (cause) {
       if (live && request === version) {
         error.value = (cause as Error).message

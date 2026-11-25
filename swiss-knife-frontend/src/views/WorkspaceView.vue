@@ -23,7 +23,9 @@ import {
   IconSparkles,
   IconX,
 } from '@tabler/icons-vue'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { isInitialLoad } from '../router'
 import { useRecommendations } from '../features/library/useRecommendations'
 import type { LibraryItem } from '../features/library/types'
 import CatalogCard from '../features/library/components/CatalogCard.vue'
@@ -42,6 +44,12 @@ import PosePicker from '../features/poses/PosePicker.vue'
 import LibraryDialog from '../features/library/components/LibraryDialog.vue'
 import SaveRecipeDialog from '../features/generation/SaveRecipeDialog.vue'
 import ImageEditConfirm from '../features/generation/ImageEditConfirm.vue'
+const route = useRoute()
+const router = useRouter()
+// 浏览器刷新或直接打开带任务 id 的地址时回到创作初始状态；站内导航（提交后展示
+// 结果面板、历史页进入任务、携图编辑）属于后续导航，不受影响。
+if (route.params.id && isInitialLoad()) void router.replace({ name: 'workspace' })
+
 const {
   editing,
   editBusy,
@@ -99,11 +107,23 @@ const {
   dragReference,
   dropReference,
   usePrompt,
+  clearCreation,
   regenerate,
   submit,
 } = useWorkspace()
 
 const recommendations = useRecommendations()
+/** 提交生图、生成成功/失败或查看历史任务时切换为左右双栏：表单居左，结果面板居右。 */
+const hasStage = computed(() => Boolean(selectedId.value || job.value || detailLoading.value))
+// 大图加载期间显示明确的加载态，避免结果区出现无指示的空白块。
+const imageLoading = ref(false)
+watch(
+  () => `${image.value?.id ?? ''}:${image.value?.url ?? ''}`,
+  () => {
+    imageLoading.value = Boolean(image.value)
+  },
+  { immediate: true },
+)
 const selectedInspiration = ref<LibraryItem | null>(null)
 const inspirationDetail = ref<InstanceType<typeof TemplateDetail>>()
 const composerFocused = ref(false)
@@ -128,15 +148,26 @@ useErrorToast(() =>
     ? '当前模型只支持文生图，请切换模型或移除参考图。'
     : '',
 )
-useErrorToast(() =>
-  job.value?.status === 'failed' || job.value?.status === 'uncertain'
-    ? job.value.error || '图片生成失败，请重新生成。'
-    : '',
-)
+// 失败提醒只在页面停留期间任务转为失败时出现；刷新载入的已失败任务不重复弹提示。
+let observedStatus: string | null = null
+useErrorToast(() => {
+  const current = job.value
+  const status = current?.status ?? ''
+  const turnedFailed =
+    observedStatus !== null &&
+    status !== observedStatus &&
+    (status === 'failed' || status === 'uncertain')
+  observedStatus = status
+  return turnedFailed ? current!.error || '图片生成失败，请重新生成。' : ''
+})
 </script>
 
 <template>
-  <section class="workspace page-section" aria-labelledby="workspace-title">
+  <section
+    class="workspace page-section"
+    :class="{ 'workspace-split': hasStage }"
+    aria-labelledby="workspace-title"
+  >
     <div class="creation-center">
       <CreationHeading
         :paused="
@@ -183,7 +214,19 @@ useErrorToast(() =>
           :disabled="busy"
           :min-height="130"
           compact
-        />
+        >
+          <template #heading-extra>
+            <button
+              class="text-button"
+              type="button"
+              aria-label="清空提示词并收起生成结果"
+              :disabled="busy || (!draft.prompt && !selectedId)"
+              @click="clearCreation"
+            >
+              清空
+            </button>
+          </template>
+        </PromptEditor>
         <input
           ref="referenceInput"
           class="file-input"
@@ -327,16 +370,24 @@ useErrorToast(() =>
         </button>
         <button
           v-if="image"
-          class="button secondary small"
+          class="icon-button boxed"
           type="button"
+          aria-label="编辑图片"
+          title="编辑图片"
           :disabled="busy"
           @click="editImage(image)"
         >
-          <IconEdit />编辑图片
+          <IconEdit />
         </button>
-        <a v-if="image" class="button secondary small" :href="image.download_url" download
-          ><IconDownload /> 下载原图</a
-        >
+        <a
+          v-if="image"
+          class="icon-button boxed"
+          :href="image.download_url"
+          download
+          aria-label="下载原图"
+          title="下载原图"
+          ><IconDownload
+        /></a>
       </div>
 
       <div class="stage-body">
@@ -345,11 +396,16 @@ useErrorToast(() =>
           :key="image.id"
           type="button"
           class="result-image reveal-result"
+          :class="{ 'image-pending': imageLoading }"
           aria-label="放大预览生成图片"
           @click="preview = image"
         >
-          <img :src="image.url" alt="AI 生成结果" />
-          <span class="zoom-indicator"><IconMaximize aria-hidden="true" /></span>
+          <img :src="image.url" alt="AI 生成结果" @load="imageLoading = false" />
+          <span v-if="imageLoading" class="image-loading-state" role="status">
+            <IconLoader2 class="spinner" aria-hidden="true" />
+            <span>正在加载图片…</span>
+          </span>
+          <span v-else class="zoom-indicator"><IconMaximize aria-hidden="true" /></span>
         </button>
         <div v-else class="stage-state" :class="{ 'stage-ready': !selectedId }" aria-live="polite">
           <template v-if="detailLoading || (job && pending(job))">

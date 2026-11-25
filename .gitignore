@@ -40,6 +40,6 @@ dist/
 .playwright-cli/
 .DS_Store
 
-# 过程性笔记和本轮验收清单不进入仓库，TODO由用户手动删除
 /docs/
 /TODO.md
+.workbuddy/

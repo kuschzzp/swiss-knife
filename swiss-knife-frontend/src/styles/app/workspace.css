@@ -2,6 +2,64 @@
 .workspace {
   padding-top: clamp(20px, 4vh, 54px);
 }
+/* 生成中、成功/失败或查看历史时切换为左右双栏并铺满视口：
+   左侧为生图配置区（提示词编辑器撑满列高），右侧为结果展示区；灵感推荐区隐藏。 */
+.workspace-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 480px);
+  gap: clamp(20px, 2vw, 32px);
+  align-items: stretch;
+  min-height: calc(100dvh - var(--header-height) - 132px);
+}
+.workspace-split .creation-center {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.workspace-split .prompt-composer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.workspace-split .prompt-composer .prompt-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.workspace-split .prompt-composer .prompt-editor-frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.workspace-split .prompt-composer .prompt-editor textarea {
+  flex: 1;
+  height: auto;
+  min-height: var(--editor-height);
+}
+.workspace-split .prompt-composer .prompt-editor-preview {
+  flex: 1;
+  max-height: none;
+}
+.workspace-split .generation-stage {
+  margin: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+}
+/* 双栏下结果图略压缩，保证任务信息与多图列表在首屏内完整可见。 */
+.workspace-split .result-image img {
+  max-height: 52vh;
+}
+.workspace-split .generation-stage .stage-body {
+  flex: 1;
+}
+.workspace-split .starter-gallery {
+  display: none;
+}
 .creation-center {
   max-width: 1125px;
   margin-inline: auto;
@@ -12,13 +70,6 @@
   border-radius: 18px;
   background: #fff;
   box-shadow: 0 8px 32px #11171905;
-  transition:
-    border-color var(--motion-fast),
-    box-shadow var(--motion-fast);
-}
-.prompt-composer:focus-within {
-  border-color: var(--focus-border);
-  box-shadow: 0 8px 32px #11171908;
 }
 .prompt-composer.drag-active {
   outline: 2px dashed var(--accent);
@@ -241,6 +292,27 @@
   color: #fff;
   background: #111719bf;
 }
+/* 真实大图加载期间给出明确加载态，替代无指示的空白块。 */
+.result-image.image-pending {
+  min-height: 260px;
+}
+.image-loading-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.image-loading-state .spinner {
+  width: 22px;
+  height: 22px;
+  color: #809096;
+}
 .stage-state {
   display: flex;
   flex-direction: column;
@@ -343,6 +415,28 @@
   }
 }
 @media (max-width: 1000px) {
+  .workspace-split {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .workspace-split .creation-center,
+  .workspace-split .prompt-composer,
+  .workspace-split .prompt-composer .prompt-editor,
+  .workspace-split .prompt-composer .prompt-editor-frame {
+    display: block;
+  }
+  .workspace-split .prompt-composer {
+    margin: 0;
+  }
+  .workspace-split .prompt-composer .prompt-editor textarea {
+    height: var(--editor-height);
+  }
+  .workspace-split .generation-stage {
+    margin: 24px 0 0;
+  }
+  .workspace-split .starter-gallery {
+    display: block;
+  }
   .starter-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 24px 16px;

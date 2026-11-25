@@ -146,6 +146,23 @@ export function useWorkspace() {
     focusPrompt()
   }
 
+  /** 清空创作：退出编辑、提示词回到空稿并收起结果面板；画图设置与用户参考图保留。 */
+  async function clearCreation() {
+    if (submission.busy.value || edits.editBusy.value) return
+    if (draft.editSource) edits.leaveImageEdit()
+    draft.prompt = ''
+    draft.templateRequiresReference = false
+    draft.requiredReferenceCount = 0
+    draft.pendingReferenceDescriptions = []
+    draft.libraryItemId = null
+    draft.templateValues = {}
+    draft.libraryNotice = ''
+    error.value = ''
+    detail.preview.value = null
+    if (route.params.id) await router.replace({ name: 'workspace' })
+    focusPrompt()
+  }
+
   const retries = useJobRetry(studio, router, submission.busy, error, restoreMissingReferences)
 
   /** 一键重新生成原任务，直接提交原参数；不需要再到左侧点击一次生成。 */
@@ -185,6 +202,7 @@ export function useWorkspace() {
     openSettings,
     applySettings,
     usePrompt,
+    clearCreation,
     regenerate,
   }
 }

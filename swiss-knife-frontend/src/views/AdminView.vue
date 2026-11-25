@@ -12,7 +12,6 @@ import {
   IconLoader2,
   IconPhoto,
   IconPlus,
-  IconRefresh,
   IconSearch,
 } from '@tabler/icons-vue'
 import { formatDate, statusLabels } from '../api'
@@ -22,7 +21,6 @@ import BrandLogo from '../components/BrandLogo.vue'
 import AdminEditor from '../components/AdminEditor.vue'
 import AdminDashboard from '../components/AdminDashboard.vue'
 import AdminJobDetail from '../components/AdminJobDetail.vue'
-import JobFailureReason from '../components/JobFailureReason.vue'
 import ChannelModelsDialog from '../components/ChannelModelsDialog.vue'
 import StudioSelect from '../components/StudioSelect.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
@@ -67,7 +65,6 @@ const {
   policyChanged,
   link,
   manageError,
-  load,
   applyFilters,
   clearFilters,
   savePolicy,
@@ -142,13 +139,6 @@ useErrorToast(error)
             </div>
             <div ref="headerActions" class="admin-header-actions" tabindex="-1">
               <button
-                class="admin-button"
-                type="button"
-                :disabled="loading || saveBusy"
-                @click="load"
-              >
-                <IconRefresh :class="{ 'admin-spin': loading }" />刷新</button
-              ><button
                 v-if="section.id === 'channels' || section.id === 'templates'"
                 class="admin-button admin-button-primary"
                 type="button"
@@ -314,7 +304,6 @@ useErrorToast(error)
                       <th scope="col">状态</th>
                       <th scope="col">结果 / 请求</th>
                       <th scope="col">提交时间</th>
-                      <th scope="col">耗时</th>
                       <th scope="col">操作</th>
                     </tr>
                   </thead>
@@ -328,23 +317,27 @@ useErrorToast(error)
                             ><IconPhoto
                           /></span>
                           <div>
-                            <strong>{{ job.model_name }}</strong><span class="admin-job-prompt">{{
+                            <span class="admin-job-title"
+                              ><strong>{{ job.model_name }}</strong
+                              ><code
+                                >{{ job.id.slice(0, 8) }} ·
+                                {{ job.has_reference ? '参考图' : '文生图' }}</code
+                              ></span
+                            ><span class="admin-job-prompt" :title="job.prompt">{{
                               job.prompt
-                            }}</span
-                            ><code
-                              >{{ job.id.slice(0, 8) }} ·
-                              {{ job.has_reference ? '参考图' : '文生图' }}</code
-                            >
-                            <JobFailureReason
+                            }}</span>
+                            <span
                               v-if="job.status === 'failed' || job.status === 'uncertain'"
-                              :error="job.error"
-                            />
+                              class="admin-job-error"
+                              :title="job.error || '生成失败，原因未记录。'"
+                              >{{ job.error || '生成失败，原因未记录。' }}</span
+                            >
                           </div>
                         </div>
                       </th>
                       <td>
-                        <strong>{{ job.username }}</strong><small>{{
-                          job.channel_name || '历史渠道'
+                        <strong>{{ job.username }}</strong><small :title="job.channel_name || ''">{{
+                          (job.channel_name || '历史渠道').replace(/^https?:\/\//, '')
                         }}</small>
                       </td>
                       <td>
@@ -353,17 +346,20 @@ useErrorToast(error)
                         }}</span>
                       </td>
                       <td class="admin-nowrap">
-                        {{ job.actual_count }} / {{ job.count }} 张<small>{{ job.size }}</small>
+                        <span class="admin-job-result"
+                          ><strong>{{ job.actual_count }} / {{ job.count }} 张</strong
+                          ><small
+                            >{{ job.size }} ·
+                            {{
+                              job.duration_seconds === null
+                                ? '—'
+                                : `${job.duration_seconds.toFixed(1)} 秒`
+                            }}</small
+                          ></span
+                        >
                       </td>
                       <td class="admin-nowrap">
                         {{ formatDate(job.created_at) }}
-                      </td>
-                      <td class="admin-nowrap">
-                        {{
-                          job.duration_seconds === null
-                            ? '—'
-                            : `${job.duration_seconds.toFixed(1)} 秒`
-                        }}
                       </td>
                       <td>
                         <button

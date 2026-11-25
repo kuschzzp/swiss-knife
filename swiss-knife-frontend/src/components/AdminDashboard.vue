@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 运营概览的展示组件；将后端统计映射为趋势与状态图，不从图表反算业务配额。 */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import {
   IconArrowUpRight,
   IconChartAreaLine,
@@ -12,9 +12,11 @@ import {
 } from '@tabler/icons-vue'
 import type { AdminOverview, AdminPolicy } from '../admin-api'
 import { statusLabels } from '../api'
+import AdminTrendChart from '../features/admin/components/charts/AdminTrendChart.vue'
+import AdminStatusDonut from '../features/admin/components/charts/AdminStatusDonut.vue'
+import AdminModelUsageChart from '../features/admin/components/charts/AdminModelUsageChart.vue'
 
 const props = defineProps<{ overview: AdminOverview; policy: AdminPolicy }>()
-const hover = ref<number | null>(null)
 const number = new Intl.NumberFormat('zh-CN')
 const colors: Record<string, string> = {
   succeeded: '#477a6b',
@@ -37,44 +39,15 @@ const statuses = computed(() =>
   })),
 )
 const total = computed(() => statuses.value.reduce((sum, item) => sum + item.count, 0))
-const peak = computed(
-  () =>
-    Math.ceil(
-      Math.max(
-        1,
-        ...props.overview.trend.flatMap((day) => [day.succeeded, day.failed, day.submitted]),
-      ) / 2,
-    ) * 2,
-)
-const points = computed(() =>
-  props.overview.trend.map((day, index) => ({
-    ...day,
-    x: 38 + (index * 624) / Math.max(1, props.overview.trend.length - 1),
-    y: 172 - (day.succeeded / peak.value) * 134,
-  })),
-)
-const line = computed(() => points.value.map((point) => `${point.x},${point.y}`).join(' '))
-const area = computed(() =>
-  points.value.length
-    ? `M${points.value[0].x},172 L${line.value.replaceAll(' ', ' L')} L${points.value[points.value.length - 1].x},172 Z`
-    : '',
-)
-const segments = computed(() => {
-  let offset = 0
-  return statuses.value
+const donutSegments = computed(() =>
+  statuses.value
     .filter((item) => item.count)
-    .map((item) => {
-      const length = total.value ? (item.count / total.value) * 100 : 0
-      const result = {
-        ...item,
-        color: colors[item.status],
-        dash: `${length} ${100 - length}`,
-        offset: -offset,
-      }
-      offset += length
-      return result
-    })
-})
+    .map((item) => ({
+      label: statusLabels[item.status],
+      value: item.count,
+      color: colors[item.status],
+    })),
+)
 // 已消耗与已预留都占用今天可提交的额度，不能只显示已完成图片数。
 const used = computed(() => props.overview.daily_site_used + props.overview.daily_site_reserved)
 const usagePercent = computed(() =>
@@ -150,80 +123,17 @@ const cards = computed(() => [
         >
       </div>
       <div class="admin-trend-chart">
-        <svg viewBox="0 0 700 220" role="img" aria-label="近七天成功与失败任务趋势">
-          <defs>
-            <linearGradient id="admin-trend-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop stop-color="#275565" stop-opacity=".12" />
-              <stop offset="1" stop-color="#275565" stop-opacity=".01" />
-            </linearGradient>
-          </defs>
-          <g v-for="fraction in [0, 0.5, 1]" :key="fraction">
-            <line
-              x1="38"
-              x2="662"
-              :y1="172 - fraction * 134"
-              :y2="172 - fraction * 134"
-              stroke="#e8eded"
-              stroke-dasharray="4 5"
-            />
-            <text x="28" :y="176 - fraction * 134" text-anchor="end" class="chart-label">
-              {{ Math.round(peak * fraction) }}
-            </text>
-          </g>
-          <path :d="area" fill="url(#admin-trend-fill)" />
-          <polyline
-            :points="line"
-            fill="none"
-            stroke="#275565"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="admin-chart-path"
-          />
-          <g v-for="(point, index) in points" :key="point.date">
-            <rect
-              :x="point.x - 12"
-              :y="172 - (point.failed / peak) * 134"
-              width="24"
-              :height="(point.failed / peak) * 134"
-              rx="4"
-              fill="#bc7d7d"
-              opacity=".68"
-            />
-            <circle
-              :cx="point.x"
-              :cy="point.y"
-              r="4"
-              fill="#fff"
-              stroke="#275565"
-              stroke-width="2"
-            />
-            <text :x="point.x" y="205" text-anchor="middle" class="chart-label">
-              {{ point.label }}
-            </text>
-            <rect
-              :x="point.x - 22"
-              y="22"
-              width="44"
-              height="160"
-              rx="8"
-              fill="transparent"
-              class="admin-chart-hit"
-              tabindex="0"
-              :aria-label="`${point.label}，成功 ${point.succeeded}，失败 ${point.failed}，提交 ${point.submitted}，出图 ${point.images}`"
-              @pointerenter="hover = index"
-              @pointerleave="hover = null"
-              @focus="hover = index"
-              @blur="hover = null"
-            />
-          </g>
-        </svg>
-        <div v-if="hover !== null && points[hover]" class="admin-chart-tooltip" role="status">
-          <strong>{{ points[hover].date }}</strong><span
-            >成功 {{ points[hover].succeeded }} · 失败 {{ points[hover].failed }} · 出图
-            {{ points[hover].images }}</span
+        <AdminTrendChart :trend="overview.trend" />
+        <ul class="sr-only">
+          <li
+            v-for="day in overview.trend"
+            :key="day.date"
+            :aria-label="`${day.label}，成功 ${day.succeeded}，失败 ${day.failed}，提交 ${day.submitted}，出图 ${day.images}`"
           >
-        </div>
+            {{ day.date }}：成功 {{ day.succeeded }}，失败 {{ day.failed }}，提交
+            {{ day.submitted }}，出图 {{ day.images }}
+          </li>
+        </ul>
       </div>
     </section>
     <section class="admin-panel admin-status-panel">
@@ -233,24 +143,8 @@ const cards = computed(() => [
       </header>
       <div class="admin-donut-layout">
         <div class="admin-donut">
-          <svg viewBox="0 0 140 140" aria-hidden="true">
-            <circle cx="70" cy="70" r="52" fill="none" stroke="#edf1f2" stroke-width="14" />
-            <circle
-              v-for="segment in segments"
-              :key="segment.status"
-              cx="70"
-              cy="70"
-              r="52"
-              fill="none"
-              :stroke="segment.color"
-              stroke-width="14"
-              pathLength="100"
-              :stroke-dasharray="segment.dash"
-              :stroke-dashoffset="segment.offset"
-              transform="rotate(-90 70 70)"
-            />
-          </svg>
-          <div>
+          <AdminStatusDonut :segments="donutSegments" />
+          <div class="admin-donut-center">
             <strong>{{ number.format(total) }}</strong><span>任务总数</span>
           </div>
         </div>
@@ -274,19 +168,8 @@ const cards = computed(() => [
       <div v-if="!overview.model_usage.length" class="admin-chart-empty">
         <IconPhoto /> 产生任务后显示模型用量
       </div>
-      <div v-else class="admin-model-bars">
-        <div v-for="item in overview.model_usage" :key="item.model">
-          <div>
-            <span>{{ item.model }}</span><strong>{{ item.count }}</strong>
-          </div>
-          <div class="admin-model-track">
-            <span
-              :style="{
-                width: `${(item.count / Math.max(1, ...overview.model_usage.map((row) => row.count))) * 100}%`,
-              }"
-            ></span>
-          </div>
-        </div>
+      <div v-else class="admin-model-usage">
+        <AdminModelUsageChart :usage="overview.model_usage" />
       </div>
     </section>
     <section class="admin-panel admin-panel-inset">

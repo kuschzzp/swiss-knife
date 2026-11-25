@@ -1,23 +1,60 @@
 /**
  * 生成草稿聚合：管理提示词、参数与参考素材关联。
  * 模型切换只改变模型标识，四项公共画图参数始终保留用户选择。
+ * 模型与四项参数写入浏览器记忆，刷新后仍然保留；提示词与参考图不持久化。
  */
 import { computed, reactive, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { ImageBackground, ImageQuality, Model, PromptTemplate } from '../../api.ts'
-import type { DraftReference } from '../../domain/types.ts'
+import type { DrawingOptions, DraftReference } from '../../domain/types.ts'
 import { referenceLimit } from '../../domain/generation.ts'
-import { defaultImageSize } from '../../domain/imageSizes.ts'
+import { defaultImageSize, isSelectableImageSize } from '../../domain/imageSizes.ts'
 import { validateReferences, validateReferencePrompt } from './references.ts'
 
+/** 浏览器记忆键；只保存模型与四项公共画图参数。 */
+const SETTINGS_KEY = 'yimo-drawing-settings'
+
+/** 读取并校验浏览器记忆；任何字段非法都按缺失处理，交由默认值兜底。 */
+function readSettings(): Partial<DrawingOptions> | null {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as Record<string, unknown>
+    if (typeof value !== 'object' || value === null) return null
+    const settings: Partial<DrawingOptions> = {}
+    if (typeof value.model === 'string') settings.model = value.model
+    if (
+      typeof value.size === 'string' &&
+      (value.size === 'auto' ||
+        (/^[1-9]\d*x[1-9]\d*$/.test(value.size) && isSelectableImageSize(value.size)))
+    )
+      settings.size = value.size
+    if (
+      typeof value.count === 'number' &&
+      Number.isInteger(value.count) &&
+      value.count >= 1 &&
+      value.count <= 10
+    )
+      settings.count = value.count
+    if (['auto', 'low', 'medium', 'high'].includes(value.quality as string))
+      settings.quality = value.quality as ImageQuality
+    if (['auto', 'opaque', 'transparent'].includes(value.background as string))
+      settings.background = value.background as ImageBackground
+    return settings
+  } catch {
+    return null
+  }
+}
+
 export function useDraft(models: Ref<Model[]>) {
+  const remembered = readSettings()
   const draft = reactive({
     prompt: '',
-    model: '',
-    size: defaultImageSize(),
-    count: 1,
-    quality: 'auto' as ImageQuality,
-    background: 'auto' as ImageBackground,
+    model: remembered?.model ?? '',
+    size: remembered?.size ?? defaultImageSize(),
+    count: remembered?.count ?? 1,
+    quality: (remembered?.quality ?? 'auto') as ImageQuality,
+    background: (remembered?.background ?? 'auto') as ImageBackground,
     references: [] as DraftReference[],
     // 旧入口可以读取首图；修改统一通过列表操作，避免两份状态互相同步。
     get reference(): File | null {
@@ -41,6 +78,20 @@ export function useDraft(models: Ref<Model[]>) {
   let referenceSequence = 0
   let revision = 0
   watch(draft, () => revision++, { deep: true, flush: 'sync' })
+  // 模型与四项参数变化即写入浏览器记忆；隐私模式等写入失败静默忽略，不影响功能。
+  watch(
+    () => [draft.model, draft.size, draft.count, draft.quality, draft.background],
+    ([model, size, count, quality, background]) => {
+      try {
+        localStorage.setItem(
+          SETTINGS_KEY,
+          JSON.stringify({ model, size, count, quality, background }),
+        )
+      } catch {
+        /* 写入失败仅丢失记忆，不阻断创作流程。 */
+      }
+    },
+  )
   // 编辑态绑定原图条目；追加辅助图片不解除编辑，只有原图被移除才解除。
   watch(
     () => draft.references.map((reference) => reference.id),
@@ -53,15 +104,16 @@ export function useDraft(models: Ref<Model[]>) {
     { flush: 'sync' },
   )
 
-  /** 同时重置提示词、参数与素材元数据，用于新建创作和账号清理。 */
+  /** 同时重置提示词、参数与素材元数据，用于新建创作和账号清理；画图设置回退到浏览器记忆。 */
   function resetDraft() {
+    const remembered = readSettings()
     Object.assign(draft, {
       prompt: '',
-      model: models.value.length ? String(models.value[0].id) : '',
-      size: defaultImageSize(),
-      count: 1,
-      quality: 'auto',
-      background: 'auto',
+      model: remembered?.model ?? (models.value.length ? String(models.value[0].id) : ''),
+      size: remembered?.size ?? defaultImageSize(),
+      count: remembered?.count ?? 1,
+      quality: remembered?.quality ?? 'auto',
+      background: remembered?.background ?? 'auto',
       references: [],
       editSource: null,
       templateRequiresReference: false,

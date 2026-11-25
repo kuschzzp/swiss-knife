@@ -118,9 +118,6 @@
   }
 }
 @media (max-width: 680px) {
-  .admin-trend-chart .chart-label {
-    font-size: 22px;
-  }
   .admin-content {
     padding: 24px 16px 30px;
   }

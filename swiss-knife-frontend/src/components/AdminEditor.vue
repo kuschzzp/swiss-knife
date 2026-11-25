@@ -7,6 +7,7 @@ import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash, IconX } from
 import { adminApi } from '../admin-api'
 import type { AdminChannel, AdminEditorSelection, AdminTemplate, TemplateInput } from '../admin-api'
 import StudioCheck from './StudioCheck.vue'
+import StudioToggle from './StudioToggle.vue'
 import ChannelEditorDrawer from '../features/admin/components/ChannelEditorDrawer.vue'
 import PromptEditor from './PromptEditor.vue'
 import { useObjectUrl } from '../shared/useObjectUrl'
@@ -276,7 +277,7 @@ useErrorToast(error)
               required
           /></label>
           <div class="admin-checks">
-            <StudioCheck v-model="template.enabled" :disabled="busy">启用模板</StudioCheck
+            <StudioToggle v-model="template.enabled" :disabled="busy">启用模板</StudioToggle
             ><StudioCheck v-model="template.requires_reference" :disabled="busy"
               >建议使用参考图</StudioCheck
             >

@@ -72,8 +72,15 @@ const router = createRouter({
   ],
 })
 
+let navigationCount = 0
 router.afterEach((route) => {
+  navigationCount += 1
   document.title = `${route.meta.title || '图片生成'} · 依墨`
 })
+
+/** 是否仍处于整页加载后的首次导航；用于区分浏览器刷新与站内跳转。 */
+export function isInitialLoad() {
+  return navigationCount <= 1
+}
 
 export default router

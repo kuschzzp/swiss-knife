@@ -60,42 +60,12 @@
   position: relative;
   margin-top: 12px;
 }
-.admin-console .admin-trend-chart svg {
-  display: block;
+/* ECharts 画布 SVG 需要铺满容器，避免被全局的 18px 图标尺寸规则压缩。 */
+.admin-console .admin-trend-echarts svg,
+.admin-console .admin-donut-echarts svg,
+.admin-console .admin-model-echarts svg {
   width: 100%;
-  height: auto;
-}
-.chart-label {
-  fill: var(--admin-muted);
-  font-size: 11px;
-}
-.admin-chart-hit {
-  cursor: crosshair;
-}
-.admin-chart-hit:hover,
-.admin-chart-hit:focus {
-  fill: #27556508;
-  stroke: #90a9b0;
-  stroke-width: 1px;
-  outline: none;
-}
-.admin-chart-tooltip {
-  position: absolute;
-  top: 4px;
-  right: 8px;
-  display: grid;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-  color: var(--admin-ink);
-  background: #fff;
-  box-shadow: 0 5px 16px #1117190c;
-  font-size: 12px;
-  pointer-events: none;
-}
-.admin-chart-tooltip span {
-  color: var(--admin-muted);
+  height: 100%;
 }
 .admin-donut-layout {
   display: grid;
@@ -111,12 +81,8 @@
   max-width: 166px;
   margin: auto;
 }
-.admin-console .admin-donut svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.admin-donut > div {
+/* 中心数字叠层单独定位；图表容器保持常规流，用 aspect-ratio 撑起圆环区域。 */
+.admin-donut > .admin-donut-center {
   position: absolute;
   inset: 0;
   display: flex;
@@ -164,36 +130,8 @@
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
-.admin-model-bars {
-  display: grid;
-  gap: 18px;
-  margin-top: 26px;
-}
-.admin-model-bars > div > div:first-child {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-.admin-model-bars span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.admin-model-bars strong {
-  font-weight: 500;
-}
-.admin-model-track {
-  height: 5px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: #edf1f2;
-}
-.admin-model-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #547e8c;
+.admin-model-usage {
+  margin-top: 18px;
 }
 .admin-chart-empty {
   display: flex;
@@ -771,16 +709,16 @@
 .admin-job-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 250px;
-  max-width: 360px;
+  gap: 10px;
+  min-width: 200px;
+  max-width: 320px;
 }
 .admin-job-identity > img,
 .admin-job-placeholder {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 5px;
   object-fit: cover;
 }
 .admin-job-placeholder {
@@ -792,19 +730,34 @@
 .admin-job-identity > div {
   min-width: 0;
 }
-.admin-job-identity strong {
-  display: block;
-  max-width: 265px;
+/* 任务行压缩：仅作用于任务记录表，不影响渠道等其他管理表格。 */
+.admin-console .admin-rich-jobs :is(th, td) {
+  padding: 10px 12px;
+}
+.admin-job-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-job-title strong {
+  min-width: 0;
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.admin-job-title code {
+  flex: none;
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
 .admin-job-prompt {
   display: block;
-  max-width: 265px;
-  margin-top: 4px;
+  max-width: 240px;
+  margin-top: 2px;
   overflow: hidden;
   color: var(--admin-muted);
   font-size: 12px;
@@ -812,12 +765,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.admin-job-identity code {
+/* 失败原因在行内只保留一行红色摘要；完整原因与复制入口在详情弹窗里。 */
+.admin-job-error {
   display: block;
-  margin-top: 5px;
+  max-width: 240px;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--admin-danger, #a43849);
+  font-size: 11px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-job-result {
+  display: grid;
+  gap: 2px;
+}
+.admin-job-result strong {
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.admin-job-result small {
   color: var(--admin-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .admin-console .admin-task-open {
   min-height: 32px;

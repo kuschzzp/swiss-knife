@@ -172,16 +172,19 @@ useErrorToast(notice)
   >
     <div class="prompt-editor-heading">
       <label :for="editorId" :class="{ 'sr-only': compact }">{{ label }}</label>
-      <button
-        v-if="compact"
-        class="text-button"
-        type="button"
-        :aria-expanded="toolbarOpen"
-        :aria-controls="`${editorId}-toolbar`"
-        @click="toolbarOpen = !toolbarOpen"
-      >
-        格式与预览
-      </button>
+      <div class="prompt-editor-tools">
+        <button
+          v-if="compact"
+          class="text-button"
+          type="button"
+          :aria-expanded="toolbarOpen"
+          :aria-controls="`${editorId}-toolbar`"
+          @click="toolbarOpen = !toolbarOpen"
+        >
+          格式与预览
+        </button>
+        <slot name="heading-extra"></slot>
+      </div>
       <span class="prompt-editor-count">{{ modelValue.length }} / {{ maxLength }}</span>
     </div>
     <div class="prompt-editor-frame">
@@ -264,6 +267,12 @@ useErrorToast(notice)
   font-size: 13px;
   font-weight: 550;
 }
+.prompt-editor-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .prompt-editor-count {
   color: var(--muted);
   font-size: 11px;
@@ -275,13 +284,6 @@ useErrorToast(notice)
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fff;
-  transition:
-    border-color 0.17s,
-    box-shadow 0.17s;
-}
-.prompt-editor-frame:focus-within {
-  border-color: var(--focus-border);
-  box-shadow: 0 0 0 3px var(--accent-tint);
 }
 .prompt-editor-toolbar {
   display: flex;
@@ -364,9 +366,6 @@ useErrorToast(notice)
 }
 .prompt-editor textarea::placeholder {
   color: #a1a1aa;
-}
-.prompt-editor textarea:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent-tint);
 }
 .prompt-editor-preview {
   min-height: var(--editor-height);

@@ -1,7 +1,7 @@
 /** 消息反馈寿命回归：使用虚拟时钟，不需要实际等待或浏览器页面。 */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createToastStore, TOAST_DURATION } from '../src/shared/toasts.ts'
+import { createToastStore, ERROR_TOAST_DURATION, TOAST_DURATION } from '../src/shared/toasts.ts'
 
 function harness(context: import('node:test').TestContext) {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
@@ -92,7 +92,7 @@ test('暂停中收到同一消息，恢复后从三秒重新计时', (context) =
   assert.equal(store.messages.value.length, 0)
 })
 
-test('错误消息有独立样式和六秒阅读时间，普通提示三秒消失', (context) => {
+test('错误消息有独立样式和 2.5 秒阅读时间，先于三秒的普通提示消失', (context) => {
   const store = harness(context)
   store.error('上游返回：无可用认证')
   store.info('已套用提示词，可以不上传参考图')
@@ -100,12 +100,12 @@ test('错误消息有独立样式和六秒阅读时间，普通提示三秒消�
     store.messages.value.map((item) => item.tone),
     ['error', 'info'],
   )
-  context.mock.timers.tick(TOAST_DURATION)
+  context.mock.timers.tick(ERROR_TOAST_DURATION)
   assert.deepEqual(
     store.messages.value.map((item) => item.tone),
-    ['error'],
+    ['info'],
   )
-  context.mock.timers.tick(TOAST_DURATION)
+  context.mock.timers.tick(TOAST_DURATION - ERROR_TOAST_DURATION)
   assert.equal(store.messages.value.length, 0)
 })
 

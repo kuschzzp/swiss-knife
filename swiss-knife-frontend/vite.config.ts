@@ -10,5 +10,9 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     server: { port: 5173, proxy },
     preview: { port: 4173, proxy },
+    build: {
+      // echarts 体积较大且只被后台懒加载使用；独立分块便于浏览器长期缓存。
+      rollupOptions: { output: { manualChunks: { echarts: ['echarts'] } } },
+    },
   }
 })

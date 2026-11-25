@@ -59,7 +59,4 @@ const visible = ref(false),
   background: transparent;
   color: var(--muted);
 }
-.password-field > span:focus-within {
-  border-color: var(--focus-border);
-}
 </style>

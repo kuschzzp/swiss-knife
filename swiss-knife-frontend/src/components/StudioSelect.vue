@@ -258,14 +258,13 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 500;
   text-align: start;
-  transition:
-    border-color 0.16s,
-    box-shadow 0.16s;
+  transition: border-color 0.16s;
 }
-.studio-select-trigger:hover:not(:disabled),
+.studio-select-trigger:hover:not(:disabled) {
+  border-color: #c6cfd2;
+}
 .studio-select-trigger[aria-expanded='true'] {
-  border-color: var(--focus-border);
-  box-shadow: 0 0 0 2px var(--focus-ring);
+  border-color: var(--accent);
 }
 .studio-select-trigger:focus-visible {
   outline: 2px solid var(--focus-ring);

@@ -16,7 +16,7 @@ interface Lifetime {
 }
 
 export const TOAST_DURATION = 3000
-export const ERROR_TOAST_DURATION = 6000
+export const ERROR_TOAST_DURATION = 2500
 const MAX_TOASTS = 3
 
 /** 独立工厂也供纯逻辑测试使用；生产环境只使用下方唯一实例。 */
@@ -43,10 +43,14 @@ export function createToastStore() {
     lifetime.timer = setTimeout(() => dismiss(id), lifetime.remaining)
   }
 
-  function show(value: string, tone: ToastMessage['tone']) {
+  function show(value: string, tone: ToastMessage['tone'], customDuration?: number) {
     const message = value.trim()
     if (!message) return
-    const duration = tone === 'error' ? ERROR_TOAST_DURATION : TOAST_DURATION
+    const fallback = tone === 'error' ? ERROR_TOAST_DURATION : TOAST_DURATION
+    const duration =
+      typeof customDuration === 'number' && Number.isFinite(customDuration) && customDuration > 0
+        ? customDuration
+        : fallback
     const existing = messages.value.find((item) => item.message === message && item.tone === tone)
     if (existing) {
       const lifetime = lifetimes.get(existing.id)!
@@ -98,7 +102,7 @@ export function createToastStore() {
     messages: readonly(messages),
     revision: readonly(revision),
     success: (value: string) => show(value, 'success'),
-    error: (value: string) => show(value, 'error'),
+    error: (value: string, customDuration?: number) => show(value, 'error', customDuration),
     info: (value: string) => show(value, 'info'),
     dismiss,
     pause,

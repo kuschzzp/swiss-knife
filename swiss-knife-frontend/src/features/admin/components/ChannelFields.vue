@@ -5,7 +5,7 @@ import { IconEye, IconEyeOff } from '@tabler/icons-vue'
 import { adminApi } from '../service'
 import type { AdminChannel, ChannelInput, ChannelProtocol } from '../types'
 import StudioSelect from '../../../components/StudioSelect.vue'
-import StudioCheck from '../../../components/StudioCheck.vue'
+import StudioToggle from '../../../components/StudioToggle.vue'
 const props = defineProps<{ item: AdminChannel | null; busy: boolean }>()
 const channel = defineModel<ChannelInput>({ required: true })
 const protocols = ref<ChannelProtocol[]>([])
@@ -127,7 +127,7 @@ onMounted(async () => {
     </label>
   </details>
   <div class="admin-checks admin-field-wide">
-    <StudioCheck v-model="channel.enabled" :disabled="busy">启用渠道</StudioCheck>
+    <StudioToggle v-model="channel.enabled" :disabled="busy">启用渠道</StudioToggle>
   </div>
 </template>
 <style scoped>

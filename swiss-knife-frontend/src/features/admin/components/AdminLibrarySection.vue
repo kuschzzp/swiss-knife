@@ -3,18 +3,17 @@ import { useErrorToast } from '../../../shared/useErrorToast'
 
 /** 订阅来源与素材可见性共用一个管理入口，替代手动导入和审核流程。 */
 import { computed, ref } from 'vue'
-import { IconSearch, IconEye, IconEyeOff } from '@tabler/icons-vue'
+import { IconEye, IconEyeOff, IconSearch } from '@tabler/icons-vue'
 import { useAdminLibrary } from '../library/useAdminLibrary'
 import MaterialSourcesPanel from './MaterialSourcesPanel.vue'
-import LibraryDialog from '../../library/components/LibraryDialog.vue'
-import TemplateDetail from '../../library/components/TemplateDetail.vue'
+import AdminMaterialDrawer from './AdminMaterialDrawer.vue'
 import StudioSelect from '../../../components/StudioSelect.vue'
 import type { AdminLibraryItem } from '../library/types'
 const props = defineProps<{ refreshToken: number }>()
 const emit = defineEmits<{ failed: [cause: unknown] }>()
 const tab = ref<'items' | 'sources'>('items')
 const selected = ref<AdminLibraryItem | null>(null)
-const { data, loading, busy, error, query, status, source, page, search, toggleStatus, load } =
+const { data, loading, busy, error, query, status, source, page, toggleStatus, load } =
   useAdminLibrary(
     () => props.refreshToken,
     (cause) => emit('failed', cause),
@@ -56,14 +55,15 @@ useErrorToast(error)
       @failed="emit('failed', $event)"
     />
     <template v-else>
-      <div class="admin-section-toolbar">
-        <form novalidate class="admin-search" @submit.prevent="search">
-          <IconSearch /><input
+      <div class="admin-section-toolbar admin-library-toolbar">
+        <label class="admin-library-search">
+          <IconSearch aria-hidden="true" /><input
             v-model="query"
-            aria-label="搜索素材管理"
+            type="search"
+            aria-label="搜索素材标题、提示词或作者"
             placeholder="搜索标题、提示词或作者"
-          /><button class="admin-channel-toggle" type="submit">搜索</button>
-        </form>
+          />
+        </label>
         <StudioSelect v-model="source" :options="sourceOptions" label="素材来源" />
         <StudioSelect
           v-model="status"
@@ -96,12 +96,7 @@ useErrorToast(error)
             /><span v-else>无预览</span>
           </button>
           <div>
-            <button
-              class="material-title"
-              :title="item.title"
-              type="button"
-              @click="selected = item"
-            >
+            <button class="material-title" type="button" @click="selected = item">
               {{ item.title }}
             </button>
             <p>{{ item.category }} · {{ item.source_name }} · {{ item.author || '未署名' }}</p>
@@ -141,9 +136,14 @@ useErrorToast(error)
         </button>
       </nav>
     </template>
-    <LibraryDialog v-if="selected" :title="selected.title" wide @close="selected = null"
-      ><TemplateDetail :item="selected"
-    /></LibraryDialog>
+
+    <AdminMaterialDrawer
+      v-if="selected"
+      :item="selected"
+      :busy="busy"
+      @close="selected = null"
+      @toggle="toggleStatus(selected)"
+    />
   </section>
 </template>
 <style scoped>
@@ -172,11 +172,45 @@ useErrorToast(error)
   color: var(--admin-ink);
   font-weight: 600;
 }
-.admin-library .admin-section-toolbar {
+/* 搜索与筛选收拢为一组：输入即检索，不再单独放搜索按钮。 */
+.admin-library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
   margin-bottom: 0;
 }
-.admin-library .admin-section-toolbar > .studio-select {
-  min-width: 160px;
+.admin-library-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 320px;
+  max-width: 460px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--admin-muted);
+}
+.admin-library-search:focus-within {
+  border-color: var(--admin-accent);
+}
+.admin-library-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.admin-library-toolbar > .studio-select {
+  flex: none;
+  width: 200px;
 }
 .admin-library-list {
   display: grid;
@@ -260,7 +294,7 @@ useErrorToast(error)
     width: 64px;
     height: 64px;
   }
-  .admin-library .admin-section-toolbar > .studio-select {
+  .admin-library-toolbar > .studio-select {
     flex: 1;
     min-width: 130px;
   }

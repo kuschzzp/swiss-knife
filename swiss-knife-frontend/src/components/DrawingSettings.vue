@@ -430,8 +430,7 @@ useErrorToast(() => (props.remaining === 0 ? '今日额度已用完，请明天�
   background: var(--accent-tint);
   font-weight: 650;
 }
-.drawing-choice:focus-visible,
-.drawing-custom input:focus-visible {
+.drawing-choice:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }

@@ -10,7 +10,7 @@ import { useMaterialSources } from '../library/useMaterialSources'
 import LibraryDialog from '../../library/components/LibraryDialog.vue'
 import DeleteConfirmation from '../../library/components/DeleteConfirmation.vue'
 import StudioSelect from '../../../components/StudioSelect.vue'
-import StudioCheck from '../../../components/StudioCheck.vue'
+import StudioToggle from '../../../components/StudioToggle.vue'
 import { formatDate } from '../../../api'
 import type { MaterialSource } from '../library/types'
 const props = defineProps<{ refreshToken: number }>()
@@ -176,7 +176,7 @@ useErrorToast(error)
             { value: 168, label: '每周' },
           ]"
         />
-        <StudioCheck v-model="editor.draft.enabled" :disabled="busy">启用来源</StudioCheck>
+        <StudioToggle v-model="editor.draft.enabled" :disabled="busy">启用来源</StudioToggle>
       </form>
       <template #footer
         ><button class="admin-button" :disabled="busy" type="button" @click="editor = null">
@@ -305,9 +305,6 @@ useErrorToast(error)
   color: var(--admin-ink, #111719);
   background: #fff;
   font: inherit;
-}
-.material-source-form input:focus {
-  border-color: var(--focus-border);
 }
 .material-source-card footer .admin-button {
   min-height: 32px;

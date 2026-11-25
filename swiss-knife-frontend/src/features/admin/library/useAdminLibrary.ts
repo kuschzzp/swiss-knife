@@ -38,20 +38,28 @@ export function useAdminLibrary(refreshToken: () => number, onError: (cause: unk
       if (live && request === version) loading.value = false
     }
   }
-  function search() {
-    if (page.value !== 1) page.value = 1
-    else void load()
-  }
+  // 关键词输入 300ms 防抖后自动检索，无需单独的搜索按钮。
+  let queryTimer: ReturnType<typeof setTimeout> | undefined
+  watch(query, () => {
+    clearTimeout(queryTimer)
+    queryTimer = setTimeout(() => {
+      if (page.value !== 1) page.value = 1
+      else void load()
+    }, 300)
+  })
   async function toggleStatus(item: AdminLibraryItem) {
     if (busy.value) return
+    const nextStatus = item.status === 'published' ? 'hidden' : 'published'
     busy.value = true
     error.value = ''
     try {
       await adminLibraryService.update(item.id, {
-        status: item.status === 'published' ? 'hidden' : 'published',
+        status: nextStatus,
       })
       if (!live) return
-      toastSuccess(item.status === 'published' ? '已隐藏素材。' : '已恢复展示。')
+      // 抽屉持有当前素材对象；先同步成功后的状态，列表刷新或筛选移除后仍可继续恢复。
+      item.status = nextStatus
+      toastSuccess(nextStatus === 'hidden' ? '已隐藏素材。' : '已恢复展示。')
       await load()
     } catch (cause) {
       if (live) fail(cause)
@@ -67,6 +75,7 @@ export function useAdminLibrary(refreshToken: () => number, onError: (cause: unk
   onUnmounted(() => {
     live = false
     version++
+    clearTimeout(queryTimer)
   })
-  return { data, loading, busy, error, query, status, page, source, load, search, toggleStatus }
+  return { data, loading, busy, error, query, status, page, source, load, toggleStatus }
 }

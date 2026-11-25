@@ -190,14 +190,10 @@ h3 {
   gap: 8px;
 }
 
-/* 输入框的原生深色轮廓统一替换为柔和焦点；键盘导航保留可见的浅色指示。 */
-:is(input:not([type='checkbox']):not([type='radio']), textarea, select):focus {
-  outline: none;
-  border-color: var(--focus-border);
-}
+/* 文本类输入以光标位置指示焦点，点击与 Tab 都不再出现线框；
+   按钮、链接、复选等非文本控件仍保留全局 :focus-visible 键盘焦点环。 */
 :is(input:not([type='checkbox']):not([type='radio']), textarea, select):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
 }
 .feedback-actions {
   display: flex;

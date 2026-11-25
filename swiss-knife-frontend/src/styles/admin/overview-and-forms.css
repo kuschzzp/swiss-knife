@@ -369,13 +369,6 @@
   color: var(--admin-ink);
   background: #fff;
   font-weight: 400;
-  transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-.admin-console .admin-form-fields :is(input:not([type='checkbox']), textarea):focus {
-  border-color: var(--focus-border);
-  box-shadow: 0 0 0 3px #2755650b;
 }
 .admin-console input::placeholder,
 .admin-console textarea::placeholder {
