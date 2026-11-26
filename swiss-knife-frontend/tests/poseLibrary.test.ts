@@ -3,10 +3,18 @@ import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPoseState } from '../src/features/poses/poses.ts'
-import { editablePose, personalPoseExport, poseService } from '../src/features/poses/service.ts'
+import { cloneScene } from '../src/features/poses/sceneDocument.ts'
+import { sceneCatalog } from '../src/features/poses/sceneCatalog.ts'
+import {
+  editablePose,
+  editableScene,
+  personalPoseExport,
+  poseService,
+} from '../src/features/poses/service.ts'
 import type { PersonalPose } from '../src/features/poses/service.ts'
+import type { PoseState } from '../src/features/poses/types.ts'
 
-function asset(): PersonalPose {
+function asset(): PersonalPose & { pose_document: PoseState } {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     name: '我的坐姿',
@@ -39,6 +47,31 @@ test('私人姿势恢复独立的关节快照，历史纯图片和损坏文档�
   const invalid = asset()
   invalid.pose_document!.rotations.head.x = 10000
   assert.equal(editablePose(invalid), null)
+})
+
+test('双人场景保存后仍可读取逐指编辑、人物连接与多个镜头', async (t) => {
+  cookie(t)
+  const state = cloneScene(sceneCatalog.find((item) => item.id === 'pair-handhold-peace')!.state)
+  state.figures[0]!.hands.right.index[1].x = 12
+  const file = new File(['pose-png'], 'pose.png', { type: 'image/png' })
+  const existing = asset()
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, `/api/library/assets/${existing.id}/`)
+    assert.equal(options.method, 'PATCH')
+    const data = options.body as FormData
+    assert.equal((data.get('image') as File).type, 'image/png')
+    return Response.json({
+      ...existing,
+      name: data.get('name'),
+      pose_document: JSON.parse(String(data.get('pose_document'))),
+    })
+  })
+  const saved = await poseService.save(file, state, existing.id)
+  const reopened = editableScene(saved)!
+  assert.equal(reopened.figures[0]?.hands.right.index[1].x, 12)
+  assert.equal(reopened.figures.length, 2)
+  assert.deepEqual(reopened.contacts, state.contacts)
+  assert.deepEqual(reopened.views, state.views)
 })
 
 test('创建和编辑同时持久化姿势图片、名称和完整关节文档，编辑更新原素材', async (t) => {

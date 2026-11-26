@@ -1,10 +1,9 @@
 /** 有上限的姿势撤销栈，值均为独立快照，不把可变Vue代理放入历史。 */
-import type { PoseState } from './types.ts'
-const copy = (value: PoseState): PoseState => JSON.parse(JSON.stringify(value))
-export function createPoseHistory(initial: PoseState, limit = 60) {
+const copy = <State>(value: State): State => JSON.parse(JSON.stringify(value))
+export function createPoseHistory<State>(initial: State, limit = 60) {
   let current = copy(initial),
-    past: PoseState[] = [],
-    future: PoseState[] = []
+    past: State[] = [],
+    future: State[] = []
   return {
     get canUndo() {
       return past.length > 0
@@ -12,7 +11,7 @@ export function createPoseHistory(initial: PoseState, limit = 60) {
     get canRedo() {
       return future.length > 0
     },
-    commit(next: PoseState) {
+    commit(next: State) {
       if (JSON.stringify(current) === JSON.stringify(next)) return
       past.push(current)
       if (past.length > limit) past.shift()

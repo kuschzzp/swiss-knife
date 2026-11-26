@@ -195,7 +195,7 @@ useErrorToast(error)
   color: var(--admin-muted);
 }
 .admin-library-search:focus-within {
-  border-color: var(--admin-accent);
+  color: var(--admin-accent);
 }
 .admin-library-search input {
   flex: 1;

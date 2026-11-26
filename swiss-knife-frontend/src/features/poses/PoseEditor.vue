@@ -763,8 +763,7 @@ useInfoToast(notice)
   cursor: pointer;
 }
 .pose-slider input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  accent-color: var(--accent);
 }
 .pose-divider {
   border-top: 1px solid var(--line);

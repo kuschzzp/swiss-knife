@@ -1,25 +1,90 @@
 <script setup lang="ts">
-import { useErrorToast } from '../../shared/useErrorToast'
+import { useErrorToast, useInfoToast } from '../../shared/useErrorToast'
 
 /** 工作台姿势选择弹窗；导出为一张独立参考图，统一工作台负责追加和数量校验。 */
-import { ref } from 'vue'
-import { IconMaximize, IconMinimize } from '@tabler/icons-vue'
+import { defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { IconArrowLeft, IconBookmark, IconMaximize, IconMinimize } from '@tabler/icons-vue'
+import { useStudio } from '../../studio'
 import LibraryDialog from '../library/components/LibraryDialog.vue'
-import PoseEditor from './PoseEditor.vue'
+import PoseGallery from './PoseGallery.vue'
+import PosePhotoImport from './PosePhotoImport.vue'
+import type { PosePhotoResult } from './PosePhotoImport.vue'
+import { cloneScene, createScene } from './sceneDocument'
+import type { ScenePoseDocument } from './sceneTypes'
+import { editableScene, personalPoseExport } from './service'
+import type { PersonalPose } from './service'
+import { exportSceneReference } from './render'
+import { usePoseLibrary } from './usePoseLibrary'
+import {
+  applyPhotoToEditor,
+  applyPresetToEditor,
+  usePosePhotoReference,
+} from './usePosePhotoReference'
+
+const PoseSceneEditor = defineAsyncComponent(() => import('./PoseSceneEditor.vue'))
 const feedbackProps = defineProps<{ hasReference?: boolean; externalError?: string }>()
 const emit = defineEmits<{ select: [file: File, description: string]; close: [] }>()
-const editor = ref<InstanceType<typeof PoseEditor>>(),
-  busy = ref(false),
-  error = ref(''),
-  fullscreen = ref(false)
-/** 不隐式持久化姿势文件或消耗生成额度，选择事件签名保持向后兼容。 */
-async function apply() {
+const studio = useStudio()
+const editor = ref<InstanceType<typeof PoseSceneEditor>>()
+const busy = ref(false)
+const error = ref('')
+const notice = ref('')
+const fullscreen = ref(false)
+const tab = ref<'gallery' | 'editor'>('gallery')
+const section = ref<'presets' | 'personal'>('presets')
+const initialScene = shallowRef<ScenePoseDocument>()
+const editorKey = ref(0)
+const assetId = ref<string>()
+const photoOpen = ref(false)
+const legacyReference = ref<File>()
+const photoTarget = ref<string>()
+const { personal, loading, error: libraryError, load, save, remove } = usePoseLibrary()
+const { referenceImage, referenceNotes, clearPhotoReference, setPhotoReference } =
+  usePosePhotoReference()
+
+function openScene(source?: ScenePoseDocument, id?: string) {
+  clearPhotoReference()
+  legacyReference.value = undefined
+  initialScene.value = source ? cloneScene(source) : createScene()
+  editorKey.value++
+  assetId.value = id
+  tab.value = 'editor'
+}
+
+async function editScene(asset: PersonalPose, selectedScene?: ScenePoseDocument) {
   if (busy.value) return
+  const scene = selectedScene ?? editableScene(asset)
+  if (scene) {
+    openScene(scene, asset.id)
+    return
+  }
+
+  const owner = studio.session.value.user?.username
+  busy.value = true
+  try {
+    const { file } = await personalPoseExport(asset)
+    if (owner !== studio.session.value.user?.username) return
+    openScene(createScene(`${asset.name.slice(0, 110)} 副本`))
+    legacyReference.value = file
+    setPhotoReference(file, ['原图已载入。可手动摆姿，也可用「从图片提取」重建关节。'])
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '无法读取这张姿势图片。'
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 不隐式持久化姿势文件或消耗生成额度，选择事件签名保持向后兼容。 */
+async function apply(source?: ScenePoseDocument | PersonalPose) {
+  if (busy.value) return
+  const scene = source ?? editor.value?.getSnapshot()
+  if (!scene) return
+  const owner = studio.session.value.user?.username
   busy.value = true
   error.value = ''
   try {
-    const value = await editor.value?.createFile()
-    if (value) emit('select', value.file, value.description)
+    const value = await ('url' in scene ? personalPoseExport(scene) : exportSceneReference(scene))
+    if (owner === studio.session.value.user?.username) emit('select', value.file, value.description)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '参考图准备失败，请重试。'
   } finally {
@@ -27,8 +92,82 @@ async function apply() {
   }
 }
 
+async function saveScene(part?: ScenePoseDocument) {
+  if (busy.value || !editor.value || !studio.requireAccount()) return
+  const owner = studio.session.value.user?.username
+  busy.value = true
+  error.value = ''
+  try {
+    const scene = part ? cloneScene(part) : editor.value.getSnapshot()
+    scene.name = scene.name.trim()
+    if (!scene.name) throw new Error('请先填写姿势名称。')
+    const { file } = await exportSceneReference(scene)
+    if (owner !== studio.session.value.user?.username) return
+    const saved = await save(file, scene, part ? undefined : assetId.value)
+    if (!saved) return
+    if (!part) assetId.value = saved.id
+    notice.value = '已保存到我的姿势。'
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '姿势保存失败，请重试。'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function deletePose(id: string) {
+  const removed = await remove(id)
+  if (removed && assetId.value === id) assetId.value = undefined
+  return removed
+}
+
+function applyPreset(scene: ScenePoseDocument) {
+  if (!editor.value) return
+  try {
+    if (applyPresetToEditor(editor.value, scene)) tab.value = 'editor'
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '姿势应用失败，请重试。'
+  }
+}
+
+function openPhoto() {
+  const activeId = editor.value?.getActiveFigureId()
+  photoTarget.value = editor.value
+    ?.getSnapshot()
+    .figures.find((figure) => figure.id === activeId && !figure.locked)?.name
+  photoOpen.value = true
+}
+
+function usePhoto(result: PosePhotoResult) {
+  try {
+    if (tab.value === 'editor' && editor.value) {
+      if (!applyPhotoToEditor(editor.value, result)) return
+    } else openScene(result.scene)
+    setPhotoReference(result.image, result.notes)
+    legacyReference.value = undefined
+    photoOpen.value = false
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '姿势应用失败，请重试。'
+  }
+}
+
 useErrorToast(error)
+useErrorToast(libraryError)
 useErrorToast(() => feedbackProps.externalError)
+useInfoToast(notice)
+
+watch(
+  () => studio.session.value.user?.username,
+  (_, previous) => {
+    if (!previous) return
+    initialScene.value = undefined
+    assetId.value = undefined
+    tab.value = 'gallery'
+    section.value = 'presets'
+    photoOpen.value = false
+    legacyReference.value = undefined
+    clearPhotoReference()
+  },
+)
 </script>
 <template>
   <LibraryDialog
@@ -41,6 +180,15 @@ useErrorToast(() => feedbackProps.externalError)
   >
     <template #header-actions>
       <button
+        v-if="initialScene"
+        class="button secondary pose-expand-button"
+        type="button"
+        :disabled="busy"
+        @click="tab = tab === 'editor' ? 'gallery' : 'editor'"
+      >
+        <IconArrowLeft v-if="tab === 'editor'" />{{ tab === 'editor' ? '姿势图库' : '返回编辑' }}
+      </button>
+      <button
         class="button secondary pose-expand-button"
         type="button"
         :aria-pressed="fullscreen"
@@ -51,8 +199,39 @@ useErrorToast(() => feedbackProps.externalError)
         {{ fullscreen ? '还原窗口' : '放大编辑' }}
       </button>
     </template>
-    <div class="pose-picker">
-      <PoseEditor ref="editor" studio />
+    <PoseGallery
+      v-show="tab === 'gallery'"
+      v-model:section="section"
+      :personal="personal"
+      :loading="loading"
+      :error="libraryError"
+      :logged-in="Boolean(studio.session.value.user)"
+      :busy="busy"
+      :allow-apply="Boolean(initialScene)"
+      :delete-pose="deletePose"
+      compact
+      @create="openScene()"
+      @photo="openPhoto"
+      @copy="openScene"
+      @edit="editScene"
+      @apply="applyPreset"
+      @use="apply"
+      @reload="load"
+      @login="studio.requireAccount()"
+    />
+    <div v-if="initialScene" v-show="tab === 'editor'" class="pose-picker">
+      <PoseSceneEditor
+        ref="editor"
+        :key="editorKey"
+        :initial-scene="initialScene"
+        :busy="busy"
+        :reference-image="referenceImage"
+        :reference-notes="referenceNotes"
+        compact
+        @browse="tab = 'gallery'"
+        @photo="openPhoto"
+        @save-part="saveScene"
+      />
     </div>
     <template #footer>
       <div class="pose-picker-footer">
@@ -61,13 +240,36 @@ useErrorToast(() => feedbackProps.externalError)
           <button class="button secondary" type="button" :disabled="busy" @click="emit('close')">
             取消
           </button>
-          <button class="button primary" type="button" :disabled="busy" @click="apply">
+          <button
+            v-if="tab === 'editor'"
+            class="button secondary"
+            type="button"
+            :disabled="busy || !editor"
+            @click="saveScene()"
+          >
+            <IconBookmark />保存姿势
+          </button>
+          <button
+            v-if="tab === 'editor'"
+            class="button primary"
+            type="button"
+            :disabled="busy || !editor"
+            @click="apply()"
+          >
             {{ busy ? '正在准备参考图…' : '将姿势用于创作' }}
           </button>
         </div>
       </div>
     </template>
   </LibraryDialog>
+  <PosePhotoImport
+    v-if="photoOpen"
+    :existing="tab === 'editor'"
+    :figure-name="photoTarget"
+    :initial-image="legacyReference"
+    @close="photoOpen = false"
+    @apply="usePhoto"
+  />
 </template>
 <style scoped>
 /* 弹窗只负责分配可用高度，画布和侧栏各自在工作区内响应尺寸变化。 */
@@ -77,7 +279,7 @@ useErrorToast(() => feedbackProps.externalError)
 .pose-picker-dialog :deep(.library-dialog-content) {
   display: flex;
   flex: 1;
-  overflow: hidden;
+  overflow: auto;
 }
 .pose-picker-dialog :deep(.library-dialog-footer) {
   display: block;

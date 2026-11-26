@@ -116,3 +116,32 @@ test('地址改变后迟到的发现结果不覆盖当前草稿', async (context
   await pending
   assert.equal(state.rows.value.length, 0)
 })
+
+test('高级配置先写入渠道草稿，保存时一起提交参考图选项', async (context) => {
+  const requests: { path: string; body: { models?: CatalogModel[] } }[] = []
+  context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
+    requests.push({ path: String(path), body: JSON.parse(String(init?.body)) })
+    return json({ id: 27 })
+  })
+  const state = harness(context)
+  await nextTick()
+  state.manualId.value = 'image-custom'
+  state.addManual()
+  const model = state.advancedModel.value!
+  assert.equal(model.supports_reference, false)
+  state.applyModel({
+    ...model,
+    name: '我的图像模型',
+    supports_reference: true,
+    sizes: ['auto', '1024x1024'],
+  })
+  state.setEnabled(state.rows.value[0], true)
+  assert.deepEqual(requests, [])
+  assert.equal(state.advancedModel.value, null)
+  await state.save()
+  assert.equal(requests[1].path, '/api/admin/channels/27/models/')
+  assert.equal(requests[1].body.models?.[0].name, '我的图像模型')
+  assert.equal(requests[1].body.models?.[0].supports_reference, true)
+  assert.deepEqual(requests[1].body.models?.[0].sizes, ['auto', '1024x1024'])
+  assert.equal(requests[1].body.models?.[0].enabled, true)
+})

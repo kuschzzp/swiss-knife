@@ -55,7 +55,6 @@ export function useAdminConsole() {
     daily_site_limit: 1000,
   })
   const editor = ref<AdminEditorSelection | null>(null)
-  const catalogChannel = ref<AdminChannel | null>(null)
   const detailId = ref<string | null>(null)
   const status = ref<JobStatus | ''>('')
   const searchDraft = ref('')
@@ -165,7 +164,6 @@ export function useAdminConsole() {
   watch([() => section.value.id, () => session.value.user?.username], () => {
     error.value = ''
     editor.value = null
-    catalogChannel.value = null
     detailId.value = null
     status.value = ''
     channelFilter.value = ''
@@ -299,27 +297,15 @@ export function useAdminConsole() {
       logoutBusy.value = false
     }
   }
-  /** 渠道首次保存后继续打开模型目录，使配置流程在同一上下文中完成。 */
-  function saved(message: string, record?: AdminChannel | AdminTemplate) {
+  function saved(message: string) {
     const changed = editor.value?.section
-    const removed = editor.value?.removing
     editor.value = null
     toastSuccess(message)
     void load()
-    if (changed === 'channels') {
-      void loadModels()
-      if (!removed && record) catalogChannel.value = record as AdminChannel
-    }
+    if (changed === 'channels') void loadModels()
   }
-  function catalogSaved() {
-    catalogChannel.value = null
-    toastSuccess('已保存渠道启用模型，创作台已同步。')
-    void load()
-    void loadModels()
-  }
-  /** 删除模型后刷新后台和创作台目录，保留弹窗以继续管理其他模型。 */
-  function catalogChanged() {
-    void load()
+  function refreshChannels() {
+    void load({ silent: true })
     void loadModels()
   }
 
@@ -343,7 +329,6 @@ export function useAdminConsole() {
     jobs,
     policyDraft,
     editor,
-    catalogChannel,
     detailId,
     status,
     searchDraft,
@@ -374,8 +359,7 @@ export function useAdminConsole() {
     toggleChannel,
     leave,
     saved,
-    catalogSaved,
-    catalogChanged,
+    refreshChannels,
     session,
   }
 }

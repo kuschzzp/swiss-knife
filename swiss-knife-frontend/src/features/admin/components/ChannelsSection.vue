@@ -6,7 +6,6 @@ import type { AdminChannel, AdminModel } from '../types'
 const props = defineProps<{ channels: AdminChannel[]; models: AdminModel[]; saveBusy: boolean }>()
 const emit = defineEmits<{
   edit: [item: AdminChannel | null, removing?: boolean]
-  catalog: [channel: AdminChannel]
   toggle: [channel: AdminChannel]
 }>()
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
@@ -77,14 +76,8 @@ const channelModels = (id: number) => props.models.filter((row) => row.channel_i
         >
       </div>
       <footer>
-        <button
-          class="admin-button admin-button-primary"
-          type="button"
-          :disabled="!item.has_api_key"
-          @click="emit('catalog', item)"
-        >
-          管理模型 <IconArrowRight /></button
-        ><button class="admin-button" type="button" @click="emit('edit', item)">配置</button
+        <button class="admin-button admin-button-primary" type="button" @click="emit('edit', item)">
+          配置渠道 <IconArrowRight /></button
         ><button
           class="admin-channel-toggle"
           type="button"

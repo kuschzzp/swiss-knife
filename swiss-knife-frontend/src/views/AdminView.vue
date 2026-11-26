@@ -21,7 +21,6 @@ import BrandLogo from '../components/BrandLogo.vue'
 import AdminEditor from '../components/AdminEditor.vue'
 import AdminDashboard from '../components/AdminDashboard.vue'
 import AdminJobDetail from '../components/AdminJobDetail.vue'
-import ChannelModelsDialog from '../components/ChannelModelsDialog.vue'
 import StudioSelect from '../components/StudioSelect.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
 import { useAdminConsole } from '../features/admin/useAdminConsole'
@@ -43,7 +42,6 @@ const {
   jobs,
   policyDraft,
   editor,
-  catalogChannel,
   detailId,
   status,
   searchDraft,
@@ -70,8 +68,7 @@ const {
   savePolicy,
   toggleChannel,
   saved,
-  catalogSaved,
-  catalogChanged,
+  refreshChannels,
 } = useAdminConsole()
 /** 删除后的焦点返回工具栏，避免原行销毁后焦点丢失。 */
 const headerActions = ref<HTMLElement>()
@@ -181,7 +178,6 @@ useErrorToast(error)
             :models="models"
             :save-busy="saveBusy"
             @edit="(item, removing) => (editor = { section: 'channels', item, removing })"
-            @catalog="catalogChannel = $event"
             @toggle="toggleChannel"
           />
 
@@ -406,6 +402,7 @@ useErrorToast(error)
       @close="editor = null"
       @saved="saved"
       @failed="manageError"
+      @models-deleted="refreshChannels"
     />
     <DeleteConfirmation
       v-if="editor?.removing && editor.item && canManage"
@@ -419,13 +416,6 @@ useErrorToast(error)
       :error="deleteError"
       @close="!deleting && (editor = null)"
       @confirm="confirmRemoval"
-    />
-    <ChannelModelsDialog
-      v-if="catalogChannel && canManage"
-      :channel="catalogChannel"
-      @close="catalogChannel = null"
-      @saved="catalogSaved"
-      @changed="catalogChanged"
     />
     <AdminJobDetail v-if="detailId && canManage" :id="detailId" @close="detailId = null" />
   </div>

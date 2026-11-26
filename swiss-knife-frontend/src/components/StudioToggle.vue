@@ -66,9 +66,10 @@ defineProps<{ disabled?: boolean }>()
 .studio-toggle:hover input:checked + .studio-toggle-track {
   background: #31627a;
 }
-.studio-toggle input:focus-visible + .studio-toggle-track {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+.studio-toggle input:focus-visible ~ span:last-child {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .studio-toggle-disabled {
   opacity: 0.58;

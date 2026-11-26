@@ -1,5 +1,7 @@
 /** 将当前三维画布的PNG编码为工作台和私人素材使用的文件契约。 */
 import { poseDescription } from './poses.ts'
+import { sceneDescription } from './sceneDocument.ts'
+import type { ScenePoseDocument } from './sceneTypes.ts'
 import type { PoseExport, PoseState } from './types.ts'
 export type { PoseExport } from './types.ts'
 export function createPoseExport(blob: Blob, state: PoseState): PoseExport {
@@ -34,5 +36,18 @@ export async function exportPoseState(state: PoseState): Promise<PoseExport> {
   } finally {
     viewport?.dispose()
     host.remove()
+  }
+}
+
+export async function exportSceneReference(scene: ScenePoseDocument): Promise<PoseExport> {
+  if (!scene.figures.some((figure) => figure.visible))
+    throw new Error('请至少显示一个人物再导出姿势。')
+  const { exportScenePng } = await import('./sceneViewport')
+  const png = await exportScenePng(scene)
+  if (png.type !== 'image/png' || !png.size) throw new Error('三维画布未返回有效 PNG。')
+  return {
+    file: new File([png], '依墨-姿势参考.png', { type: 'image/png' }),
+    name: scene.name,
+    description: sceneDescription(scene),
   }
 }

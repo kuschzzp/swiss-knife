@@ -1,7 +1,7 @@
 /** 渠道模型删除请求与草稿回归：失败保留、等待互斥、保存不能重建未勾选候选。 */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { useChannelCatalog } from '../src/features/admin/useChannelCatalog.ts'
+import { useChannelEditor } from '../src/features/admin/useChannelEditor.ts'
 import type { AdminChannel, CatalogModel } from '../src/features/admin/types.ts'
 import { clearToasts, toastMessages } from '../src/shared/toasts.ts'
 
@@ -58,13 +58,11 @@ function harness(context: import('node:test').TestContext) {
   context.mock.method(console, 'warn', () => undefined)
   let saved = 0
   let deleted = 0
-  const state = useChannelCatalog(
+  const state = useChannelEditor(
     channel,
     () => saved++,
     () => deleted++,
   )
-  state.loading.value = false
-  state.editable.value = true
   return { ...state, saved: () => saved, deleted: () => deleted }
 }
 
@@ -124,8 +122,10 @@ test('活动任务拒绝删除时保留原模型、确认框及未保存设置�
 
 test('保存仅包含现有配置、启用候选和明确手动草稿，不将已删除或未勾选目录项建回', async (context) => {
   let body: { models: { upstream_model: string }[] } | undefined
-  context.mock.method(globalThis, 'fetch', async (_path: unknown, init?: RequestInit) => {
-    if (init?.method === 'PUT') body = JSON.parse(String(init.body))
+  context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
+    if (String(path).endsWith('/models/') && init?.method === 'PUT')
+      body = JSON.parse(String(init.body))
+    if (String(path).endsWith('/channels/1/') && init?.method === 'PUT') return json(channel)
     return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ models: [] })
   })
   const state = harness(context)
@@ -144,6 +144,7 @@ test('保存仅包含现有配置、启用候选和明确手动草稿，不将�
   ]
   state.confirmDelete(state.rows.value[0])
   await state.removeModel()
+  state.modelsChanged.value = true
   await state.save()
   assert.deepEqual(
     body?.models.map((model) => model.upstream_model),
@@ -224,5 +225,5 @@ test('重新拉取不会覆盖已经修改的模型草稿，上游失败仍保�
   await state.discover()
   assert.equal(state.rows.value[0].name, '我修改的名称')
   assert.equal(state.rows.value.length, 2)
-  assert.match(state.error.value, /上游错误/)
+  assert.match(state.directoryError.value, /上游错误/)
 })

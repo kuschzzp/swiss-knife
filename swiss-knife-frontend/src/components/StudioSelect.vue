@@ -3,7 +3,7 @@
  * 统一选择控件：支持禁用项、方向键、首尾定位、输入前缀检索与弹层定位。
  * 可用时使用浏览器 top layer 避免被父容器裁剪；关闭时移除所有临时全局监听。
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { IconCheck, IconChevronDown } from '@tabler/icons-vue'
 
 type Value = string | number
@@ -28,8 +28,8 @@ const trigger = ref<HTMLButtonElement>()
 const popup = ref<HTMLElement>()
 const open = ref(false)
 const active = ref(-1)
-const placement = ref<'above' | 'below'>('below')
-const geometry = ref({})
+const geometry = ref<Record<string, string>>({})
+const portalTarget = shallowRef<HTMLElement>()
 const useTopLayer = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
 const selected = computed(() =>
   props.options.findIndex((option) => option.value === props.modelValue),
@@ -39,6 +39,7 @@ const unavailable = computed(
 )
 let search = ''
 let lastKeyTime = 0
+let positionFrame = 0
 
 function edgeOption(fromEnd = false) {
   if (!fromEnd) return props.options.findIndex((option) => !option.disabled)
@@ -50,19 +51,37 @@ function edgeOption(fromEnd = false) {
 function positionMenu() {
   if (!trigger.value) return
   const bounds = trigger.value.getBoundingClientRect()
-  const viewport = document.documentElement
-  const below = viewport.clientHeight - bounds.bottom - 14
-  const above = bounds.top - 14
-  placement.value = below < 176 && above > below ? 'above' : 'below'
-  if (!useTopLayer) return
+  const view = window.visualViewport
+  const left = view?.offsetLeft ?? 0
+  const top = view?.offsetTop ?? 0
+  const width = view?.width ?? document.documentElement.clientWidth
+  const height = view?.height ?? document.documentElement.clientHeight
+  if (bounds.bottom <= top || bounds.top >= top + height || bounds.width === 0) {
+    close()
+    return
+  }
+  const below = top + height - bounds.bottom - 14
+  const above = bounds.top - top - 14
+  const preferredHeight = Math.min(280, props.options.length * 38 + 12)
+  const opensAbove = below < preferredHeight && above > below
+  const menuWidth = Math.min(Math.max(0, width - 16), Math.max(bounds.width, 148))
   geometry.value = {
-    left: `${bounds.left}px`,
-    width: `${bounds.width}px`,
-    maxHeight: `${Math.max(40, Math.min(248, placement.value === 'above' ? above : below))}px`,
-    ...(placement.value === 'above'
-      ? { bottom: `${viewport.clientHeight - bounds.top + 6}px` }
+    left: `${Math.max(left + 8, Math.min(bounds.left, left + width - menuWidth - 8))}px`,
+    width: `${menuWidth}px`,
+    maxHeight: `${Math.max(0, Math.min(280, opensAbove ? above : below))}px`,
+    ...(opensAbove
+      ? { bottom: `${document.documentElement.clientHeight - bounds.top + 6}px` }
       : { top: `${bounds.bottom + 6}px` }),
   }
+}
+
+function queuePosition(event?: Event) {
+  if (event && event.target instanceof Node && popup.value?.contains(event.target)) return
+  if (positionFrame) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = 0
+    positionMenu()
+  })
 }
 
 function revealActive() {
@@ -76,36 +95,45 @@ function revealActive() {
   if (optionBounds.top < menuBounds.top) menu.scrollTop -= menuBounds.top - optionBounds.top + 4
 }
 
-function outside(event: PointerEvent) {
+function outside(event: Event) {
   const target = event.target as Node
   if (!trigger.value?.contains(target) && !popup.value?.contains(target)) close()
 }
 
 function close() {
   open.value = false
-  popup.value?.hidePopover?.()
+  if (useTopLayer && popup.value?.matches(':popover-open')) popup.value.hidePopover()
   search = ''
   window.removeEventListener('pointerdown', outside, true)
-  window.removeEventListener('resize', positionMenu)
-  window.removeEventListener('scroll', positionMenu, true)
+  window.removeEventListener('focusin', outside, true)
+  window.removeEventListener('resize', queuePosition)
+  window.removeEventListener('scroll', queuePosition, true)
+  window.visualViewport?.removeEventListener('resize', queuePosition)
+  window.visualViewport?.removeEventListener('scroll', queuePosition)
+  if (positionFrame) window.cancelAnimationFrame(positionFrame)
+  positionFrame = 0
 }
 
 /** 先确定可用的活动项，再等待DOM挂载后打开顶层弹层并绑定监听。 */
 async function show(fromEnd = false) {
-  if (unavailable.value || open.value) return
+  if (unavailable.value || open.value || !trigger.value) return
   active.value =
     selected.value >= 0 && !props.options[selected.value]?.disabled
       ? selected.value
       : edgeOption(fromEnd)
-  positionMenu()
+  portalTarget.value = trigger.value.closest<HTMLDialogElement>('dialog[open]') ?? document.body
   open.value = true
+  positionMenu()
   await nextTick()
   if (!open.value || !popup.value) return
-  popup.value.showPopover?.()
+  if (useTopLayer) popup.value.showPopover()
   revealActive()
   window.addEventListener('pointerdown', outside, true)
-  window.addEventListener('resize', positionMenu)
-  window.addEventListener('scroll', positionMenu, true)
+  window.addEventListener('focusin', outside, true)
+  window.addEventListener('resize', queuePosition)
+  window.addEventListener('scroll', queuePosition, true)
+  window.visualViewport?.addEventListener('resize', queuePosition)
+  window.visualViewport?.addEventListener('scroll', queuePosition)
 }
 
 /** 循环遍历时跳过禁用项，键盘焦点不能落在不可选择的能力组合上。 */
@@ -124,6 +152,7 @@ function choose(index: number) {
   const option = props.options[index]
   if (!option || option.disabled) return
   close()
+  trigger.value?.focus({ preventScroll: true })
   emit('update:modelValue', option.value)
 }
 
@@ -136,6 +165,11 @@ async function keydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && open.value) {
     event.preventDefault()
     event.stopPropagation()
+    close()
+    return
+  }
+  if (event.altKey && event.key === 'ArrowUp' && open.value) {
+    event.preventDefault()
     close()
     return
   }
@@ -179,6 +213,18 @@ async function keydown(event: KeyboardEvent) {
 watch(unavailable, (disabled) => {
   if (disabled && open.value) close()
 })
+watch(
+  () => props.options,
+  async () => {
+    if (!open.value) return
+    if (!props.options[active.value] || props.options[active.value]?.disabled) {
+      active.value = edgeOption()
+    }
+    queuePosition()
+    await nextTick()
+    revealActive()
+  },
+)
 onBeforeUnmount(() => {
   if (open.value) close()
 })
@@ -201,39 +247,40 @@ onBeforeUnmount(() => {
       :aria-activedescendant="open && options[active] ? `${listId}-${active}` : undefined"
       @click="open ? close() : show()"
       @keydown="keydown"
-      @blur="close"
     >
-      <span>{{ options[selected]?.label ?? placeholder }}</span>
+      <span :class="{ 'studio-select-placeholder': selected < 0 }">{{
+        options[selected]?.label ?? placeholder
+      }}</span>
       <IconChevronDown aria-hidden="true" />
     </button>
-    <ul
-      v-if="open"
-      :id="listId"
-      ref="popup"
-      class="studio-select-popup"
-      role="listbox"
-      :aria-label="label || '可选值'"
-      :popover="useTopLayer ? 'manual' : undefined"
-      :data-placement="placement"
-      :style="geometry"
-    >
-      <li
-        v-for="(option, index) in options"
-        :id="`${listId}-${index}`"
-        :key="option.value"
-        class="studio-select-option"
-        role="option"
-        :aria-selected="selected === index"
-        :aria-disabled="option.disabled || undefined"
-        :data-active="active === index"
-        @pointermove="!option.disabled && (active = index)"
-        @mousedown.prevent
-        @click="choose(index)"
+    <Teleport v-if="open && portalTarget" :to="portalTarget" :disabled="useTopLayer">
+      <ul
+        :id="listId"
+        ref="popup"
+        class="studio-select-popup"
+        role="listbox"
+        :aria-label="label || '可选值'"
+        :popover="useTopLayer ? 'manual' : undefined"
+        :style="geometry"
       >
-        <span>{{ option.label }}</span>
-        <IconCheck v-if="selected === index" aria-hidden="true" />
-      </li>
-    </ul>
+        <li
+          v-for="(option, index) in options"
+          :id="`${listId}-${index}`"
+          :key="option.value"
+          class="studio-select-option"
+          role="option"
+          :aria-selected="selected === index"
+          :aria-disabled="option.disabled || undefined"
+          :data-active="active === index"
+          @pointermove="!option.disabled && (active = index)"
+          @mousedown.prevent
+          @click="choose(index)"
+        >
+          <span>{{ option.label }}</span>
+          <IconCheck v-if="selected === index" aria-hidden="true" />
+        </li>
+      </ul>
+    </Teleport>
   </div>
 </template>
 
@@ -249,7 +296,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   width: 100%;
   min-height: 40px;
-  padding: 7px 10px;
+  padding: 8px 11px;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   color: var(--ink);
@@ -258,22 +305,31 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 500;
   text-align: start;
-  transition: border-color 0.16s;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
 }
 .studio-select-trigger:hover:not(:disabled) {
-  border-color: #c6cfd2;
+  background: var(--panel);
 }
 .studio-select-trigger[aria-expanded='true'] {
-  border-color: var(--accent);
+  color: var(--accent);
 }
-.studio-select-trigger:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+.studio-select .studio-select-trigger:focus {
+  outline: none;
+  box-shadow: none;
+}
+.studio-select-trigger:focus-visible > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .studio-select-trigger > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.studio-select-placeholder {
+  color: var(--muted);
 }
 .studio-select-trigger > svg {
   width: 16px;
@@ -283,15 +339,15 @@ onBeforeUnmount(() => {
   transition: transform 0.16s;
 }
 .studio-select-trigger[aria-expanded='true'] > svg {
+  color: var(--accent);
   transform: rotate(180deg);
 }
 .studio-select-popup {
-  position: absolute;
-  z-index: 8;
-  inset: calc(100% + 6px) 0 auto;
-  max-height: 248px;
+  position: fixed;
+  z-index: 100;
+  inset: auto;
   margin: 0;
-  padding: 4px;
+  padding: 5px;
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
@@ -301,13 +357,7 @@ onBeforeUnmount(() => {
   box-shadow: var(--floating-shadow);
   list-style: none;
   animation: studio-select-enter 0.15s ease-out both;
-}
-.studio-select-popup[data-placement='above'] {
-  inset: auto 0 calc(100% + 6px);
-}
-.studio-select-popup[popover] {
-  position: fixed;
-  inset: auto;
+  scrollbar-width: thin;
 }
 .studio-select-option {
   display: flex;
@@ -315,7 +365,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 6px;
   min-height: 38px;
-  padding: 6px 8px;
+  padding: 6px 9px;
   border-radius: 8px;
   color: inherit;
   font-size: 14px;

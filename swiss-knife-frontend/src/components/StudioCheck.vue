@@ -65,9 +65,10 @@ defineProps<{ disabled?: boolean }>()
 .studio-check input:checked + .studio-check-box svg {
   opacity: 1;
 }
-.studio-check input:focus-visible + .studio-check-box {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+.studio-check input:focus-visible ~ span:last-child {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .studio-check-disabled {
   opacity: 0.58;

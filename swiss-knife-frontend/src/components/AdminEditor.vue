@@ -20,6 +20,7 @@ const emit = defineEmits<{
   close: []
   saved: [message: string, record?: AdminChannel | AdminTemplate]
   failed: [error: unknown]
+  modelsDeleted: []
 }>()
 const dialog = ref<HTMLDialogElement>()
 const fileInput = ref<HTMLInputElement>()
@@ -168,6 +169,7 @@ useErrorToast(error)
     :item="channelItem"
     @close="emit('close')"
     @saved="emit('saved', $event)"
+    @models-deleted="emit('modelsDeleted')"
   />
   <dialog
     v-else

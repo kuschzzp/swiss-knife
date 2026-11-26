@@ -359,10 +359,8 @@
   background: #fff;
 }
 .admin-search:focus-within {
-  border-color: var(--focus-border);
-  box-shadow: 0 0 0 3px #2755650b;
+  color: var(--admin-accent);
 }
-/* 输入的焦点由整个搜索框表达，避免内部输入重复轮廓。 */
 .admin-search > input {
   flex: 1;
   width: 0;
@@ -494,116 +492,6 @@
   min-height: 34px;
   padding: 6px 11px;
   font-size: 13px;
-}
-.admin-catalog-dialog {
-  width: min(940px, calc(100% - 32px));
-}
-.admin-catalog-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.admin-catalog-toolbar .admin-search {
-  flex: 1;
-  width: auto;
-}
-.admin-console .admin-catalog-note {
-  margin-block: 14px;
-  color: var(--admin-muted);
-  font-size: 13px;
-}
-.admin-catalog-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-block: 10px 16px;
-  color: var(--admin-muted);
-  font-size: 13px;
-}
-.admin-catalog-list {
-  display: grid;
-  gap: 10px;
-}
-.admin-catalog-item {
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-  background: #fff;
-}
-.admin-catalog-item.selected {
-  border-color: #b5c9cd;
-}
-.admin-catalog-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px;
-}
-.admin-catalog-row > div:not(.admin-catalog-tags) {
-  flex: 1;
-  min-width: 0;
-}
-.admin-catalog-row .studio-check {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.admin-catalog-tags {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
-}
-.admin-catalog-default {
-  min-height: 32px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--admin-muted);
-  background: transparent;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.admin-catalog-default[aria-pressed='true'] {
-  color: var(--admin-accent);
-  background: var(--admin-tint);
-}
-.admin-catalog-default:hover:not(:disabled) {
-  border-color: var(--admin-line);
-}
-.admin-catalog-row .admin-icon-button {
-  min-width: 32px;
-  min-height: 32px;
-}
-.admin-catalog-tags .admin-button {
-  min-height: 32px;
-  padding: 5px 8px;
-  font-size: 12px;
-}
-.admin-catalog-settings {
-  padding: 20px;
-  border-top: 1px solid var(--admin-line);
-  background: #fafcfc;
-}
-.admin-capability-group {
-  min-width: 0;
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-}
-.admin-capability-group legend {
-  padding-inline: 5px;
-  font-size: 13px;
-  font-weight: 500;
-}
-.admin-capability-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
 }
 .admin-template-dialog {
   width: min(1040px, calc(100% - 32px));

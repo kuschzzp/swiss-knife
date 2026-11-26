@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /** 渠道基础表单：协议与服务地址分离，始终只在当前编辑会话中持有新密钥。 */
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { IconEye, IconEyeOff } from '@tabler/icons-vue'
-import { adminApi } from '../service'
 import type { AdminChannel, ChannelInput, ChannelProtocol } from '../types'
 import StudioSelect from '../../../components/StudioSelect.vue'
 import StudioToggle from '../../../components/StudioToggle.vue'
-const props = defineProps<{ item: AdminChannel | null; busy: boolean }>()
+const props = defineProps<{
+  item: AdminChannel | null
+  busy: boolean
+  protocols: ChannelProtocol[]
+}>()
 const channel = defineModel<ChannelInput>({ required: true })
-const protocols = ref<ChannelProtocol[]>([])
 const showApiKey = ref(false)
 const apiKeyId = `channel-api-key-${useId()}`
 // 查看状态只属于当前表单；切换渠道、协议或地址时重新隐藏，不读取服务端已存密钥。
@@ -35,23 +37,13 @@ function changeProtocol(value: string | number) {
   if (value !== 'openai' && value !== 'gemini') return
   const wasDefault =
     !channel.value.base_url ||
-    protocols.value.some((entry) => entry.base_url === channel.value.base_url)
+    props.protocols.some((entry) => entry.base_url === channel.value.base_url)
   channel.value.protocol = value
   channel.value.api_key = ''
   if (wasDefault)
     channel.value.base_url =
-      protocols.value.find((entry) => entry.protocol === value)?.base_url ?? ''
+      props.protocols.find((entry) => entry.protocol === value)?.base_url ?? ''
 }
-onMounted(async () => {
-  try {
-    protocols.value = await adminApi<ChannelProtocol[]>('channel-protocols/')
-    if (!channel.value.base_url)
-      channel.value.base_url =
-        protocols.value.find((entry) => entry.protocol === channel.value.protocol)?.base_url ?? ''
-  } catch {
-    // 目录获取失败仍可填写自定义渠道，协议枚举由前后端共同约束。
-  }
-})
 </script>
 <template>
   <label class="admin-field-wide"

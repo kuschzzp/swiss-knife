@@ -11,8 +11,7 @@ body {
 }
 button,
 input,
-textarea,
-select {
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -60,7 +59,9 @@ h2 {
 h3 {
   font-size: 15px;
 }
-:focus-visible {
+:focus-visible:not(
+  :where(input, textarea, [contenteditable], [role='combobox'], [data-field-control])
+) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -190,10 +191,14 @@ h3 {
   gap: 8px;
 }
 
-/* 文本类输入以光标位置指示焦点，点击与 Tab 都不再出现线框；
-   按钮、链接、复选等非文本控件仍保留全局 :focus-visible 键盘焦点环。 */
-:is(input:not([type='checkbox']):not([type='radio']), textarea, select):focus-visible {
+/* 输入焦点由光标或控件内部的指示标记表达。 */
+:where(input, textarea, [contenteditable]):focus {
   outline: none;
+  box-shadow: none;
+  caret-color: var(--accent);
+}
+input[type='range']:focus-visible {
+  accent-color: var(--accent);
 }
 .feedback-actions {
   display: flex;

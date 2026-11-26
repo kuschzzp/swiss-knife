@@ -23,7 +23,7 @@ import {
   IconSparkles,
   IconX,
 } from '@tabler/icons-vue'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isInitialLoad } from '../router'
 import { useRecommendations } from '../features/library/useRecommendations'
@@ -40,10 +40,10 @@ import ImageViewer from '../components/ImageViewer.vue'
 import DrawingSettings from '../components/DrawingSettings.vue'
 import PromptEditor from '../components/PromptEditor.vue'
 import LibraryPicker from '../features/library/LibraryPicker.vue'
-import PosePicker from '../features/poses/PosePicker.vue'
 import LibraryDialog from '../features/library/components/LibraryDialog.vue'
 import SaveRecipeDialog from '../features/generation/SaveRecipeDialog.vue'
 import ImageEditConfirm from '../features/generation/ImageEditConfirm.vue'
+const PosePicker = defineAsyncComponent(() => import('../features/poses/PosePicker.vue'))
 const route = useRoute()
 const router = useRouter()
 // 浏览器刷新或直接打开带任务 id 的地址时回到创作初始状态；站内导航（提交后展示

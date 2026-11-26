@@ -39,9 +39,6 @@
   .admin-metrics article {
     padding: 20px;
   }
-  .admin-catalog-row {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 900px) {
   .admin-console {
@@ -210,22 +207,6 @@
   .admin-task-properties,
   .admin-task-timeline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .admin-catalog-row {
-    gap: 12px;
-  }
-  .admin-catalog-tags {
-    width: 100%;
-    margin-left: 0;
-  }
-  .admin-catalog-tags .admin-icon-button {
-    margin-left: auto;
-  }
-  .admin-catalog-toolbar {
-    flex-wrap: wrap;
-  }
-  .admin-catalog-toolbar .admin-search {
-    flex: 1 1 200px;
   }
   .admin-job-filters {
     padding: 16px;

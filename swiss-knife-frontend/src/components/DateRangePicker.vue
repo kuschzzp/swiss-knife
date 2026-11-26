@@ -168,6 +168,7 @@ onBeforeUnmount(() => close(false))
   <button
     ref="trigger"
     class="date-range-trigger"
+    data-field-control
     type="button"
     aria-label="选择任务时间范围（北京时间）"
     aria-haspopup="dialog"
@@ -328,12 +329,18 @@ onBeforeUnmount(() => close(false))
   font-size: 13px;
   text-align: left;
 }
-.date-range-trigger:hover {
-  border-color: var(--accent);
+.date-range-trigger:hover:not(:disabled) {
+  background: var(--panel);
 }
 .date-range-trigger[aria-expanded='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-tint);
+  color: var(--accent);
+}
+.date-range-trigger:focus {
+  outline: none;
+}
+.date-range-trigger:focus-visible > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .date-range-trigger > svg,
 .placeholder {

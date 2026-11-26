@@ -1,9 +1,12 @@
 /** 私人图库的账号边界与保存状态；不把登录失败悄悄降级为内存保存。 */
 import { onUnmounted, ref, watch } from 'vue'
+import { ApiError } from '../../shared/http'
 import { useStudio } from '../../studio'
+import { libraryService } from '../library/service'
 import { poseService } from './service'
 import type { PersonalPose } from './service'
 import type { PoseState } from './types'
+import type { ScenePoseDocument } from './sceneTypes'
 
 export function usePoseLibrary() {
   const studio = useStudio()
@@ -38,7 +41,7 @@ export function usePoseLibrary() {
     }
   }
 
-  async function save(file: File, state: PoseState, id?: string) {
+  async function save(file: File, state: PoseState | ScenePoseDocument, id?: string) {
     if (saving.value || !studio.requireAccount()) return null
     const owner = studio.session.value.user?.username
     saving.value = true
@@ -59,10 +62,25 @@ export function usePoseLibrary() {
     }
   }
 
+  async function remove(id: string) {
+    if (!studio.session.value.user || !personal.value.some((pose) => pose.id === id)) return false
+    const identity = studio.identityVersion()
+    try {
+      await libraryService.deleteAsset(id)
+    } catch (cause) {
+      if (!live || identity !== studio.identityVersion()) return false
+      studio.handleUnauthorized(cause)
+      if (!(cause instanceof ApiError) || cause.status !== 404) throw cause
+    }
+    if (!live || identity !== studio.identityVersion()) return false
+    personal.value = personal.value.filter((pose) => pose.id !== id)
+    return true
+  }
+
   watch(() => studio.session.value.user?.username, load, { immediate: true })
   onUnmounted(() => {
     live = false
     request++
   })
-  return { personal, loading, saving, error, load, save }
+  return { personal, loading, saving, error, load, save, remove }
 }

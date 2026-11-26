@@ -5,13 +5,14 @@ from io import BytesIO
 from uuid import UUID
 
 import pytest
+from fastapi import HTTPException
 from PIL import Image
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 from support import csrf, login_admin, register_member
 
 from app.library.models import CreativeRecipe, PersonalAsset
-from app.library.poses import JOINTS
+from app.library.poses import FINGERS, JOINTS, SCENE_JOINTS, parse_pose_document
 from app.persistence.models import User
 from app.persistence.schema import SCHEMA_VERSION, bootstrap_database
 
@@ -37,6 +38,77 @@ def pose(**changes):
         "prop": "none",
         "ratio": "portrait",
         "camera": {"position": [2.6, 1.7, 4], "target": [0, 0.95, 0], "zoom": 1},
+        **changes,
+    }
+
+
+def rotation(**changes):
+    return {"x": 0, "y": 0, "z": 0, **changes}
+
+
+def figure(identifier, position):
+    return {
+        "id": identifier,
+        "name": f"人物 {identifier}",
+        "position": position,
+        "rotation": rotation(),
+        "scale": 1,
+        "proportions": {"torso": 1, "arms": 1, "legs": 1},
+        "rotations": {joint: rotation() for joint in SCENE_JOINTS},
+        "hands": {
+            side: {finger: [rotation() for _ in range(3)] for finger in FINGERS}
+            for side in ("left", "right")
+        },
+        "visible": True,
+        "locked": False,
+    }
+
+
+def scene(**changes):
+    first, second = figure("first", [-0.5, 0.94, 0]), figure("second", [0.5, 0.94, 0])
+    first["hands"]["right"]["ring"][1]["x"] = 72
+    camera = {"position": [2.6, 1.7, 4], "target": [0, 0.95, 0], "zoom": 1}
+    return {
+        "version": 2,
+        "name": "双人牵手",
+        "figures": [first, second],
+        "props": [
+            {
+                "id": "step",
+                "kind": "step",
+                "position": [1.2, 0, 0],
+                "rotation": rotation(),
+                "scale": [1, 1, 1],
+            }
+        ],
+        "contacts": [
+            {
+                "id": "hands",
+                "source": {"figureId": "first", "point": "rightPalm"},
+                "target": {"kind": "figure", "figureId": "second", "point": "leftPalm"},
+            },
+            {
+                "id": "floor",
+                "source": {"figureId": "first", "point": "leftForefoot"},
+                "target": {"kind": "world", "position": [-0.4, 0, 0], "rotation": rotation(y=15)},
+            },
+            {
+                "id": "step-support",
+                "source": {"figureId": "second", "point": "rightFoot"},
+                "target": {
+                    "kind": "prop",
+                    "propId": "step",
+                    "offset": [0, 0.4, 0],
+                    "rotation": rotation(),
+                },
+            },
+        ],
+        "views": [{"id": "photo", "name": "合照", "camera": camera, "ratio": "landscape"}],
+        "camera": camera,
+        "ratio": "portrait",
+        "background": "white",
+        "grid": False,
+        "renderMode": "skeleton",
         **changes,
     }
 
@@ -96,6 +168,98 @@ def test_pose_roundtrip_update_replaces_preview_and_retains_owner_only(client):
     assert client.patch(url, data={"name": "偷改"}, headers=csrf(client)).status_code == 404
     assert client.get(new_asset["url"]).status_code == 404
     assert client.get("/api/library/assets/").json()["items"] == []
+
+
+def test_pose_scene_roundtrip_replaces_preview_and_preserves_manual_placement(client):
+    login_admin(client)
+    document = scene()
+    document["props"].extend(
+        {
+            "id": kind,
+            "kind": kind,
+            "position": [0.2, 1.1, 0.4],
+            "rotation": rotation(y=20),
+            "scale": [1, 1, 1],
+        }
+        for kind in (
+            "bench",
+            "stool",
+            "eyes",
+            "glasses",
+            "sunglasses",
+            "umbrella",
+            "fan",
+            "book",
+            "phone",
+            "camera",
+            "flower",
+            "bag",
+        )
+    )
+    result = upload(client, document)
+    assert result.status_code == 201, result.text
+    asset = result.json()
+    assert asset["pose_document"] == document
+    old_image = client.get(asset["url"]).content
+    document["figures"][1]["position"][0] = 8
+    document["figures"][0]["hands"]["right"]["ring"][1]["x"] = 81
+    document["renderMode"] = "depth"
+    result = client.patch(
+        f"/api/library/assets/{asset['id']}/",
+        data={"pose_document": json.dumps(document)},
+        files={"image": ("new.png", png("red"), "image/png")},
+        headers=csrf(client),
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["pose_document"] == document
+    saved = client.get("/api/library/assets/").json()["items"][0]
+    assert saved["pose_document"] == document
+    assert client.get(saved["url"]).content != old_image
+    assert len(list(client.app.state.settings.media_root.glob("library/*/*.webp"))) == 1
+
+
+@pytest.mark.parametrize("asset", [{"kind": "figure"}, {"kind": "hand", "side": "right"}])
+def test_pose_scene_accepts_reusable_assets_over_old_size_limit(client, asset):
+    login_admin(client)
+    document = scene(figures=[figure("first", [0, 0.94, 0])], props=[], contacts=[], asset=asset)
+    result = client.post(
+        "/api/library/assets/",
+        data={"name": "素材", "kind": "pose", "pose_document": " " * 65_000 + json.dumps(document)},
+        files={"image": ("pose.png", png(), "image/png")},
+        headers=csrf(client),
+    )
+    assert result.status_code == 201, result.text
+    assert result.json()["pose_document"] == document
+    with pytest.raises(HTTPException, match="姿势文档无效"):
+        parse_pose_document(" " * 65_000 + json.dumps(pose()), "pose")
+
+
+@pytest.mark.parametrize(
+    ("path", "bad_value"),
+    [
+        (("figures", 1, "id"), "first"),
+        (("figures", 0, "hands", "left", "thumb"), [rotation()]),
+        (("figures", 0, "hands", "left", "index", 0, "x"), True),
+        (("figures", 0, "proportions", "legs"), 10**500),
+        (("figures", 0, "position", 0), float("inf")),
+        (("figures", 0, "name"), "\ud800"),
+        (("contacts", 0, "target", "figureId"), "gone"),
+        (("contacts", 2, "target", "propId"), "gone"),
+        (("contacts", 1, "source", "point"), "unknown"),
+        (("views", 0, "camera", "zoom"), -1),
+        (("renderMode",), "https://untrusted.example/pose"),
+        (("asset",), {"kind": "hand", "side": "right"}),
+    ],
+)
+def test_invalid_pose_scene_document_is_rejected(path, bad_value):
+    document = scene()
+    parent = document
+    for key in path[:-1]:
+        parent = parent[key]
+    parent[path[-1]] = bad_value
+    with pytest.raises(HTTPException, match="姿势文档无效") as error:
+        parse_pose_document(json.dumps(document), "pose")
+    assert error.value.status_code == 422
 
 
 @pytest.mark.parametrize(
