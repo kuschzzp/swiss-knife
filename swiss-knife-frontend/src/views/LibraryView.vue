@@ -15,8 +15,13 @@ useErrorToast(error)
 </script>
 <template>
   <section class="library-page page-section" aria-labelledby="library-title">
-    <h1 class="sr-only" id="library-title">灵感素材</h1>
-    <nav class="library-view-tabs" aria-label="灵感素材功能">
+    <header class="library-page-heading">
+      <div>
+        <h1 id="library-title">灵感素材</h1>
+        <p>发现创作方向，也把常用的图片与配方留在手边。</p>
+      </div>
+    </header>
+    <nav class="library-view-tabs studio-segmented" aria-label="灵感素材功能">
       <RouterLink
         v-for="item in tabs"
         :key="item.id"
@@ -29,9 +34,7 @@ useErrorToast(error)
     <div v-else-if="!session.user" class="page-state">
       <IconSparkles />
       <p>登录后浏览灵感、收藏模板并保存个人素材。</p>
-      <button class="button primary" type="button" @click="studio.requireAccount">
-        登录后继续
-      </button>
+      <ElButton type="primary" @click="studio.requireAccount"> 登录后继续 </ElButton>
     </div>
     <template v-else>
       <AssetsPanel
@@ -61,16 +64,10 @@ useErrorToast(error)
       </div>
       <template #footer>
         <div class="library-replace-actions">
-          <button class="button secondary" type="button" :disabled="busy" @click="pending = null">
-            取消</button
-          ><button
-            class="button primary"
-            type="button"
-            :disabled="busy"
-            @click="select(pending!, true)"
-          >
+          <ElButton :disabled="busy" @click="pending = null"> 取消</ElButton>
+          <ElButton type="primary" :loading="busy" @click="select(pending!, true)">
             {{ busy ? '正在应用…' : '确认替换并使用' }}
-          </button>
+          </ElButton>
         </div>
       </template></LibraryDialog
     >
@@ -106,26 +103,7 @@ useErrorToast(error)
   flex: none;
 }
 .library-view-tabs {
-  display: flex;
-  gap: 28px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--line);
-}
-.library-view-tabs a {
-  flex: none;
-  padding: 0 0 15px;
-  font-size: 14px;
-  color: var(--muted);
-  border-bottom: 2px solid transparent;
-}
-.library-view-tabs a[aria-current='page'] {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-  font-weight: 600;
-}
-.library-view-tabs a:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  width: fit-content;
 }
 .library-replace-confirm {
   padding: 24px;
@@ -153,12 +131,6 @@ useErrorToast(error)
   .library-page-heading > a {
     padding-inline: 10px;
     font-size: 12px;
-  }
-  .library-view-tabs {
-    gap: 22px;
-  }
-  .library-view-tabs a {
-    font-size: 13px;
   }
 }
 </style>

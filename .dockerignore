@@ -5,6 +5,7 @@
 .local
 .env
 .env.*
+backups
 AGENTS.md
 **/AGENTS.md
 **/.venv
@@ -12,6 +13,7 @@ AGENTS.md
 **/dist
 **/__pycache__
 **/*.sqlite3
+**/*.sqlite3-*
 **/.DS_Store
 **/.media
 **/media

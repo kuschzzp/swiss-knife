@@ -3,11 +3,14 @@ import { useErrorToast } from '../../shared/useErrorToast'
 
 /** 配方保存弹窗的展示与焦点边界；保存事务交给 useRecipeSave 组织。 */
 import { onMounted, onUnmounted, ref } from 'vue'
-import { IconBookmark, IconX } from '@tabler/icons-vue'
+import { IconBookmark } from '@tabler/icons-vue'
 import type { Job } from '../../domain/types'
 import { useStudio } from '../../studio'
 import { useRecipeSave } from './useRecipeSave'
 import StudioCheck from '../../components/StudioCheck.vue'
+import StudioDialog from '../../components/StudioDialog.vue'
+import { fieldRule, textError } from '../../shared/form'
+import type { StudioFormHandle } from '../../shared/form'
 
 const props = defineProps<{ job?: Job | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -16,17 +19,25 @@ const { name, keepReference, busy, error, referenceCount, missingAssetCount, sav
   () => props.job,
   () => emit('saved'),
 )
-const dialog = ref<HTMLDialogElement>()
+const visible = ref(false)
+const form = ref<StudioFormHandle>()
+const rules = { name: fieldRule((value) => textError(value, '配方名称', 100)) }
+async function submit() {
+  if (busy.value || !(await form.value?.validate())) return
+  await save()
+}
 let opener: HTMLElement | null = null
 function close() {
-  if (!busy.value) emit('close')
+  if (!busy.value) {
+    visible.value = false
+    emit('close')
+  }
 }
 onMounted(() => {
   opener = document.activeElement as HTMLElement
-  dialog.value?.showModal()
+  visible.value = true
 })
 onUnmounted(() => {
-  dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
 
@@ -34,34 +45,37 @@ useErrorToast(error)
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="recipe-dialog"
+  <StudioDialog
+    append-to-body
     aria-labelledby="recipe-save-title"
-    @cancel.prevent="close"
+    v-model="visible"
+    width="480px"
+    align-center
+    :show-close="!busy"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!busy"
+    @close="emit('close')"
   >
-    <form novalidate @submit.prevent="save">
-      <header>
-        <h2 id="recipe-save-title"><IconBookmark />保存创作配方</h2>
-        <button
-          class="icon-button"
-          type="button"
-          aria-label="关闭配方保存"
-          :disabled="busy"
-          @click="close"
-        >
-          <IconX />
-        </button>
-      </header>
-      <fieldset :disabled="busy">
-        <label for="recipe-name">配方名称</label
-        ><input
-          id="recipe-name"
-          v-model="name"
-          maxlength="100"
-          placeholder="例如：秋日人像 · 柔光"
-          autofocus
-        />
+    <template #header>
+      <h2 id="recipe-save-title" class="recipe-dialog-title"><IconBookmark />保存创作配方</h2>
+    </template>
+    <StudioForm
+      ref="form"
+      :model="{ name }"
+      :rules="rules"
+      class="recipe-dialog-form"
+      @submit="submit"
+    >
+      <fieldset :disabled="busy" class="recipe-dialog-fieldset">
+        <ElFormItem label="配方名称" prop="name">
+          <ElInput
+            id="recipe-name"
+            v-model="name"
+            maxlength="100"
+            placeholder="例如：秋日人像 · 柔光"
+            autofocus
+          />
+        </ElFormItem>
         <p>配方长期保留，不随生成记录清理。</p>
         <StudioCheck v-if="referenceCount && missingAssetCount" v-model="keepReference"
           >同时保存全部 {{ referenceCount }} 张参考图</StudioCheck
@@ -73,101 +87,47 @@ useErrorToast(error)
           历史任务的临时参考图不随配方保存；需要参考效果时可重新上传。
         </p>
       </fieldset>
-      <footer>
-        <button class="button secondary" type="button" :disabled="busy" @click="close">取消</button
-        ><button class="button primary" type="submit" :disabled="busy">
-          {{ busy ? '正在保存…' : '保存配方' }}
-        </button>
-      </footer>
-    </form>
-  </dialog>
+    </StudioForm>
+    <template #footer>
+      <ElButton :disabled="busy" @click="close">取消</ElButton>
+      <ElButton type="primary" :loading="busy" @click="submit">
+        {{ busy ? '正在保存…' : '保存配方' }}
+      </ElButton>
+    </template>
+  </StudioDialog>
 </template>
 
 <style scoped>
-.recipe-dialog {
-  width: min(480px, calc(100vw - 28px));
-  max-height: calc(100dvh - 32px);
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--ink);
-  background: var(--white);
-  box-shadow: var(--floating-shadow);
-  overflow: hidden;
-}
-/* 短屏只滚动配方内容，名称较长或保存报错时主操作仍保持可见。 */
-.recipe-dialog form {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 34px);
-  min-height: 0;
-}
-.recipe-dialog::backdrop {
-  background: rgb(17 23 25 / 30%);
-  backdrop-filter: blur(3px);
-}
-.recipe-dialog header,
-.recipe-dialog footer {
-  flex: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 22px;
-}
-.recipe-dialog header {
-  border-bottom: 1px solid var(--line);
-}
-.recipe-dialog header h2 {
+.recipe-dialog-title {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 16px;
 }
-.recipe-dialog h2 svg {
+.recipe-dialog-title svg {
   color: var(--accent);
 }
-.recipe-dialog fieldset {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.recipe-dialog-form {
+  min-width: 0;
+}
+.recipe-dialog-fieldset {
   display: grid;
   gap: 14px;
-  padding: 22px;
   border: 0;
   min-width: 0;
 }
-.recipe-dialog label {
+.recipe-dialog-fieldset label {
   font-size: 14px;
   font-weight: 550;
 }
-.recipe-dialog input {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--ink);
-}
-.recipe-dialog p {
+.recipe-dialog-fieldset p {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.7;
 }
-.recipe-dialog .recipe-note {
+.recipe-note {
   padding: 10px 12px;
   background: var(--accent-tint);
   border-radius: 10px;
-}
-.recipe-dialog footer {
-  justify-content: flex-end;
-  border-top: 1px solid var(--line);
-}
-@media (max-width: 540px) {
-  .recipe-dialog input {
-    font-size: 16px;
-  }
 }
 </style>

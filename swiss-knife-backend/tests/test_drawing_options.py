@@ -93,19 +93,30 @@ def test_capabilities_are_explicit_configured_and_discovery_does_not_invent_them
     model_id = result.json()["id"]
     created, _ = submit(client, model_id, size="auto")
     assert created["quality"] == created["background"] == "auto"
-    for invalid in [{"quality": "max"}, {"background": "green"}]:
-        response = client.post(
-            "/api/jobs/",
-            data={
-                "request_id": str(uuid.uuid4()),
-                "model": model_id,
-                "prompt": "测试",
-                "size": "auto",
-                **invalid,
-            },
-            headers=csrf(client),
-        )
-        assert response.status_code == 422
+    allowed = client.post(
+        "/api/jobs/",
+        data={
+            "request_id": str(uuid.uuid4()),
+            "model": model_id,
+            "prompt": "测试",
+            "size": "auto",
+            "quality": "max",
+        },
+        headers=csrf(client),
+    )
+    assert allowed.status_code == 202
+    invalid = client.post(
+        "/api/jobs/",
+        data={
+            "request_id": str(uuid.uuid4()),
+            "model": model_id,
+            "prompt": "测试",
+            "size": "auto",
+            "background": "green",
+        },
+        headers=csrf(client),
+    )
+    assert invalid.status_code == 422
     monkeypatch.setattr(
         "app.admin.services.channels.discover_catalog",
         lambda *_: {

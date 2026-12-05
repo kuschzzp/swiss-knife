@@ -3,6 +3,7 @@
 这里负责请求解析、权限依赖和响应表示；选路、幂等与额度事务交给 generation
 应用模块。列表与详情统一使用七日可见范围，图片请求还会再次检查归属。"""
 
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -18,10 +19,11 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.sessions import require_csrf, require_user
+from app.generation.constants import BEIJING
 from app.generation.contracts import JobInput
 from app.generation.deletion import delete_job
 from app.generation.queries import available_models, visible_jobs
@@ -34,12 +36,15 @@ from app.media.files import (
     MAX_REFERENCE_BYTES,
     MAX_REFERENCES,
     asset_path,
+    read_markup,
+    read_mask,
     read_reference,
     reference_metadata,
 )
 from app.persistence.database import get_db, utc_now
 from app.persistence.models import GeneratedAsset, ImageModel, Job, PromptTemplate, User
-from app.providers.capabilities import model_reference_limit
+from app.persistence.queries import literal_contains_pattern
+from app.providers.capabilities import model_capabilities, model_reference_limit
 
 router = APIRouter(prefix="/api")
 PAGE_SIZE = 24
@@ -60,6 +65,11 @@ def serialize_job(job: Job) -> dict:
         "count": job.count,
         "quality": job.quality,
         "background": job.background,
+        "output_format": job.output_format,
+        "output_compression": job.output_compression,
+        "complexity": job.complexity,
+        "moderation": job.moderation,
+        "input_fidelity": job.input_fidelity,
         "status": job.status,
         "created_at": job.created_at.isoformat(),
         "started_at": job.started_at.isoformat() if job.started_at else None,
@@ -71,9 +81,34 @@ def serialize_job(job: Job) -> dict:
         ),
         "has_reference": bool(reference_metadata(job)),
         "reference_count": len(reference_metadata(job)),
+        "has_mask": bool(job.mask_extension),
+        "has_markup": bool(job.markup_extension),
+        "usage": job.usage or {},
+        "actual": job.actual or {},
         "expires_at": job.expires_at.isoformat() if job.expires_at else None,
         "error": job.error,
         "images": images,
+    }
+
+
+def _variant_payload(model) -> dict:
+    """把模型记录整理成前台可独立校验的能力组合。"""
+    capabilities = model_capabilities(model)
+    return {
+        "sizes": model.sizes,
+        "max_images": model.max_images,
+        "supports_reference": model.supports_reference,
+        "max_references": model_reference_limit(model),
+        "quality_options": model.quality_options,
+        "background_options": model.background_options,
+        "output_formats": capabilities["output_formats"],
+        "supports_output_compression": capabilities["output_compression"],
+        "complexity_options": capabilities["complexity_options"],
+        "moderation_options": capabilities["moderation_options"],
+        "supports_input_fidelity": capabilities["input_fidelity"],
+        "supports_mask": capabilities["mask"],
+        "supports_markup": capabilities["markup"],
+        "supports_custom_size": capabilities["custom_size"],
     }
 
 
@@ -106,17 +141,39 @@ def list_models(db: Session = Depends(get_db)):
             "background_options": list(
                 dict.fromkeys(value for model in group for value in model.background_options)
             ),
-            "variants": [
-                {
-                    "sizes": model.sizes,
-                    "max_images": model.max_images,
-                    "supports_reference": model.supports_reference,
-                    "max_references": model_reference_limit(model),
-                    "quality_options": model.quality_options,
-                    "background_options": model.background_options,
-                }
-                for model in group
-            ],
+            "output_formats": list(
+                dict.fromkeys(
+                    value
+                    for model in group
+                    for value in model_capabilities(model)["output_formats"]
+                )
+            ),
+            "supports_output_compression": any(
+                model_capabilities(model)["output_compression"] for model in group
+            ),
+            "complexity_options": list(
+                dict.fromkeys(
+                    value
+                    for model in group
+                    for value in model_capabilities(model)["complexity_options"]
+                )
+            ),
+            "moderation_options": list(
+                dict.fromkeys(
+                    value
+                    for model in group
+                    for value in model_capabilities(model)["moderation_options"]
+                )
+            ),
+            "supports_input_fidelity": any(
+                model_capabilities(model)["input_fidelity"] for model in group
+            ),
+            "supports_mask": any(model_capabilities(model)["mask"] for model in group),
+            "supports_markup": any(model_capabilities(model)["markup"] for model in group),
+            "supports_custom_size": any(
+                model_capabilities(model)["custom_size"] for model in group
+            ),
+            "variants": [_variant_payload(model) for model in group],
         }
         for group in ordered
     ]
@@ -157,21 +214,62 @@ def list_templates(db: Session = Depends(get_db)):
 @router.get("/jobs/")
 def list_jobs(
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    status: Literal["queued", "running", "succeeded", "failed", "uncertain"] | None = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    created_from: date | None = None,
+    created_to: date | None = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    """查询当前用户七日内记录，多取一条确定是否还有下一页，避免额外总数查询。"""
-    query = (
-        visible_jobs(user)
-        .options(selectinload(Job.images))
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .offset((page - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE + 1)
+    """查询当前用户七日内记录，支持状态/关键词/北京时间日期筛选与稳定分页。"""
+    if created_from and created_to and created_from > created_to:
+        raise HTTPException(422, "开始日期不能晚于结束日期。")
+    query = visible_jobs(user)
+    if status == "failed":
+        query = query.where(Job.status.in_(["failed", "uncertain"]))
+    elif status:
+        query = query.where(Job.status == status)
+    if q.strip():
+        term = q.strip()
+        pattern = literal_contains_pattern(term)
+        matches = [
+            Job.prompt.ilike(pattern, escape="\\"),
+            Job.model_name.ilike(pattern, escape="\\"),
+        ]
+        try:
+            matches.append(Job.id == UUID(term))
+        except ValueError:
+            pass
+        query = query.where(or_(*matches))
+    beijing = BEIJING
+    if created_from:
+        if created_from == date.min:
+            raise HTTPException(422, "开始日期超出支持范围。")
+        query = query.where(
+            Job.created_at >= datetime.combine(created_from, time.min, beijing).astimezone(UTC)
+        )
+    if created_to:
+        if created_to == date.max:
+            raise HTTPException(422, "结束日期超出支持范围。")
+        end = created_to + timedelta(days=1)
+        query = query.where(
+            Job.created_at < datetime.combine(end, time.min, beijing).astimezone(UTC)
+        )
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    records = list(
+        db.scalars(
+            query.options(selectinload(Job.images))
+            .order_by(Job.created_at.desc(), Job.id.desc())
+            .offset((page - 1) * PAGE_SIZE)
+            .limit(PAGE_SIZE + 1)
+        )
     )
-    records = list(db.scalars(query))
     return {
         "items": [serialize_job(job) for job in records[:PAGE_SIZE]],
         "next_page": page + 1 if len(records) > PAGE_SIZE else None,
+        "total": total or 0,
+        "page": page,
+        "page_size": PAGE_SIZE,
     }
 
 
@@ -179,15 +277,22 @@ def list_jobs(
 def create_job(
     request: Request,
     response: Response,
-    prompt: Annotated[str, Form(max_length=20000)],
+    prompt: Annotated[str, Form(max_length=32000)],
     model: Annotated[int, Form(ge=1, le=2**31 - 1)],
     size: Annotated[str, Form(max_length=24)],
     request_id: Annotated[UUID, Form()],
     count: Annotated[int, Form(ge=1, le=10)] = 1,
-    quality: Annotated[Literal["auto", "low", "medium", "high"], Form()] = "auto",
+    quality: Annotated[Literal["auto", "low", "medium", "high", "xhigh", "max"], Form()] = "auto",
     background: Annotated[Literal["auto", "opaque", "transparent"], Form()] = "auto",
+    output_format: Annotated[Literal["png", "webp", "jpeg"], Form()] = "png",
+    output_compression: Annotated[int | None, Form(ge=0, le=100)] = None,
+    complexity: Annotated[Literal["low", "medium", "high"] | None, Form()] = None,
+    moderation: Annotated[Literal["auto", "low"], Form()] = "auto",
+    input_fidelity: Annotated[Literal["high", "low"] | None, Form()] = None,
     reference: Annotated[UploadFile | None, File()] = None,
     references: Annotated[list[UploadFile] | None, File()] = None,
+    mask: Annotated[UploadFile | None, File()] = None,
+    markup: Annotated[UploadFile | None, File()] = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
@@ -205,8 +310,16 @@ def create_job(
             parsed = read_reference(image)
             total_bytes += len(parsed.data)
             if total_bytes > MAX_REFERENCE_BYTES:
-                raise ValueError("参考图总大小不能超过 40 MB。")
+                raise ValueError("参考图总大小不能超过 100 MB。")
             uploaded.append(parsed)
+        if mask is not None and not uploaded:
+            raise ValueError("使用遮罩图前请先添加参考图。")
+        if markup is not None and not uploaded:
+            raise ValueError("使用标记图前请先添加参考图。")
+        if mask is not None and markup is not None:
+            raise ValueError("遮罩图和标记图不能同时使用。")
+        parsed_mask = read_mask(mask, uploaded[0]) if mask is not None else None
+        parsed_markup = read_markup(markup, uploaded[0]) if markup is not None else None
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -219,6 +332,13 @@ def create_job(
         quality=quality,
         background=background,
         references=tuple(uploaded),
+        output_format=output_format,
+        output_compression=output_compression,
+        complexity=complexity,
+        moderation=moderation,
+        input_fidelity=input_fidelity,
+        mask=parsed_mask,
+        markup=parsed_markup,
     )
     job, created = submit_job(db, user, submission, request.app.state.settings.media_root)
     if not created:
@@ -275,7 +395,11 @@ def image_file(
     query = (
         select(GeneratedAsset)
         .join(Job)
-        .where(GeneratedAsset.id == image_id, Job.expires_at > utc_now())
+        .where(
+            GeneratedAsset.id == image_id,
+            Job.deleted_at.is_(None),
+            Job.expires_at > utc_now(),
+        )
     )
     if not user.is_superuser:
         query = query.where(Job.user_id == user.id)

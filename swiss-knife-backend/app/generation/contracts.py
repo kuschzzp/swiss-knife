@@ -30,6 +30,13 @@ class JobInput:
     quality: str = "auto"
     background: str = "auto"
     references: tuple[UploadedReference, ...] = ()
+    output_format: str = "png"
+    output_compression: int | None = None
+    complexity: str | None = None
+    moderation: str = "auto"
+    input_fidelity: str | None = None
+    mask: UploadedReference | None = None
+    markup: UploadedReference | None = None
 
     @property
     def all_references(self) -> tuple[UploadedReference, ...]:
@@ -38,9 +45,16 @@ class JobInput:
 
     @property
     def reference_digest(self) -> str:
-        """把参考图内容也纳入幂等指纹，避免仅替换图片仍复用同一请求编号。"""
+        """把参考图、遮罩和标记图内容纳入幂等指纹，避免只替换图片仍复用编号。"""
         images = self.all_references
-        if len(images) < 2:
-            return images[0].digest if images else ""
-        ordered = json.dumps([image.digest for image in images], separators=(",", ":"))
+        parts = [image.digest for image in images]
+        if self.mask is not None:
+            parts.append(f"mask:{self.mask.digest}")
+        if self.markup is not None:
+            parts.append(f"markup:{self.markup.digest}")
+        if not parts:
+            return ""
+        if len(parts) == 1:
+            return parts[0]
+        ordered = json.dumps(parts, separators=(",", ":"))
         return hashlib.sha256(ordered.encode("ascii")).hexdigest()

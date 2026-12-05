@@ -18,9 +18,7 @@ useErrorToast(error)
 <template>
   <section class="recipes-panel">
     <header>
-      <button class="button secondary small" type="button" :disabled="loading" @click="load">
-        刷新
-      </button>
+      <ElButton size="small" :loading="loading" @click="load"> 刷新 </ElButton>
     </header>
 
     <p v-if="loading" class="recipe-empty" role="status">正在读取配方…</p>
@@ -34,14 +32,14 @@ useErrorToast(error)
         <div class="recipe-heading">
           <span><IconBookmark /></span>
           <h3>{{ item.name }}</h3>
-          <button
-            class="icon-button"
-            type="button"
+          <ElButton
+            link
+            class="studio-action icon-button"
             :aria-label="`删除配方 ${item.name}`"
             @click="removing = item"
           >
             <IconTrash />
-          </button>
+          </ElButton>
         </div>
         <p class="recipe-excerpt">{{ item.prompt }}</p>
         <div class="recipe-facts">
@@ -51,22 +49,17 @@ useErrorToast(error)
             >含 {{ item.reference_assets?.filter(Boolean).length || 1 }} 张参考素材</span
           >
         </div>
-        <button
+        <ElButton
+          link
           v-if="item.reference_missing || (item.requires_reference && !item.reference_asset)"
-          class="text-button"
-          type="button"
+          class="studio-action text-button"
           @click="toastInfo('原参考图未保存或已不可用，可以直接套用提示词，也可以重新上传参考图。')"
         >
           参考图说明
-        </button>
-        <button
-          class="button secondary"
-          type="button"
-          :disabled="props.busy"
-          @click="emit('apply', item)"
-        >
+        </ElButton>
+        <ElButton class="recipe-apply" :disabled="props.busy" @click="emit('apply', item)">
           套用配方<IconArrowRight />
-        </button>
+        </ElButton>
       </article>
     </div>
     <DeleteConfirmation
@@ -164,7 +157,7 @@ useErrorToast(error)
   border-radius: 5px;
   background: var(--panel);
 }
-.recipe-grid article > .button {
+.recipe-grid article > .recipe-apply {
   margin-top: auto;
   justify-content: space-between;
 }

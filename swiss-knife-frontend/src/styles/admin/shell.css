@@ -11,7 +11,7 @@
   --admin-danger: #a93842;
   --admin-radius: 10px;
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-columns: var(--navigation-width) minmax(0, 1fr);
   min-height: 100dvh;
   color: var(--admin-ink);
   background: var(--admin-bg);
@@ -52,7 +52,7 @@
   display: flex;
   flex-direction: column;
   gap: 28px;
-  padding: 22px 14px 16px;
+  padding: 22px var(--navigation-padding-inline) 16px;
   background: #fff;
   border-right: 1px solid var(--admin-line);
 }
@@ -87,15 +87,20 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
+  min-height: var(--navigation-item-height);
   padding: 9px 12px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--navigation-item-radius);
   color: #596268;
+  font-size: var(--navigation-font-size);
   white-space: nowrap;
   transition:
     background-color 0.16s ease,
     color 0.16s ease;
+}
+.admin-console :is(.admin-nav a, .admin-rail-return) > svg {
+  width: var(--navigation-icon-size);
+  height: var(--navigation-icon-size);
 }
 .admin-console :is(.admin-nav a, .admin-rail-return):hover {
   background: #f5f7f7;
@@ -105,14 +110,6 @@
   background: var(--admin-tint);
   color: var(--admin-ink);
   font-weight: 600;
-}
-.admin-nav-arrow {
-  margin-left: auto;
-  opacity: 0;
-  width: 14px !important;
-}
-.admin-nav [aria-current='page'] .admin-nav-arrow {
-  opacity: 1;
 }
 .admin-rail-note {
   display: flex;
@@ -139,29 +136,38 @@
   min-height: 64px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 16px;
   padding: 12px 32px;
   border-bottom: 1px solid var(--admin-line);
   background: #fff;
 }
-.admin-location,
+.admin-location {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.admin-location ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--admin-muted);
+  list-style: none;
+}
+.admin-location li {
+  white-space: nowrap;
+}
+.admin-location [aria-current='page'] {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
 .admin-account {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-.admin-location {
-  font-weight: 500;
-}
-.admin-location > span,
-.admin-location svg {
-  color: var(--admin-muted);
-}
-.admin-location svg {
-  width: 14px;
-  height: 14px;
 }
 .admin-account > span {
   max-width: 150px;
@@ -208,14 +214,6 @@
   justify-content: space-between;
   margin-bottom: 14px;
 }
-.admin-page-intro {
-  min-width: 0;
-}
-.admin-page-intro > p {
-  margin-top: 7px;
-  color: var(--admin-muted);
-  font-size: 14px;
-}
 .admin-page-title,
 .admin-metric-heading,
 .admin-dialog-title {
@@ -250,7 +248,7 @@
   color: var(--admin-danger);
   background: #fbefef;
 }
-.admin-console .admin-button,
+.admin-button,
 .admin-icon-button {
   display: inline-flex;
   align-items: center;
@@ -271,38 +269,44 @@
     background-color 0.16s ease,
     border-color 0.16s ease;
 }
+/* admin-icon-button：裸图标无边框，对齐 Element Plus icon 按钮风格 */
 .admin-icon-button {
   min-width: 36px;
   min-height: 36px;
   padding: 6px;
+  border: 0;
   color: var(--admin-muted);
+  background: transparent;
 }
-.admin-console .admin-button:hover:not(:disabled),
 .admin-icon-button:hover:not(:disabled) {
+  background: var(--admin-tint);
+  color: var(--admin-ink);
+}
+.admin-button:hover:not(:disabled) {
   border-color: #c7d0d3;
   background: #f5f7f7;
 }
-.admin-console .admin-button-primary {
+.admin-button-primary {
   color: #fff;
   background: var(--admin-primary);
   border-color: var(--admin-primary);
 }
-.admin-console .admin-button-primary:hover:not(:disabled) {
+.admin-button-primary:hover:not(:disabled) {
   color: #fff;
   background: #2a3438;
   border-color: #2a3438;
 }
-.admin-console .admin-button-danger {
+.admin-button-danger {
   color: #fff;
   background: var(--admin-danger);
   border-color: var(--admin-danger);
 }
-.admin-console .admin-button-danger:hover:not(:disabled) {
+.admin-button-danger:hover:not(:disabled) {
   color: #fff;
   background: #8c2b35;
   border-color: #8c2b35;
 }
-.admin-console :is(.admin-button, .admin-icon-button, .admin-channel-toggle):disabled {
+:is(.admin-button, .admin-icon-button, .admin-channel-toggle):disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

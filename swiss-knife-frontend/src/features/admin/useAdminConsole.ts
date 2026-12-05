@@ -9,7 +9,7 @@ import {
   IconHistory,
   IconSparkles,
 } from '@tabler/icons-vue'
-import { ApiError, statusLabels } from '../../api'
+import { ApiError, statusFilterOptions } from '../../api'
 import type { JobStatus } from '../../api'
 import { adminApi } from './service'
 import type {
@@ -71,10 +71,7 @@ export function useAdminConsole() {
   const logoutBusy = ref(false)
   // 页面、筛选或账号变化后旧响应必须失效，避免后台数据回写到新的工作上下文。
   let loadVersion = 0
-  const statusOptions = [
-    { value: '', label: '全部状态' },
-    ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
-  ]
+  const statusOptions = statusFilterOptions
   const channelOptions = computed(() => [
     { value: '', label: '全部渠道' },
     ...channels.value.map((row) => ({ value: row.id, label: row.name })),
@@ -239,17 +236,9 @@ export function useAdminConsole() {
     channelFilter.value = ''
     page.value = 1
   }
-  /** 配额先做表单有效性检查，再以服务端更新结果替换本地草稿。 */
-  async function savePolicy(event: SubmitEvent) {
+  /** 页面通过 Element Plus 校验后提交，以服务端更新结果替换本地草稿。 */
+  async function savePolicy() {
     if (!policyChanged.value || saveBusy.value) return
-    const invalid = (event.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(
-      'input:invalid',
-    )
-    if (invalid) {
-      error.value = '额度需要填写 0 到 2,147,483,647 之间的整数。'
-      invalid.focus()
-      return
-    }
     saveBusy.value = true
     error.value = ''
     try {
@@ -304,11 +293,6 @@ export function useAdminConsole() {
     void load()
     if (changed === 'channels') void loadModels()
   }
-  function refreshChannels() {
-    void load({ silent: true })
-    void loadModels()
-  }
-
   const { deleting, deleteError, confirmRemoval } = useAdminDeletion(
     editor,
     canManage,
@@ -359,7 +343,6 @@ export function useAdminConsole() {
     toggleChannel,
     leave,
     saved,
-    refreshChannels,
     session,
   }
 }

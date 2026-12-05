@@ -5,7 +5,7 @@
 import type { Ref } from 'vue'
 import { ApiError } from '../../shared/http.ts'
 import type { DraftReference, Model } from '../../domain/types.ts'
-import { referenceLimit } from '../../domain/generation.ts'
+import { normalizeOptions, referenceLimit } from '../../domain/generation.ts'
 import { safeAssetUrl, validateReferences, validateReferencePrompt } from './references.ts'
 import { MAX_PROMPT_LENGTH } from '../../domain/prompt.ts'
 import type {
@@ -56,7 +56,7 @@ export function useLibraryBindings(
     if (
       !['image/webp', 'image/png', 'image/jpeg'].includes(blob.type) ||
       !blob.size ||
-      blob.size > 10 * 1024 * 1024
+      blob.size > 50 * 1024 * 1024
     )
       throw new Error('素材格式或大小不符合参考图要求。')
     return new File(
@@ -123,27 +123,13 @@ export function useLibraryBindings(
     const blob = await libraryService.reference(item.id, index)
     if (version !== identityVersion()) throw new Error('账号已发生变化，请重新选择参考图。')
     if (revision !== context.revision()) throw new Error('草稿已更新，请重新选择参考图。')
-    if (!blob.size || blob.size > 10 * 1024 * 1024) throw new Error('参考图须在 10 MB 以内。')
+    if (!blob.size || blob.size > 50 * 1024 * 1024) throw new Error('参考图须在 50 MB 以内。')
     const extension =
       blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
     const file = new File([blob], `reference-${index + 1}.${extension}`, { type: blob.type })
     appendReferences([{ file, source: 'upload' }])
     chooseReferenceModel()
     draft.libraryNotice = `已添加「${item.title}」的第 ${index + 1} 张参考图。`
-  }
-
-  /** 姿势为独立参考图；说明在提交时按当前序号拼接，删除图片时一并移除。 */
-  function setPoseReference(file: File, description: string) {
-    // 私人素材会规范化为WebP，编辑器直接导出为PNG；两种来源都遵循统一图片校验。
-    if (
-      !file.size ||
-      file.size > 10 * 1024 * 1024 ||
-      !['image/png', 'image/webp', 'image/jpeg'].includes(file.type)
-    )
-      throw new Error('请选择有效的姿势参考图。')
-    if (!description.trim() || description.length > 1000)
-      throw new Error('姿势说明应在 1 到 1000 字符以内。')
-    appendReferences([{ file, source: 'pose', poseDescription: description.trim() }])
   }
 
   /** 先恢复参考文件，再恢复文字和参数；原素材不存在时保留需要重传的显式状态。 */
@@ -167,13 +153,11 @@ export function useLibraryBindings(
       }
       try {
         const file = await loadAssetFile(asset)
-        const poseDescription = recipe.reference_descriptions?.[index] || undefined
         references.push({
           id: `recipe-${recipe.id}-${index}-${revision}`,
           file,
-          source: poseDescription ? 'pose' : 'asset',
+          source: 'asset',
           assetId: asset.id,
-          poseDescription,
         })
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) missing++
@@ -185,7 +169,7 @@ export function useLibraryBindings(
     if (revision !== context.revision()) throw new Error('当前草稿已更新，请重新套用配方。')
     const problem = validateReferences(references)
     if (problem) throw new Error(problem)
-    validateReferencePrompt(recipe.prompt, references)
+    validateReferencePrompt(recipe.prompt)
     // 缺少任意一张时整组重传，避免[A,C]再追加B成为[A,C,B]。
     if (missing) references.length = 0
     const originalModel = models.value.find((item) => String(item.id) === recipe.options.model)
@@ -198,7 +182,21 @@ export function useLibraryBindings(
     draft.templateRequiresReference = !!missing || !!recipe.requires_reference
     draft.requiredReferenceCount = missing ? expected : 0
     draft.pendingReferenceDescriptions = missing ? [...(recipe.reference_descriptions || [])] : []
-    Object.assign(draft, recipe.options, { model: model ? String(model.id) : '' })
+    Object.assign(
+      draft,
+      normalizeOptions(
+        model,
+        {
+          ...draft,
+          ...recipe.options,
+          model: model ? String(model.id) : '',
+        },
+        references.length,
+      ),
+    )
+    // 配方只保存文本参数；遮罩/标记图属于一次性文件，不跨配方复用。
+    draft.mask = null
+    draft.markup = null
     if (model) selectModel(String(model.id))
     if (references.length) chooseReferenceModel()
     draft.libraryNotice = [
@@ -212,5 +210,5 @@ export function useLibraryBindings(
       .join(' ')
   }
 
-  return { applyInspiration, setLibraryAsset, addCatalogReference, setPoseReference, applyRecipe }
+  return { applyInspiration, setLibraryAsset, addCatalogReference, applyRecipe }
 }

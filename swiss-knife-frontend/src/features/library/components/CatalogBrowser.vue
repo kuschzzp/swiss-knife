@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useErrorToast } from '../../../shared/useErrorToast'
+import { toastSuccess } from '../../../shared/toasts'
 
 /** 完整素材库的搜索、来源/题材筛选与滚动加载；只按需加载可视范围内的缩略图。 */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
@@ -11,6 +12,7 @@ import CatalogCard from './CatalogCard.vue'
 import TemplateDetail from './TemplateDetail.vue'
 import TemplateDetailActions from './TemplateDetailActions.vue'
 import LibraryDialog from './LibraryDialog.vue'
+import StudioSelect from '../../../components/StudioSelect.vue'
 const props = withDefaults(
   defineProps<{ favorites?: boolean; compact?: boolean; busy?: boolean }>(),
   { favorites: false, compact: false, busy: false },
@@ -134,8 +136,10 @@ onUnmounted(() => {
 })
 /** 收藏视图取消收藏后本地移除，避免整列表重置回第一页。 */
 async function favorite(item: LibraryItem) {
-  await toggleFavorite(item)
-  if (props.favorites && !item.favorite && result.value) {
+  const isFavorite = await toggleFavorite(item)
+  if (isFavorite === undefined) return
+  toastSuccess(isFavorite ? '已添加到我的收藏。' : '已取消收藏。')
+  if (props.favorites && !isFavorite && result.value) {
     result.value = {
       ...result.value,
       items: result.value.items.filter((row) => row.id !== item.id),
@@ -151,55 +155,57 @@ function apply(item: LibraryItem, values: TemplateValues, mode: ApplyMode) {
 useErrorToast(error)
 </script>
 <template>
-  <section class="catalog-browser" :class="{ compact }">
+  <section class="catalog-browser" :class="{ compact, favorites }">
     <div class="catalog-toolbar">
-      <label class="catalog-search"
-        ><IconSearch /><input
-          v-model="query"
-          type="search"
-          placeholder="搜索画面、风格、作者或提示词…"
-          aria-label="搜索灵感素材"
-      /></label>
-      <button
+      <ElInput
+        class="catalog-search-field"
+        :prefix-icon="IconSearch"
+        clearable
+        v-model="query"
+        type="search"
+        placeholder="搜索画面、风格、作者或提示词…"
+        aria-label="搜索灵感素材"
+      />
+      <StudioSelect
+        v-if="!favorites"
+        class="catalog-filter-select"
+        :model-value="category"
+        :options="[
+          { value: '', label: '全部题材' },
+          ...categories.map((item) => ({
+            value: item.name,
+            label: `${item.name} · ${item.count}`,
+          })),
+        ]"
+        label="灵感题材"
+        @update:model-value="selectCategory(String($event))"
+      />
+      <StudioSelect
+        v-if="!favorites"
+        class="catalog-filter-select"
+        :model-value="source"
+        :options="[
+          { value: '', label: '全部来源' },
+          ...sources.map((item) => ({
+            value: item.name,
+            label: `${sourceLabel(item.name)} · ${item.count}`,
+          })),
+        ]"
+        label="素材来源"
+        @update:model-value="selectSource(String($event))"
+      />
+      <ElButton
+        link
         v-if="activeFilters.length || query.trim()"
-        class="text-button"
-        type="button"
+        class="studio-action text-button"
         @click="resetFilters"
       >
         重置
-      </button>
+      </ElButton>
       <span class="catalog-result-count">{{ result?.total ?? '—' }} 个案例</span>
     </div>
-    <div class="catalog-filter-stack">
-      <div class="catalog-categories" role="group" aria-label="灵感分类">
-        <span>题材</span
-        ><button type="button" :aria-pressed="!category" @click="selectCategory('')">全部</button
-        ><button
-          v-for="item in categories"
-          :key="item.name"
-          type="button"
-          :aria-pressed="category === item.name"
-          @click="selectCategory(item.name)"
-        >
-          {{ item.name }}<small>{{ item.count }}</small>
-        </button>
-      </div>
-      <div class="catalog-sources" role="group" aria-label="素材来源">
-        <span>来源</span
-        ><button type="button" :aria-pressed="!source" @click="selectSource('')">全部来源</button
-        ><button
-          v-for="item in sources"
-          :key="item.name"
-          type="button"
-          :aria-pressed="source === item.name"
-          @click="selectSource(item.name)"
-        >
-          {{ sourceLabel(item.name) }}<small>{{ item.count }}</small>
-        </button>
-      </div>
-    </div>
     <p v-if="error" class="feedback-actions">
-      <button class="text-button" type="button" @click="retryLoad">重新加载</button>
+      <ElButton link class="studio-action text-button" @click="retryLoad">重新加载</ElButton>
     </p>
     <div
       v-if="loading && !appending"
@@ -268,6 +274,23 @@ useErrorToast(error)
   gap: 20px;
   min-width: 0;
 }
+.catalog-search-field {
+  flex: 1 1 260px;
+  min-width: 180px;
+}
+.catalog-filter-select {
+  width: 200px;
+  flex: 0 1 200px;
+}
+@media (max-width: 600px) {
+  .catalog-search-field {
+    flex-basis: 100%;
+  }
+  .catalog-filter-select {
+    flex: 1 1 140px;
+    width: auto;
+  }
+}
 .catalog-toolbar {
   display: flex;
   align-items: center;
@@ -275,91 +298,25 @@ useErrorToast(error)
   gap: 12px;
   min-width: 0;
 }
-.catalog-search {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-  width: min(100%, 640px);
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--muted);
-  transition: border-color var(--motion-fast);
-}
-.catalog-search:hover {
-  border-color: #c6cfd2;
-}
-.catalog-search input {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-}
-.catalog-search svg {
-  flex: none;
-  width: 18px;
-}
 .catalog-result-count {
   margin-left: auto;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
 }
-.catalog-filter-stack {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.catalog-categories,
-.catalog-sources {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.catalog-categories > span,
-.catalog-sources > span {
-  width: 42px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.catalog-categories button,
-.catalog-sources button {
-  min-height: 34px;
-  padding: 6px 11px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-.catalog-categories button:hover,
-.catalog-sources button:hover {
-  background: #f7f8f8;
-}
-.catalog-categories button[aria-pressed='true'],
-.catalog-sources button[aria-pressed='true'] {
-  color: #275565;
-  background: #eaf0f0;
-  border-color: #dbe5e5;
-}
-.catalog-categories small,
-.catalog-sources small {
-  margin-left: 6px;
-  opacity: 0.7;
-  font-size: 10px;
-}
 .catalog-grid {
   columns: 4 210px;
   column-gap: 22px;
+}
+/* 收藏卡片保持源数据顺序，使用行优先网格便于横向浏览。 */
+.favorites .catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 22px;
+}
+.favorites .catalog-grid :deep(.library-card) {
+  display: block;
+  margin-bottom: 0;
 }
 .catalog-skeleton {
   display: grid;
@@ -444,22 +401,13 @@ useErrorToast(error)
     columns: 2 140px;
     column-gap: 14px;
   }
-  .catalog-skeleton {
+  .favorites .catalog-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
-  .catalog-search input {
-    font-size: 16px;
-  }
-  .catalog-categories > span,
-  .catalog-sources > span {
-    width: 100%;
-    padding-bottom: 4px;
-  }
-  .catalog-categories button,
-  .catalog-sources button {
-    padding: 6px 9px;
-    font-size: 12px;
+  .catalog-skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
   .catalog-empty {
     min-height: 280px;

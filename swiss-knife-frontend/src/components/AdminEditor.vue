@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { useErrorToast } from '../shared/useErrorToast'
+import StudioDialog from './StudioDialog.vue'
 
-/** 模板编辑与删除确认入口；渠道基础编辑委托独立抽屉，避免维护重复草稿。 */
+/** 渠道配置工作台与模板编辑弹窗入口。 */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash, IconX } from '@tabler/icons-vue'
+import { IconAlertTriangle, IconPhotoPlus, IconSettings, IconTrash } from '@tabler/icons-vue'
 import { adminApi } from '../admin-api'
 import type { AdminChannel, AdminEditorSelection, AdminTemplate, TemplateInput } from '../admin-api'
 import StudioCheck from './StudioCheck.vue'
 import StudioToggle from './StudioToggle.vue'
-import ChannelEditorDrawer from '../features/admin/components/ChannelEditorDrawer.vue'
 import PromptEditor from './PromptEditor.vue'
+import ChannelEditorDrawer from '../features/admin/components/ChannelEditorDrawer.vue'
 import { useObjectUrl } from '../shared/useObjectUrl'
+import { fieldRule, integerError, textError } from '../shared/form'
+import type { StudioFormHandle } from '../shared/form'
+import { MAX_PROMPT_LENGTH } from '../domain/prompt'
 
 const props = defineProps<{
   selection: AdminEditorSelection
@@ -20,11 +24,16 @@ const emit = defineEmits<{
   close: []
   saved: [message: string, record?: AdminChannel | AdminTemplate]
   failed: [error: unknown]
-  modelsDeleted: []
 }>()
-const dialog = ref<HTMLDialogElement>()
+const visible = ref(false)
 const fileInput = ref<HTMLInputElement>()
-const promptEditor = ref<InstanceType<typeof PromptEditor>>()
+const form = ref<StudioFormHandle>()
+const rules = {
+  name: fieldRule((value) => textError(value, '模板名称', 100)),
+  category: fieldRule((value) => textError(value, '分类', 60)),
+  prompt: fieldRule((value) => textError(value, '模板提示词', MAX_PROMPT_LENGTH)),
+  order: fieldRule((value) => integerError(value, '显示顺序', 0, 2147483647)),
+}
 const busy = ref(false)
 const error = ref('')
 const selectedFile = ref<File | null>(null)
@@ -80,28 +89,12 @@ function close() {
   if (!busy.value) emit('close')
 }
 /** 表单分阶段保存；文件上传失败保留已保存的记录，重试不重复创建渠道或模板。 */
-async function submit(event: SubmitEvent) {
+async function submit() {
   if (busy.value) return
   error.value = ''
   const { section, removing } = props.selection
-  const invalid = (event.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(
-    'input:invalid',
-  )
-  if (!removing && invalid) {
-    error.value =
-      invalid.type === 'number'
-        ? '请检查数值范围并填写整数。'
-        : invalid.validity.typeMismatch
-          ? '请输入有效的 API 基础地址。'
-          : '请填写必填字段。'
-    invalid.focus()
-    return
-  }
-  if (!removing && section === 'templates' && !template.value.prompt.trim()) {
-    error.value = '请输入模板提示词。'
-    promptEditor.value?.focus()
-    return
-  }
+  if (!removing && !(await form.value?.validate())) return
+  if (busy.value) return
   busy.value = true
   try {
     if (removing && savedRecord.value) {
@@ -152,11 +145,10 @@ async function submit(event: SubmitEvent) {
 }
 onMounted(() => {
   opener = document.activeElement as HTMLElement
-  if (props.selection.section !== 'channels' || props.selection.removing) dialog.value?.showModal()
+  visible.value = true
 })
 onUnmounted(() => {
   live = false
-  dialog.value?.close()
   if (opener?.isConnected) opener.focus()
 })
 
@@ -169,36 +161,39 @@ useErrorToast(error)
     :item="channelItem"
     @close="emit('close')"
     @saved="emit('saved', $event)"
-    @models-deleted="emit('modelsDeleted')"
   />
-  <dialog
+  <StudioDialog
+    append-to-body
     v-else
-    ref="dialog"
-    class="admin-dialog"
+    v-model="visible"
+    class="admin-template-editor"
+    :width="selection.section === 'templates' && !selection.removing ? '1060px' : '600px'"
+    align-center
+    :close-on-click-modal="false"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
     :class="{
       'admin-template-dialog': selection.section === 'templates' && !selection.removing,
     }"
     aria-labelledby="admin-dialog-title"
-    @cancel.prevent="close"
+    @close="close"
   >
-    <form class="admin-dialog-layout" novalidate @submit.prevent="submit">
-      <header class="admin-dialog-header">
-        <div class="admin-dialog-title">
-          <span class="admin-symbol" :data-tone="selection.removing ? 'rose' : 'blue'"
-            ><component :is="selection.removing ? IconAlertTriangle : IconSettings"
-          /></span>
-          <h2 id="admin-dialog-title">{{ title }}</h2>
-        </div>
-        <button
-          class="admin-icon-button"
-          type="button"
-          aria-label="关闭"
-          :disabled="busy"
-          @click="close"
-        >
-          <IconX />
-        </button>
-      </header>
+    <template #header>
+      <div class="admin-dialog-title">
+        <span class="admin-symbol" :data-tone="selection.removing ? 'rose' : 'blue'"
+          ><component :is="selection.removing ? IconAlertTriangle : IconSettings"
+        /></span>
+        <h2 id="admin-dialog-title">{{ title }}</h2>
+      </div>
+    </template>
+    <StudioForm
+      ref="form"
+      id="admin-template-form"
+      :model="template"
+      :rules="rules"
+      :disabled="busy"
+      @submit="submit"
+    >
       <div class="admin-dialog-body">
         <div v-if="selection.removing" class="admin-delete-message">
           <p>确定删除「{{ selection.item?.name }}」？</p>
@@ -214,43 +209,44 @@ useErrorToast(error)
           <div class="admin-template-form-main admin-field-wide">
             <div class="admin-template-fields">
               <div class="admin-form-fields">
-                <label
-                  >模板名称<input
+                <ElFormItem label="模板名称" prop="name"
+                  ><ElInput
                     v-model="template.name"
                     required
                     maxlength="100"
                     placeholder="例如 产品陈列"
-                    autofocus /></label
-                ><label
-                  >分类<input
+                    autofocus /></ElFormItem
+                ><ElFormItem label="分类" prop="category"
+                  ><ElInput
                     v-model="template.category"
                     required
                     maxlength="60"
                     placeholder="例如 商品"
-                /></label>
+                /></ElFormItem>
               </div>
-              <PromptEditor
-                id="admin-template-prompt"
-                ref="promptEditor"
-                v-model="template.prompt"
-                label="模板提示词"
-                placeholder="用 Markdown 组织主体、风格、构图与细节要求…"
-                :disabled="busy"
-                :min-height="340"
-              />
+              <ElFormItem prop="prompt"
+                ><PromptEditor
+                  id="admin-template-prompt"
+                  v-model="template.prompt"
+                  label="模板提示词"
+                  placeholder="用 Markdown 组织主体、风格、构图与细节要求…"
+                  :disabled="busy"
+                  :min-height="340"
+                />
+              </ElFormItem>
             </div>
             <aside class="admin-template-cover-editor">
               <span class="admin-field-label">示例图</span
-              ><button
-                class="admin-cover-upload"
-                type="button"
+              ><ElButton
+                link
+                class="studio-action admin-cover-upload"
                 :disabled="busy"
                 @click="fileInput?.click()"
               >
                 <img v-if="exampleUrl" :src="exampleUrl" alt="模板示例图预览" /><span v-else
                   ><IconPhotoPlus /><strong>上传示例图</strong
                   ><small>PNG / JPEG / WebP · 10 MB 内</small></span
-                ><span v-if="exampleUrl" class="admin-cover-change">更换示例图</span></button
+                ><span v-if="exampleUrl" class="admin-cover-change">更换示例图</span></ElButton
               ><input
                 ref="fileInput"
                 class="file-input"
@@ -258,26 +254,20 @@ useErrorToast(error)
                 accept="image/png,image/jpeg,image/webp"
                 aria-label="上传模板示例图"
                 @change="chooseFile"
-              /><button
-                v-if="exampleUrl"
-                class="admin-button"
-                type="button"
-                :disabled="busy"
-                @click="clearImage"
-              >
+              /><ElButton v-if="exampleUrl" :disabled="busy" @click="clearImage">
                 <IconTrash /> 移除示例图
-              </button>
+              </ElButton>
             </aside>
           </div>
-          <label
-            >显示顺序<input
+          <ElFormItem label="显示顺序" prop="order"
+            ><ElInput
               v-model.number="template.order"
               type="number"
               min="0"
               max="2147483647"
               step="1"
               required
-          /></label>
+          /></ElFormItem>
           <div class="admin-checks">
             <StudioToggle v-model="template.enabled" :disabled="busy">启用模板</StudioToggle
             ><StudioCheck v-model="template.requires_reference" :disabled="busy"
@@ -286,24 +276,33 @@ useErrorToast(error)
           </div>
         </fieldset>
       </div>
-      <footer class="admin-dialog-footer">
-        <button
-          class="admin-button"
-          type="button"
-          :disabled="busy"
-          :autofocus="selection.removing"
-          @click="close"
-        >
-          取消</button
-        ><button
-          class="admin-button"
-          :class="selection.removing ? 'admin-button-danger' : 'admin-button-primary'"
-          :disabled="busy"
-          type="submit"
-        >
-          {{ busy ? '处理中…' : selection.removing ? '确认删除' : '保存模板' }}
-        </button>
-      </footer>
-    </form>
-  </dialog>
+    </StudioForm>
+    <template #footer>
+      <ElButton :disabled="busy" :autofocus="selection.removing" @click="close"> 取消</ElButton>
+      <ElButton
+        :type="selection.removing ? 'danger' : 'primary'"
+        :loading="busy"
+        native-type="submit"
+        form="admin-template-form"
+      >
+        {{ busy ? '处理中…' : selection.removing ? '确认删除' : '保存模板' }}
+      </ElButton>
+    </template>
+  </StudioDialog>
 </template>
+
+<style>
+.admin-template-editor .admin-dialog-body {
+  padding: 0;
+}
+.admin-template-editor .admin-dialog-description {
+  color: var(--muted);
+  margin-bottom: 22px;
+}
+.admin-template-editor .admin-template-form-main {
+  min-width: 0;
+}
+.admin-template-editor .admin-cover-upload {
+  width: 100%;
+}
+</style>

@@ -7,7 +7,7 @@ from app.providers.deadlines import current_deadline
 from app.providers.errors import describe_upstream_error
 from app.providers.sdk import call_sdk
 from app.providers.transport import _parse_images
-from app.providers.types import ProviderUncertain
+from app.providers.types import GenerationResult, ProviderUncertain
 
 
 def generate(*, base_url, api_key, model, prompt, size, references, **_):
@@ -96,4 +96,9 @@ def generate(*, base_url, api_key, model, prompt, size, references, **_):
                     fallback="Gemini未返回图片，请检查提示词和模型能力。",
                 )
             )
-    return _parse_images({"data": entries}, 1, deadline)
+    return GenerationResult(
+        _parse_images({"data": entries}, 1, deadline),
+        usage=payload.get("usageMetadata", payload.get("usage_metadata", {}))
+        if isinstance(payload, dict)
+        else {},
+    )

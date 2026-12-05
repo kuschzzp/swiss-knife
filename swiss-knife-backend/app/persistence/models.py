@@ -107,6 +107,15 @@ class ImageModel(Base):
     sizes: Mapped[list[str]] = mapped_column(JSON, default=default_sizes)
     quality_options: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     background_options: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    output_formats: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    supports_output_compression: Mapped[bool] = mapped_column(default=False)
+    complexity_options: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    moderation_options: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    supports_input_fidelity: Mapped[bool] = mapped_column(default=False)
+    supports_mask: Mapped[bool] = mapped_column(default=False)
+    supports_markup: Mapped[bool] = mapped_column(default=False)
+    supports_custom_size: Mapped[bool] = mapped_column(default=False)
+    max_references: Mapped[int] = mapped_column(SmallInteger, default=8, server_default="8")
     max_images: Mapped[int] = mapped_column(SmallInteger, default=1)
     enabled: Mapped[bool] = mapped_column(default=True)
     is_default: Mapped[bool] = mapped_column(default=False)
@@ -161,7 +170,8 @@ class Job(Base):
     """一次用户生成请求的不可变输入快照和可变执行状态。
 
     request_id 在用户范围唯一；渠道名和模型名保存提交时快照，后续配置
-    编辑不会改写历史记录。uncertain 保留未知执行结果，禁止当作失败重试。"""
+    编辑不会改写历史记录。uncertain 保留未知执行结果，禁止当作失败重试。
+    用户删除终态任务时清空个人输入并设置 deleted_at，只保留匿名统计字段。"""
 
     __tablename__ = "jobs"
     __table_args__ = (
@@ -199,9 +209,20 @@ class Job(Base):
     count: Mapped[int] = mapped_column(SmallInteger)
     quality: Mapped[str] = mapped_column(String(10), default="auto", server_default="auto")
     background: Mapped[str] = mapped_column(String(12), default="auto", server_default="auto")
+    output_format: Mapped[str] = mapped_column(String(8), default="png", server_default="png")
+    output_compression: Mapped[int | None] = mapped_column(SmallInteger)
+    complexity: Mapped[str | None] = mapped_column(String(8))
+    moderation: Mapped[str] = mapped_column(String(8), default="auto", server_default="auto")
+    input_fidelity: Mapped[str | None] = mapped_column(String(8))
     reference_digest: Mapped[str] = mapped_column(String(64), default="")
     reference_extension: Mapped[str] = mapped_column(String(4), default="")
     reference_images: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+    mask_extension: Mapped[str] = mapped_column(String(4), default="", server_default="")
+    mask_digest: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    markup_extension: Mapped[str] = mapped_column(String(4), default="", server_default="")
+    markup_digest: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    usage: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    actual: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     quota_date: Mapped[CalendarDate] = mapped_column(Date)
     quota_exempt: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(12), default=Status.QUEUED)
@@ -210,6 +231,8 @@ class Job(Base):
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    # 用户删除后保留匿名统计行；前台、后台任务列表和图片接口都必须过滤此字段。
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
     images: Mapped[list["GeneratedAsset"]] = relationship(
         order_by="GeneratedAsset.position", cascade="all, delete-orphan", passive_deletes=True
     )

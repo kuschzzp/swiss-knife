@@ -10,7 +10,6 @@ export function useWorkspaceLibrary(studio: StudioContext, busy: Ref<boolean>, e
   const { session, draft, requireAccount, handleUnauthorized } = studio
   const libraryOpen = ref(false)
   const libraryInitialTab = ref<LibraryView>('discover')
-  const poseOpen = ref(false)
   const recipeOpen = ref(false)
   const recipeJob = ref<Job | null>(null)
   const selection = useSavedSelection(studio, error, () => {
@@ -20,7 +19,7 @@ export function useWorkspaceLibrary(studio: StudioContext, busy: Ref<boolean>, e
   watch(
     () => session.value.user?.username,
     () => {
-      libraryOpen.value = poseOpen.value = recipeOpen.value = false
+      libraryOpen.value = recipeOpen.value = false
       libraryInitialTab.value = 'discover'
       recipeJob.value = null
       error.value = ''
@@ -37,13 +36,6 @@ export function useWorkspaceLibrary(studio: StudioContext, busy: Ref<boolean>, e
       error.value = ''
       libraryInitialTab.value = tab
       libraryOpen.value = true
-    }
-  }
-
-  function openPose() {
-    if (!busy.value && requireAccount()) {
-      error.value = ''
-      poseOpen.value = true
     }
   }
 
@@ -72,29 +64,16 @@ export function useWorkspaceLibrary(studio: StudioContext, busy: Ref<boolean>, e
     }
   }
 
-  function poseSelected(file: File, description: string) {
-    error.value = ''
-    try {
-      studio.setPoseReference(file, description)
-      poseOpen.value = false
-    } catch (cause) {
-      error.value = (cause as Error).message
-    }
-  }
-
   return {
     ...selection,
     libraryOpen,
     libraryInitialTab,
-    poseOpen,
     recipeOpen,
     recipeJob,
     libraryFailed,
     openLibrary,
-    openPose,
     openRecipe,
     savedRecipe,
     inspiration,
-    poseSelected,
   }
 }

@@ -1,4 +1,4 @@
-"""公共画图设置不受旧模型目录约束；真实协议边界仍保留，且不拆成多次付费请求。"""
+"""公共画图设置不受旧模型目录约束；真实协议边界仍保留。"""
 
 import base64
 import json
@@ -18,7 +18,9 @@ def configured_model(client):
     login_admin(client)
     channel = create_channel(client)
     response = client.post(
-        "/api/admin/models/", headers=csrf(client), json=model_payload(channel["id"])
+        "/api/admin/models/",
+        headers=csrf(client),
+        json=model_payload(channel["id"], supports_custom_size=True),
     )
     assert response.status_code == 201
     return channel["id"], response.json()["id"]
@@ -51,7 +53,9 @@ def test_openai_options_reach_wire_unchanged_with_restrictive_model_metadata(cli
     def upstream(request):
         calls.append(request)
         assert request.url.path == "/v1/images/generations"
-        assert json.loads(request.content) == {
+        payload = json.loads(request.content)
+        assert payload.pop("safety_identifier").startswith("user_")
+        assert payload == {
             "model": "image-a",
             "prompt": posted["prompt"],
             "size": "864x1536",
@@ -60,9 +64,7 @@ def test_openai_options_reach_wire_unchanged_with_restrictive_model_metadata(cli
             "background": "transparent",
             "output_format": "png",
         }
-        return httpx.Response(
-            200, stream=httpx.ByteStream(json.dumps({"data": [{"b64_json": encoded}]}).encode())
-        )
+        return httpx.Response(200, json={"data": [{"b64_json": encoded}] * 10})
 
     monkeypatch.setattr(
         "app.providers.sdk._make_transport",
@@ -79,7 +81,7 @@ def test_openai_options_reach_wire_unchanged_with_restrictive_model_metadata(cli
             "high",
             "transparent",
         )
-        assert len(job.images) == 1  # 实际返回多少就保留多少，不补发九次请求。
+        assert len(job.images) == 10
 
 
 @pytest.mark.parametrize("size", ["invalid", "0x1024", "-1x1024", "1024x0", "auto/anything"])

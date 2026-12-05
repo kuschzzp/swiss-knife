@@ -1,9 +1,12 @@
 /** 管理同一会话中的渠道连接、模型草稿与配置删除。 */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { adminApi } from './service.ts'
-import { ApiError } from '../../shared/http.ts'
 import { toastSuccess } from '../../shared/toasts.ts'
-import { MAX_MODEL_IMAGE_SIZES, suggestedImageSizeProfile } from '../../domain/imageSizes.ts'
+import {
+  MAX_MODEL_IMAGE_SIZES,
+  canSuggestCommonImageSizes,
+  suggestedImageSizeProfile,
+} from '../../domain/imageSizes.ts'
 import type {
   AdminChannel,
   AdminModel,
@@ -26,13 +29,35 @@ export function modelSettingsError(row: CatalogModel, limits?: ProtocolCapabilit
   const maxImages = limits?.max_images ?? 10
   if (!Number.isInteger(row.max_images) || row.max_images < 1 || row.max_images > maxImages)
     return `单次最多张数须为 1 至 ${maxImages} 的整数。`
+  const maxReferences = limits?.max_references ?? 16
+  const configuredReferences = row.max_references ?? 0
   if (
-    limits &&
-    ((row.supports_reference && !limits.reference) ||
-      row.quality_options.some((option) => !limits.quality_options.includes(option)) ||
-      row.background_options.some((option) => !limits.background_options.includes(option)))
+    !Number.isInteger(configuredReferences) ||
+    configuredReferences < 0 ||
+    configuredReferences > maxReferences
   )
-    return '请取消当前协议不支持的能力。'
+    return `参考图上限须为 0 至 ${maxReferences} 的整数，0 表示使用协议默认上限。`
+  if (limits) {
+    const unsupported =
+      (row.supports_reference && !limits.reference) ||
+      (row.quality_options ?? []).some((option) => !limits.quality_options.includes(option)) ||
+      (row.background_options ?? []).some(
+        (option) => !limits.background_options.includes(option),
+      ) ||
+      (row.output_formats ?? []).some((option) => !limits.output_formats.includes(option)) ||
+      (row.supports_output_compression && !limits.output_compression) ||
+      (row.complexity_options ?? []).some(
+        (option) => !limits.complexity_options.includes(option),
+      ) ||
+      (row.moderation_options ?? []).some(
+        (option) => !limits.moderation_options.includes(option),
+      ) ||
+      (row.supports_input_fidelity && !limits.input_fidelity) ||
+      (row.supports_mask && !limits.mask) ||
+      (row.supports_markup && !limits.markup) ||
+      (row.supports_custom_size && !limits.custom_size)
+    if (unsupported) return '请取消当前协议不支持的能力。'
+  }
   return ''
 }
 
@@ -44,18 +69,23 @@ function modelPayload(row: CatalogModel) {
     sizes: row.sizes,
     max_images: row.max_images,
     supports_reference: row.supports_reference,
-    quality_options: row.quality_options,
-    background_options: row.background_options,
+    quality_options: row.quality_options ?? [],
+    background_options: row.background_options ?? [],
+    output_formats: row.output_formats ?? ['png'],
+    supports_output_compression: row.supports_output_compression ?? false,
+    complexity_options: row.complexity_options ?? [],
+    moderation_options: row.moderation_options ?? [],
+    supports_input_fidelity: row.supports_input_fidelity ?? false,
+    supports_mask: row.supports_mask ?? false,
+    supports_markup: row.supports_markup ?? false,
+    supports_custom_size: row.supports_custom_size ?? false,
+    max_references: row.max_references ?? 0,
     enabled: row.enabled,
     is_default: row.enabled && row.is_default,
   }
 }
 
-export function useChannelEditor(
-  item: AdminChannel | null,
-  onSaved: () => void,
-  onDeleted: () => void = () => undefined,
-) {
+export function useChannelEditor(item: AdminChannel | null, onSaved: () => void) {
   const draft = ref<ChannelInput>({
     name: item?.name ?? '',
     protocol: item?.protocol ?? 'openai',
@@ -70,11 +100,9 @@ export function useChannelEditor(
   const discovering = ref(false)
   const loading = computed(() => configuredLoading.value || discovering.value)
   const configuredError = ref('')
-  const savePending = ref(false)
-  const deleting = ref(false)
-  const saving = computed(() => savePending.value || deleting.value)
+  const saving = ref(false)
   const selectedDelete = ref<CatalogModel | null>(null)
-  const deleteError = ref('')
+  const removedModels = new Map<string, CatalogModel>()
   const error = ref('')
   const directoryError = ref('')
   const protocols = ref<ChannelProtocol[]>([])
@@ -182,6 +210,7 @@ export function useChannelEditor(
       if (!live || version !== requestVersion) return
       const current = new Map(rows.value.map((row) => [row.upstream_model, row]))
       for (const row of result.models) {
+        if (removedModels.has(row.upstream_model)) continue
         const existing = current.get(row.upstream_model)
         if (existing) existing.missing = row.missing && !existing.manual
         else
@@ -189,6 +218,15 @@ export function useChannelEditor(
             ...row,
             quality_options: row.quality_options ?? [],
             background_options: row.background_options ?? [],
+            output_formats: row.output_formats ?? ['png'],
+            supports_output_compression: row.supports_output_compression ?? false,
+            complexity_options: row.complexity_options ?? [],
+            moderation_options: row.moderation_options ?? [],
+            supports_input_fidelity: row.supports_input_fidelity ?? false,
+            supports_mask: row.supports_mask ?? false,
+            supports_markup: row.supports_markup ?? false,
+            supports_custom_size: row.supports_custom_size ?? false,
+            max_references: row.max_references ?? 0,
           })
       }
       rows.value = [...current.values()]
@@ -224,11 +262,16 @@ export function useChannelEditor(
       return
     }
     let row = rows.value.find((entry) => entry.upstream_model === id)
+    if (!row && removedModels.has(id)) {
+      row = removedModels.get(id)!
+      removedModels.delete(id)
+      rows.value.push(row)
+    }
     if (row) {
       row.missing = false
       if (!row.configured) row.manual = true
     } else {
-      const model = {
+      const model: CatalogModel = {
         upstream_model: id,
         name: id.slice(0, 100),
         sizes: suggestedImageSizeProfile(id) ?? ['auto'],
@@ -236,6 +279,15 @@ export function useChannelEditor(
         supports_reference: false,
         quality_options: [],
         background_options: [],
+        output_formats: ['png'],
+        supports_output_compression: false,
+        complexity_options: [],
+        moderation_options: [],
+        supports_input_fidelity: false,
+        supports_mask: false,
+        supports_markup: false,
+        supports_custom_size: canSuggestCommonImageSizes(id),
+        max_references: 0,
         enabled: false,
         is_default: false,
         configured: false,
@@ -267,34 +319,17 @@ export function useChannelEditor(
   function confirmDelete(row: CatalogModel) {
     if (saving.value || loading.value) return
     selectedDelete.value = row
-    deleteError.value = ''
   }
 
-  async function removeModel() {
+  /** 删除只改当前会话；保存时与其他模型改动一起交给批量接口提交。 */
+  function removeModel() {
     const row = selectedDelete.value
     if (!row || saving.value || loading.value) return
-    deleteError.value = ''
-    deleting.value = true
-    try {
-      if (row.configured) {
-        if (!row.id) throw new Error('缺少模型配置编号，请重新读取模型后再删除。')
-        try {
-          await adminApi(`models/${row.id}/`, 'DELETE')
-        } catch (cause) {
-          if (!(cause instanceof ApiError && cause.status === 404)) throw cause
-        }
-      }
-      if (!live) return
-      rows.value = rows.value.filter((entry) => entry !== row)
-      selectedDelete.value = null
-      toastSuccess(row.configured ? '已删除模型配置。' : '已移除模型草稿。')
-      if (row.configured) onDeleted()
-    } catch (cause) {
-      if (live)
-        deleteError.value = cause instanceof Error ? cause.message : '删除模型失败，请重试。'
-    } finally {
-      if (live) deleting.value = false
-    }
+    removedModels.set(row.upstream_model, row)
+    rows.value = rows.value.filter((entry) => entry !== row)
+    modelsChanged.value = true
+    selectedDelete.value = null
+    toastSuccess('已从当前草稿移除，保存渠道后生效。')
   }
 
   /** 记录已经创建的编号；模型写入失败时重试更新同一渠道，避免重复创建。 */
@@ -302,6 +337,9 @@ export function useChannelEditor(
     if (saving.value || loading.value || selectedDelete.value) return
     error.value = ''
     const submitted = rows.value.filter((row) => row.configured || row.manual || row.enabled)
+    const deletedModelIds = [...removedModels.values()]
+      .filter((row) => row.configured && row.id != null)
+      .map((row) => row.id!)
     if (modelsChanged.value) {
       for (const row of submitted) {
         const message = modelSettingsError(row, limits.value)
@@ -311,7 +349,7 @@ export function useChannelEditor(
         return
       }
     }
-    savePending.value = true
+    saving.value = true
     let channelSaved = false
     try {
       const saved = await adminApi<AdminChannel>(
@@ -329,6 +367,7 @@ export function useChannelEditor(
       if (modelsChanged.value)
         await adminApi(`channels/${saved.id}/models/`, 'PUT', {
           models: submitted.map(modelPayload),
+          deleted_model_ids: deletedModelIds,
         })
       if (live) onSaved()
     } catch (cause) {
@@ -337,13 +376,14 @@ export function useChannelEditor(
         error.value = channelSaved ? `渠道已保存，模型配置保存失败。 ${message}` : message
       }
     } finally {
-      if (live) savePending.value = false
+      if (live) saving.value = false
     }
   }
   onUnmounted(() => {
     live = false
     requestVersion++
     draft.value.api_key = ''
+    removedModels.clear()
   })
   return {
     draft,
@@ -351,9 +391,7 @@ export function useChannelEditor(
     loading,
     discovering,
     saving,
-    deleting,
     selectedDelete,
-    deleteError,
     error,
     directoryError,
     configuredError,

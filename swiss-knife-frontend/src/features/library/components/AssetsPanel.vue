@@ -17,9 +17,13 @@ import { formatBytes } from '../formatters'
 import { useAssets } from '../useAssets'
 import type { AssetKind, LibraryAsset } from '../types'
 import DeleteConfirmation from './DeleteConfirmation.vue'
+import { fieldRule, textError } from '../../../shared/form'
+import type { StudioFormHandle } from '../../../shared/form'
 withDefaults(defineProps<{ compact?: boolean; busy?: boolean }>(), { compact: false, busy: false })
 const emit = defineEmits<{ select: [asset: LibraryAsset]; failed: [error: unknown] }>()
 const fileInput = ref<HTMLInputElement>()
+const form = ref<StudioFormHandle>()
+const rules = { name: fieldRule((value) => textError(value, '素材名称', 100)) }
 const {
   data,
   loading,
@@ -42,6 +46,10 @@ const {
   upload,
   remove,
 } = useAssets((cause) => emit('failed', cause))
+async function submit() {
+  if (uploading.value || !(await form.value?.validate())) return
+  await upload()
+}
 /** 打开删除确认时清除上次错误，避免旧反馈误导本次操作。 */
 function confirmDelete(asset: LibraryAsset) {
   selectedDelete.value = asset
@@ -60,10 +68,10 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
         {{ formatBytes(data.usage.bytes) }} / {{ formatBytes(data.usage.max_bytes) }}</span
       >
     </div>
-    <form class="library-upload" novalidate @submit.prevent="upload">
-      <button
-        class="library-upload-target"
-        type="button"
+    <StudioForm ref="form" :model="{ name }" :rules="rules" class="library-upload" @submit="submit">
+      <ElButton
+        link
+        class="studio-action library-upload-target"
         :disabled="uploading || !uploadAvailable"
         @click="fileInput?.click()"
       >
@@ -71,7 +79,7 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
           ><IconPhotoPlus /><strong>选择一张图片</strong
           ><small>PNG / JPEG / WebP · 10 MB 内</small></span
         >
-      </button>
+      </ElButton>
       <input
         ref="fileInput"
         class="file-input"
@@ -81,16 +89,15 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
         @change="chooseFile"
       />
       <div class="library-upload-fields">
-        <label
-          >素材名称<input
+        <ElFormItem label="素材名称" prop="name"
+          ><ElInput
             v-model="name"
             maxlength="100"
             placeholder="例如 旅行照片、常用商品"
             :disabled="uploading"
             required
-        /></label>
-        <div>
-          <label for="library-asset-kind">素材类型</label
+        /></ElFormItem>
+        <ElFormItem label="素材类型" prop="kind"
           ><StudioSelect
             id="library-asset-kind"
             :model-value="kind"
@@ -99,53 +106,47 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
             :disabled="uploading"
             @update:model-value="kind = String($event) as AssetKind"
           />
-        </div>
+        </ElFormItem>
         <div class="library-upload-actions">
-          <button
+          <ElButton
+            link
             v-if="file"
-            class="text-button"
-            type="button"
+            class="studio-action text-button"
             :disabled="uploading"
             @click="clearFile"
           >
-            <IconX />重新选择</button
-          ><button
-            class="button primary"
-            type="submit"
-            :disabled="uploading || !file || !uploadAvailable"
+            <IconX />重新选择</ElButton
+          ><ElButton
+            type="primary"
+            native-type="submit"
+            :loading="uploading"
+            :disabled="!file || !uploadAvailable"
           >
             {{ uploading ? '正在保存…' : '保存到我的素材' }}
-          </button>
+          </ElButton>
         </div>
       </div>
-    </form>
+    </StudioForm>
 
     <p v-if="error" class="feedback-actions">
-      <button class="text-button" type="button" @click="load">重新加载</button>
+      <ElButton link class="studio-action text-button" @click="load">重新加载</ElButton>
     </p>
 
     <div class="library-assets-toolbar">
-      <div class="library-kind-chips" role="group" aria-label="素材分类">
-        <button type="button" :aria-pressed="filter === ''" @click="filter = ''">全部</button
-        ><button
-          v-for="item in assetKinds"
-          :key="item.value"
-          type="button"
-          :aria-pressed="filter === item.value"
-          @click="filter = item.value"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-      <button
-        class="icon-button"
-        type="button"
+      <ElSegmented
+        v-model="filter"
+        :options="[{ label: '全部', value: '' }, ...assetKinds]"
+        aria-label="素材分类"
+      />
+      <ElButton
+        link
+        class="studio-action icon-button"
         aria-label="刷新我的素材"
         :disabled="loading"
         @click="load"
       >
         <IconRefresh />
-      </button>
+      </ElButton>
     </div>
     <div v-if="loading" class="library-panel-empty" role="status">正在读取你的素材…</div>
     <div v-else-if="!shown.length" class="library-panel-empty">
@@ -156,9 +157,9 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
     </div>
     <div v-else class="library-asset-grid">
       <article v-for="asset in shown" :key="asset.id" class="library-asset-card">
-        <button
-          type="button"
-          class="library-asset-image"
+        <ElButton
+          link
+          class="studio-action library-asset-image"
           :aria-label="`使用素材 ${asset.name}`"
           :disabled="busy"
           @click="emit('select', asset)"
@@ -166,18 +167,18 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
           <img :src="asset.url" :alt="asset.name" loading="lazy" /><span
             >用作参考 <IconArrowRight
           /></span>
-        </button>
+        </ElButton>
         <div>
           <strong>{{ asset.name }}</strong><span
             >{{ kindLabel(asset.kind) }} · {{ formatBytes(asset.size_bytes) }}</span
-          ><button
-            class="icon-button"
-            type="button"
+          ><ElButton
+            link
+            class="studio-action icon-button"
             :aria-label="`删除素材 ${asset.name}`"
             @click="confirmDelete(asset)"
           >
             <IconTrash />
-          </button>
+          </ElButton>
         </div>
       </article>
     </div>
@@ -237,7 +238,7 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
   background: #f7f8f8;
   color: var(--blue);
 }
-.library-upload-target > span {
+.library-upload-target :deep(> span > span) {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -388,7 +389,7 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
   height: 100%;
   object-fit: contain;
 }
-.library-asset-image > span {
+.library-asset-image :deep(> span > span) {
   position: absolute;
   bottom: 8px;
   right: 8px;
@@ -401,7 +402,7 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
   background: #fffffff0;
   font-size: 12px;
 }
-.library-asset-image > span svg {
+.library-asset-image :deep(> span > span svg) {
   width: 12px;
   height: 12px;
 }

@@ -75,7 +75,14 @@ export function useWorkspace() {
       draft.references.length < draft.requiredReferenceCount,
   )
   const settingsOpen = ref(false)
-  const qualityLabels = { auto: '自动质量', low: '低质量', medium: '中等质量', high: '高质量' }
+  const qualityLabels = {
+    auto: '自动质量',
+    low: '低质量',
+    medium: '中等质量',
+    high: '高质量',
+    xhigh: '超高',
+    max: '最高',
+  }
   const backgroundLabels = { auto: '默认背景', opaque: '不透明背景', transparent: '透明背景' }
   const settingsSummary = computed(() =>
     [
@@ -83,7 +90,11 @@ export function useWorkspace() {
       `${draft.count} 张`,
       qualityLabels[draft.quality],
       backgroundLabels[draft.background],
-    ].join(' · '),
+      draft.output_format.toUpperCase(),
+      draft.complexity ? `规划${draft.complexity}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
   )
 
   function openSettings() {
@@ -91,8 +102,10 @@ export function useWorkspace() {
   }
 
   /** 设置弹窗在副本上编辑，只有确认时才覆盖共享草稿。 */
-  function applySettings(options: DrawingOptions) {
+  function applySettings(options: DrawingOptions, mask: File | null, markup: File | null) {
     Object.assign(draft, options)
+    draft.mask = mask
+    draft.markup = markup
     settingsOpen.value = false
   }
 
@@ -120,6 +133,13 @@ export function useWorkspace() {
       count: previous.count,
       quality: previous.quality || 'auto',
       background: previous.background || 'auto',
+      output_format: previous.output_format || 'png',
+      output_compression: previous.output_compression ?? null,
+      complexity: previous.complexity ?? null,
+      moderation: previous.moderation || 'auto',
+      input_fidelity: previous.input_fidelity ?? null,
+      mask: null,
+      markup: null,
       references: [],
       editSource: null,
       templateRequiresReference: referenceCount > 0,
@@ -133,7 +153,12 @@ export function useWorkspace() {
       draft.size !== previous.size ||
       draft.count !== previous.count ||
       draft.quality !== (previous.quality || 'auto') ||
-      draft.background !== (previous.background || 'auto')
+      draft.background !== (previous.background || 'auto') ||
+      draft.output_format !== (previous.output_format || 'png') ||
+      draft.output_compression !== (previous.output_compression ?? null) ||
+      draft.complexity !== (previous.complexity ?? null) ||
+      draft.moderation !== (previous.moderation || 'auto') ||
+      draft.input_fidelity !== (previous.input_fidelity ?? null)
     draft.libraryNotice = [
       '原参考图已不可用，已恢复提示词和画图设置。可以直接生成，也可重新添加参考图。',
       referenceCount ? `如需还原参考效果，可按原顺序添加 ${referenceCount} 张参考图。` : '',

@@ -4,7 +4,6 @@ export const assetKinds = [
   { value: 'product', label: '商品' },
   { value: 'scene', label: '场景' },
   { value: 'style', label: '风格' },
-  { value: 'pose', label: '姿势' },
   { value: 'other', label: '其他' },
 ] as const
 

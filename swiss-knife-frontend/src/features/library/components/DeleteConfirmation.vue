@@ -20,16 +20,10 @@ useErrorToast(() => feedbackProps.error)
     </div>
     <template #footer>
       <div class="library-delete-actions">
-        <button class="button secondary" type="button" :disabled="busy" @click="emit('close')">
-          取消</button
-        ><button
-          class="button library-delete-button"
-          type="button"
-          :disabled="busy"
-          @click="emit('confirm')"
-        >
+        <ElButton :disabled="busy" @click="emit('close')">取消</ElButton>
+        <ElButton type="danger" :loading="busy" @click="emit('confirm')">
           {{ busy ? '正在删除…' : '确认删除' }}
-        </button>
+        </ElButton>
       </div>
     </template></LibraryDialog
   >

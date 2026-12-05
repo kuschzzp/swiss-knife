@@ -1,5 +1,14 @@
 /** 后台管理请求与响应契约；写入模型和展示模型分开定义，避免把密钥或派生状态混回表单。 */
-import type { Job, JobPage, JobStatus } from '../../domain/types'
+import type {
+  ImageBackground,
+  ImageComplexity,
+  ImageModeration,
+  ImageOutputFormat,
+  ImageQuality,
+  Job,
+  JobPage,
+  JobStatus,
+} from '../../domain/types'
 
 export interface AdminTrend {
   date: string
@@ -60,8 +69,17 @@ export interface ModelInput {
   enabled: boolean
   is_default: boolean
   supports_reference: boolean
-  quality_options: ('low' | 'medium' | 'high')[]
-  background_options: ('opaque' | 'transparent')[]
+  quality_options: Exclude<ImageQuality, 'auto'>[]
+  background_options: Exclude<ImageBackground, 'auto'>[]
+  output_formats: ImageOutputFormat[]
+  supports_output_compression: boolean
+  complexity_options: ImageComplexity[]
+  moderation_options: ImageModeration[]
+  supports_input_fidelity: boolean
+  supports_mask: boolean
+  supports_markup: boolean
+  supports_custom_size: boolean
+  max_references: number
 }
 export interface AdminModel extends ModelInput {
   id: number
@@ -103,8 +121,8 @@ export interface AdminJob extends Job {
   has_reference: boolean
   actual_count: number
   quota_exempt: boolean
-  quality?: 'auto' | 'low' | 'medium' | 'high'
-  background?: 'auto' | 'opaque' | 'transparent'
+  quality?: ImageQuality
+  background?: ImageBackground
 }
 export interface AdminJobPage extends Omit<JobPage, 'items'> {
   items: AdminJob[]
@@ -120,8 +138,17 @@ export type AdminEditorSelection =
 export interface ProtocolCapabilities {
   max_images: number
   reference: boolean
-  quality_options: ('low' | 'medium' | 'high')[]
-  background_options: ('opaque' | 'transparent')[]
+  quality_options: Exclude<ImageQuality, 'auto'>[]
+  background_options: Exclude<ImageBackground, 'auto'>[]
+  max_references: number
+  output_formats: ImageOutputFormat[]
+  output_compression: boolean
+  complexity_options: ImageComplexity[]
+  moderation_options: ImageModeration[]
+  input_fidelity: boolean
+  mask: boolean
+  markup: boolean
+  custom_size: boolean
 }
 export interface CatalogResponse {
   models: CatalogModel[]

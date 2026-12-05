@@ -1,5 +1,6 @@
 """用户主动重试失败任务：复制原参数和参考图，创建独立且可幂等提交的新任务。"""
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -14,6 +15,9 @@ from app.generation.submission import submit_job
 from app.media.files import (
     MAX_REFERENCES,
     TYPES_BY_EXTENSION,
+    UploadedReference,
+    markup_path,
+    mask_path,
     read_reference,
     reference_metadata,
     reference_path,
@@ -31,7 +35,40 @@ def _fingerprint(job: Job) -> tuple:
         job.reference_digest,
         job.quality,
         job.background,
+        job.output_format,
+        job.output_compression,
+        job.complexity,
+        job.moderation,
+        job.input_fidelity,
+        job.mask_digest,
+        job.markup_digest,
     )
+
+
+def _stored_png(path: Path, digest: str) -> UploadedReference:
+    """重新读取已校验的遮罩/标记图，并核对摘要，避免文件被替换后继续复用。"""
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("Checksum mismatch")
+    return UploadedReference(data, "png", digest)
+
+
+def _extras(media_root: Path, source: Job):
+    """读取遮罩与标记图；缺失或摘要不符时要求用户重新提交。"""
+    try:
+        mask = (
+            _stored_png(mask_path(media_root, source), source.mask_digest)
+            if source.mask_extension
+            else None
+        )
+        markup = (
+            _stored_png(markup_path(media_root, source), source.markup_digest)
+            if source.markup_extension
+            else None
+        )
+    except (OSError, ValueError):
+        raise JobRejected("原遮罩图或标记图已不可用，请重新提交后生成。", 409) from None
+    return mask, markup
 
 
 def _references(media_root: Path, source: Job):
@@ -66,7 +103,13 @@ def retry_job(
     if request_id == source.request_id:
         raise JobRejected("重新生成需要使用新的请求编号。", 409)
 
-    previous = db.scalar(select(Job).where(Job.user_id == user.id, Job.request_id == request_id))
+    previous = db.scalar(
+        select(Job).where(
+            Job.user_id == user.id,
+            Job.request_id == request_id,
+            Job.deleted_at.is_(None),
+        )
+    )
     if previous is not None:
         if _fingerprint(previous) != _fingerprint(source):
             raise JobRejected("请求编号已被其他生成任务使用。", 409)
@@ -84,6 +127,7 @@ def retry_job(
     if requested is None:
         raise JobRejected("原模型目前不可用，请选择模型后重新生成。")
     references = _references(media_root, source)
+    mask, markup = _extras(media_root, source)
     if source.status == Job.Status.UNCERTAIN:
         # 兼容旧数据；持有任务锁，和超时回收并发时也只归还一次旧预留。
         settle_quota(db, source, 0)
@@ -100,7 +144,14 @@ def retry_job(
             count=source.count,
             quality=source.quality,
             background=source.background,
+            output_format=source.output_format,
+            output_compression=source.output_compression,
+            complexity=source.complexity,
+            moderation=source.moderation,
+            input_fidelity=source.input_fidelity,
             references=references,
+            mask=mask,
+            markup=markup,
         ),
         media_root,
     )

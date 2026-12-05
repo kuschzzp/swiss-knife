@@ -25,8 +25,14 @@ def list_jobs(
     created_to: date | None = None,
 ):
     """组合后台筛选并稳定分页；结束日使用下一日本地零点的开区间边界。"""
-    query = select(Job, User.username).join(User, User.id == Job.user_id)
-    if status is not None:
+    query = (
+        select(Job, User.username)
+        .join(User, User.id == Job.user_id)
+        .where(Job.deleted_at.is_(None))
+    )
+    if status == "failed":
+        query = query.where(Job.status.in_(["failed", "uncertain"]))
+    elif status is not None:
         query = query.where(Job.status == status)
     if channel_id is not None:
         query = query.where(Job.channel_id == channel_id)
@@ -76,7 +82,7 @@ def job_detail(job_id: UUID, db: Session):
     record = db.execute(
         select(Job, User.username)
         .join(User, User.id == Job.user_id)
-        .where(Job.id == job_id)
+        .where(Job.id == job_id, Job.deleted_at.is_(None))
         .options(selectinload(Job.images), selectinload(Job.channel))
     ).first()
     if record is None:

@@ -4,14 +4,15 @@ import { toastError } from '../../../shared/toasts'
 import { useErrorToast } from '../../../shared/useErrorToast'
 
 /** 来源管理复用现有对话框、选择控件与删除确认，不引入另一套浮层。 */
-import { useId } from 'vue'
+import { ref, useId } from 'vue'
+import { fieldRule, textError, urlError } from '../../../shared/form'
+import type { StudioFormHandle } from '../../../shared/form'
 import { IconPlus, IconRefresh, IconPencil, IconTrash, IconExternalLink } from '@tabler/icons-vue'
 import { useMaterialSources } from '../library/useMaterialSources'
 import LibraryDialog from '../../library/components/LibraryDialog.vue'
 import DeleteConfirmation from '../../library/components/DeleteConfirmation.vue'
 import StudioSelect from '../../../components/StudioSelect.vue'
 import StudioToggle from '../../../components/StudioToggle.vue'
-import { formatDate } from '../../../api'
 import type { MaterialSource } from '../library/types'
 const props = defineProps<{ refreshToken: number }>()
 const emit = defineEmits<{ failed: [cause: unknown] }>()
@@ -34,6 +35,16 @@ const {
   (cause) => emit('failed', cause),
 )
 const formId = `source-${useId()}`
+const form = ref<StudioFormHandle>()
+const rules = {
+  name: fieldRule((value) => textError(value, '来源名称', 120)),
+  url: fieldRule((value) => urlError(value, '订阅地址', true)),
+  homepage: fieldRule((value) => urlError(value, '来源主页', true, true)),
+}
+async function submit() {
+  if (busy.value || !(await form.value?.validate())) return
+  save()
+}
 function confirmRemove(item: MaterialSource) {
   error.value = ''
   removing.value = item
@@ -46,22 +57,13 @@ useErrorToast(error)
     <header class="admin-section-toolbar">
       <strong>{{ sources.length }} 个订阅来源</strong>
       <div class="material-row-actions">
-        <button class="admin-button" type="button" :disabled="loading || busy" @click="load">
-          <IconRefresh />刷新状态
-        </button>
-        <button
-          class="admin-button admin-button-primary"
-          type="button"
-          :disabled="busy"
-          @click="edit()"
-        >
-          <IconPlus />添加来源
-        </button>
+        <ElButton :disabled="loading || busy" @click="load"> <IconRefresh />刷新状态 </ElButton>
+        <ElButton type="primary" :disabled="busy" @click="edit()"> <IconPlus />添加来源 </ElButton>
       </div>
     </header>
 
     <div v-if="loading && !sources.length" class="admin-loading" role="status">正在读取来源…</div>
-    <div v-else-if="!sources.length" class="admin-panel admin-empty">还没有订阅来源。</div>
+    <ElEmpty v-else-if="!sources.length" description="还没有订阅来源，添加订阅地址以同步素材。" />
     <article v-for="item in sources" :key="item.id" class="admin-panel material-source-card">
       <div class="material-source-heading">
         <div>
@@ -70,17 +72,17 @@ useErrorToast(error)
             >查看来源<IconExternalLink
           /></a>
         </div>
-        <span class="admin-badge" :data-state="item.enabled ? 'succeeded' : 'failed'">{{
+        <ElTag :type="item.enabled ? 'success' : 'info'">{{
           item.enabled ? '已启用' : '已关闭'
-        }}</span>
-        <button
+        }}</ElTag>
+        <ElButton
+          link
           v-if="item.last_error"
-          class="text-button"
-          type="button"
+          class="studio-action text-button"
           @click="toastError(item.last_error)"
         >
           查看失败原因
-        </button>
+        </ElButton>
       </div>
       <dl class="material-source-stats">
         <div>
@@ -95,45 +97,43 @@ useErrorToast(error)
         </div>
         <div>
           <dt>最近成功</dt>
-          <dd>{{ item.last_synced_at ? formatDate(item.last_synced_at) : '尚未同步' }}</dd>
+          <dd><StudioTime :value="item.last_synced_at" placeholder="尚未同步" /></dd>
         </div>
       </dl>
       <footer class="material-row-actions">
-        <button
-          class="admin-button"
-          type="button"
+        <ElButton
+          size="small"
           :disabled="busy || item.syncing || syncing.has(item.id) || !item.enabled"
           @click="sync(item)"
         >
           <IconRefresh :class="{ 'admin-spin': item.syncing || syncing.has(item.id) }" />{{
             item.syncing || syncing.has(item.id) ? '同步中…' : '立即同步'
           }}
-        </button>
-        <button
-          class="admin-button"
-          type="button"
+        </ElButton>
+        <ElButton
+          size="small"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="edit(item)"
         >
           <IconPencil />编辑
-        </button>
-        <button
-          class="admin-button"
-          type="button"
+        </ElButton>
+        <ElButton
+          size="small"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="toggle(item)"
         >
           {{ item.enabled ? '关闭来源' : '启用来源' }}
-        </button>
-        <button
+        </ElButton>
+        <ElButton
+          size="small"
+          type="danger"
+          text
           v-if="!item.built_in"
-          class="admin-button material-danger"
-          type="button"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="confirmRemove(item)"
         >
           <IconTrash />删除
-        </button>
+        </ElButton>
       </footer>
     </article>
     <LibraryDialog
@@ -142,53 +142,58 @@ useErrorToast(error)
       :busy="busy"
       @close="editor = null"
     >
-      <form novalidate :id="formId" class="material-source-form" @submit.prevent="save">
-        <label
-          >来源名称<input v-model="editor.draft.name" maxlength="120" required autofocus
-        /></label>
-        <label
-          >JSON 订阅地址<input
-            v-model="editor.draft.url"
+      <StudioForm
+        ref="form"
+        :model="editor.draft"
+        :rules="rules"
+        :disabled="busy"
+        v-if="editor"
+        novalidate
+        :id="formId"
+        class="material-source-form"
+        @submit="submit"
+      >
+        <ElFormItem label="来源名称" prop="name"
+          ><ElInput v-model="editor.draft.name" maxlength="120" autofocus
+        /></ElFormItem>
+        <ElFormItem label="JSON 订阅地址" prop="url"
+          ><ElInput
+            v-model="editor!.draft.url"
             type="url"
             pattern="https://.*"
             maxlength="2000"
             placeholder="https://example.com/prompts.json"
             required
-        /></label>
-        <label
-          >来源主页<input
-            v-model="editor.draft.homepage"
+        /></ElFormItem>
+        <ElFormItem label="来源主页" prop="homepage"
+          ><ElInput
+            v-model="editor!.draft.homepage"
             type="url"
             pattern="https://.*"
             maxlength="2000"
             placeholder="https://example.com"
-        /></label>
-        <label :for="`${formId}-interval`">同步周期</label>
-        <StudioSelect
-          :id="`${formId}-interval`"
-          v-model="editor.draft.sync_interval_hours"
-          label="同步周期"
-          :options="[
-            { value: 0, label: '仅手动' },
-            { value: 1, label: '每小时' },
-            { value: 6, label: '每 6 小时' },
-            { value: 24, label: '每天' },
-            { value: 168, label: '每周' },
-          ]"
-        />
-        <StudioToggle v-model="editor.draft.enabled" :disabled="busy">启用来源</StudioToggle>
-      </form>
+        /></ElFormItem>
+        <ElFormItem label="同步周期" prop="sync_interval_hours">
+          <StudioSelect
+            :id="`${formId}-interval`"
+            v-model="editor!.draft.sync_interval_hours"
+            label="同步周期"
+            :options="[
+              { value: 0, label: '仅手动' },
+              { value: 1, label: '每小时' },
+              { value: 6, label: '每 6 小时' },
+              { value: 24, label: '每天' },
+              { value: 168, label: '每周' },
+            ]"
+          />
+        </ElFormItem>
+        <StudioToggle v-model="editor!.draft.enabled" :disabled="busy">启用来源</StudioToggle>
+      </StudioForm>
       <template #footer
-        ><button class="admin-button" :disabled="busy" type="button" @click="editor = null">
-          取消</button
-        ><button
-          class="admin-button admin-button-primary"
-          :disabled="busy"
-          :form="formId"
-          type="submit"
-        >
+        ><ElButton :disabled="busy" @click="editor = null"> 取消</ElButton>
+        <ElButton type="primary" :loading="busy" :form="formId" native-type="submit">
           {{ busy ? '保存中…' : '保存来源' }}
-        </button></template
+        </ElButton></template
       >
     </LibraryDialog>
     <DeleteConfirmation
@@ -296,7 +301,7 @@ useErrorToast(error)
   font-size: 14px;
   font-weight: 500;
 }
-.material-source-form input {
+.material-source-form input:not(.el-input__inner) {
   width: 100%;
   min-width: 0;
   padding: 11px 12px;

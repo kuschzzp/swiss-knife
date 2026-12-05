@@ -173,19 +173,33 @@ useErrorToast(notice)
     <div class="prompt-editor-heading">
       <label :for="editorId" :class="{ 'sr-only': compact }">{{ label }}</label>
       <div class="prompt-editor-tools">
-        <button
+        <ElButton
+          link
           v-if="compact"
-          class="text-button"
-          type="button"
+          class="studio-action text-button"
           :aria-expanded="toolbarOpen"
           :aria-controls="`${editorId}-toolbar`"
           @click="toolbarOpen = !toolbarOpen"
         >
           格式与预览
-        </button>
+        </ElButton>
         <slot name="heading-extra"></slot>
       </div>
       <span class="prompt-editor-count">{{ modelValue.length }} / {{ maxLength }}</span>
+      <ElButton
+        v-if="compact"
+        link
+        class="studio-action icon-button prompt-editor-expand"
+        :aria-expanded="expanded"
+        :aria-label="expanded ? '收起提示词编辑区' : '展开提示词编辑区'"
+        :title="expanded ? '收起编辑区' : '展开编辑区'"
+        @click="expanded = !expanded"
+      >
+        <component
+          :is="expanded ? IconArrowsDiagonalMinimize : IconArrowsDiagonal"
+          aria-hidden="true"
+        />
+      </ElButton>
     </div>
     <div class="prompt-editor-frame">
       <div
@@ -193,19 +207,21 @@ useErrorToast(notice)
         :id="`${editorId}-toolbar`"
         class="prompt-editor-toolbar"
       >
-        <div class="prompt-editor-tabs" role="group" aria-label="提示词编辑模式">
-          <button type="button" :aria-pressed="mode === 'write'" @click="mode = 'write'">
-            编写
-          </button>
-          <button type="button" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">
-            预览
-          </button>
-        </div>
+        <ElSegmented
+          v-model="mode"
+          size="small"
+          :options="[
+            { label: '编写', value: 'write' },
+            { label: '预览', value: 'preview' },
+          ]"
+          aria-label="提示词编辑模式"
+        />
         <span class="prompt-editor-format" role="group" aria-label="Markdown 格式">
-          <button
+          <ElButton
+            text
+            size="small"
             v-for="tool in tools"
             :key="tool.name"
-            type="button"
             :aria-label="tool.name"
             :title="tool.name"
             :disabled="disabled || mode !== 'write'"
@@ -213,11 +229,12 @@ useErrorToast(notice)
             @click="format(tool)"
           >
             <component :is="tool.icon" aria-hidden="true" />
-          </button>
+          </ElButton>
         </span>
-        <button
-          class="prompt-editor-expand"
-          type="button"
+        <ElButton
+          v-if="!compact"
+          link
+          class="studio-action prompt-editor-expand"
           :aria-expanded="expanded"
           :aria-label="expanded ? '收起提示词编辑区' : '展开提示词编辑区'"
           @click="expanded = !expanded"
@@ -226,8 +243,9 @@ useErrorToast(notice)
             :is="expanded ? IconArrowsDiagonalMinimize : IconArrowsDiagonal"
             aria-hidden="true"
           />
-        </button>
+        </ElButton>
       </div>
+      <!-- 保留文本域原语，以维护格式工具的原生选区和光标恢复。 -->
       <textarea
         v-show="mode === 'write'"
         :id="editorId"
@@ -284,6 +302,9 @@ useErrorToast(notice)
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fff;
+}
+.prompt-editor-frame:focus-within {
+  border-color: var(--accent);
 }
 .prompt-editor-toolbar {
   display: flex;
@@ -367,6 +388,9 @@ useErrorToast(notice)
 .prompt-editor textarea::placeholder {
   color: #a1a1aa;
 }
+.prompt-editor textarea:focus-visible {
+  outline: none;
+}
 .prompt-editor-preview {
   min-height: var(--editor-height);
   max-height: 620px;
@@ -388,7 +412,21 @@ useErrorToast(notice)
 }
 .prompt-editor-compact .prompt-editor-heading {
   margin-bottom: 0;
-  padding: 14px 22px 0;
+  gap: 12px;
+  padding: 10px 18px 0;
+}
+.prompt-editor-compact .prompt-editor-tools {
+  margin-right: auto;
+}
+.prompt-editor-compact .prompt-editor-count {
+  white-space: nowrap;
+}
+.prompt-editor-compact .prompt-editor-heading .prompt-editor-expand {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  flex-basis: 28px;
+  color: var(--muted);
 }
 .prompt-editor-compact .prompt-editor-heading .text-button {
   color: var(--muted);
@@ -405,7 +443,7 @@ useErrorToast(notice)
   border-top: 1px solid var(--line);
 }
 .prompt-editor-compact textarea {
-  padding: 16px 22px 10px;
+  padding: 12px 22px 18px;
   font-size: 16px;
   line-height: 1.85;
 }
@@ -416,6 +454,17 @@ useErrorToast(notice)
   margin: 8px 22px;
 }
 @media (max-width: 520px) {
+  .prompt-editor-compact .prompt-editor-heading {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .prompt-editor-compact .prompt-editor-tools {
+    gap: 10px;
+  }
+  .prompt-editor-compact textarea,
+  .prompt-editor-compact .prompt-editor-preview {
+    padding-inline: 16px;
+  }
   .prompt-editor-toolbar {
     gap: 3px;
   }

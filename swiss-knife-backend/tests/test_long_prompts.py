@@ -17,7 +17,7 @@ def test_source_length_prompt_is_stored_without_truncation_and_limit_is_enforced
         assert db.get(Job, UUID(created["id"])).prompt == prompt
     response = client.post(
         "/api/jobs/",
-        data={**fields, "request_id": str(uuid4()), "prompt": "长" * 20001},
+        data={**fields, "request_id": str(uuid4()), "prompt": "长" * 32001},
         headers=csrf(client),
     )
     assert response.status_code == 422

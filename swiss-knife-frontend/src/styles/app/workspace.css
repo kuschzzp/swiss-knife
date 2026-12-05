@@ -12,7 +12,10 @@
   min-height: calc(100dvh - var(--header-height) - 132px);
 }
 .workspace-split .creation-center {
+  width: 100%;
   max-width: none;
+  min-width: 0;
+  margin-inline: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -65,11 +68,30 @@
   margin-inline: auto;
 }
 .prompt-composer {
+  container: composer / inline-size;
   min-width: 0;
   border: 1px solid #dce1e3;
   border-radius: 18px;
   background: #fff;
   box-shadow: 0 8px 32px #11171905;
+}
+.prompt-composer > .el-form-item,
+.prompt-composer > .el-form-item > .el-form-item__content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+.prompt-composer .prompt-editor {
+  width: 100%;
+}
+.prompt-composer:has(.prompt-editor textarea:focus) {
+  border-color: var(--accent);
+}
+.prompt-composer:has(.el-form-item.is-error) {
+  border-color: var(--danger);
 }
 .prompt-composer.drag-active {
   outline: 2px dashed var(--accent);
@@ -93,48 +115,65 @@
 .reference-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 20px 18px;
+  gap: 2px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
 }
 .composer-attachment {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 10px;
-  min-height: 38px;
-  border: 1px solid var(--line);
+  padding: 7px 8px;
+  min-height: 40px;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: #606d72;
+  background: transparent;
+  color: var(--muted);
   font-size: 13px;
 }
 .composer-attachment:hover:not(:disabled) {
   color: var(--ink);
   background: var(--panel);
-  border-color: #bdc9cd;
 }
 .composer-attachment svg {
   width: 15px;
   height: 15px;
 }
 .reference-count {
+  display: grid;
+  gap: 2px;
+  flex: none;
   color: var(--muted);
   font-size: 11px;
-  margin-left: auto;
+  text-align: center;
+}
+.reference-count strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.composer-references {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px 10px;
 }
 .reference-list {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   gap: 8px;
-  padding: 8px 20px;
+  padding: 4px 3px;
 }
 .reference-chip {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  width: min(230px, 100%);
+  flex: 0 0 174px;
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -183,20 +222,19 @@
   font-size: 13px;
 }
 .composer-footer {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
-  border-top: 1px solid #edf0f1;
-  background: #fdfefe;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--white);
   border-radius: 0 0 18px 18px;
 }
 .composer-settings {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 .model-trigger,
@@ -214,10 +252,16 @@
   font-size: 13px;
 }
 .model-trigger {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 220px;
   font-weight: 550;
 }
-.model-trigger span {
+.model-trigger > span {
+  min-width: 0;
+  max-width: 100%;
+}
+.model-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -226,10 +270,21 @@
 .settings-compact svg {
   width: 15px;
   height: 15px;
+  flex: none;
 }
 .settings-compact {
-  color: #657177;
+  flex: none;
+  color: var(--muted);
   background: transparent;
+}
+.settings-summary {
+  display: none;
+}
+.recipe-save-trigger {
+  flex: none;
+  width: 36px;
+  padding-inline: 8px;
+  color: var(--muted);
 }
 .model-trigger:hover:not(:disabled),
 .settings-compact:hover:not(:disabled) {
@@ -237,7 +292,7 @@
 }
 .generate-button {
   flex: none;
-  min-width: 156px;
+  min-width: 132px;
   min-height: 44px;
   border-radius: 10px;
   font-size: 14px;
@@ -262,7 +317,7 @@
   min-width: 0;
   padding: 20px;
 }
-.result-image {
+.result-image.el-button {
   position: relative;
   display: block;
   width: 100%;
@@ -359,7 +414,7 @@
   gap: 8px;
   margin-top: 16px;
 }
-.image-strip button {
+.image-strip .el-button {
   width: 64px;
   height: 52px;
   padding: 3px;
@@ -367,7 +422,7 @@
   border-radius: 7px;
   background: #fff;
 }
-.image-strip button[aria-pressed='true'] {
+.image-strip .el-button[aria-pressed='true'] {
   border: 2px solid var(--accent);
   padding: 2px;
 }
@@ -406,10 +461,47 @@
   font-size: 14px;
   line-height: 1.8;
 }
-@media (max-width: 1250px) {
-  .settings-compact span {
-    display: none;
+/* 根据创作卡片宽度收缩，结果双栏也使用同一套布局。 */
+@container composer (min-width: 1020px) {
+  .settings-summary {
+    display: inline;
   }
+}
+@container composer (max-width: 660px) {
+  .composer-footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 8px 10px;
+  }
+  .reference-actions {
+    padding-right: 0;
+    border-right: 0;
+  }
+  .composer-settings {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .composer-attachment {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .model-trigger {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .settings-compact,
+  .recipe-save-trigger {
+    width: 32px;
+    padding-inline: 6px;
+  }
+  .generate-button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-width: 100px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 1250px) {
   .starter-grid {
     gap: 12px;
   }
@@ -446,35 +538,9 @@
   .workspace {
     padding-top: 24px;
   }
-  .reference-actions {
-    gap: 6px;
-    padding-inline: 14px;
-  }
-  .composer-attachment {
-    padding-inline: 8px;
-    font-size: 11px;
-  }
-  .reference-list {
-    padding-inline: 14px;
-  }
-  .composer-footer {
-    gap: 10px;
-    padding: 12px;
-    flex-wrap: wrap;
-  }
-  .composer-settings {
-    flex: 1;
-  }
-  .model-trigger {
-    max-width: 158px;
-    font-size: 11px;
-  }
-  .generate-button {
-    min-width: 110px;
-  }
-  .recipe-save-trigger {
-    flex-basis: 30px;
-    width: 30px;
+  .composer-references {
+    gap: 8px;
+    padding-inline: 12px;
   }
   .starter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

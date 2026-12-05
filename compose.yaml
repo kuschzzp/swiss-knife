@@ -26,6 +26,7 @@ x-app: &app
     # 两个进程读取同一超时策略，避免 Web 回收时限与 Worker 请求预算不一致。
     STUDIO_GENERATION_TIMEOUT_SECONDS: ${STUDIO_GENERATION_TIMEOUT_SECONDS:-600}
     STUDIO_QUEUE_TIMEOUT_SECONDS: ${STUDIO_QUEUE_TIMEOUT_SECONDS:-600}
+    STUDIO_WORKER_CONCURRENCY: ${STUDIO_WORKER_CONCURRENCY:-5}
   volumes:
     # 两个后端进程挂载相同媒体卷；容器重建不会删除生成图和私人素材。
     - media:/app/media
@@ -67,8 +68,8 @@ services:
       web:
         condition: service_healthy
     command: ["python", "run_worker.py"]
-    # 停止时给正在执行的生图请求留出完成与落盘时间。
-    stop_grace_period: 3m
+    # 停止时允许在途任务用完执行预算，再留 30 秒用于落盘和结算。
+    stop_grace_period: "${STUDIO_GENERATION_TIMEOUT_SECONDS:-600}s30s"
 
   gateway:
     build:

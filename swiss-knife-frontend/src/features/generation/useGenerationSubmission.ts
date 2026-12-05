@@ -10,7 +10,12 @@ import type { Job } from '../../domain/types.ts'
 import { available } from '../../domain/generation.ts'
 import type { StudioContext } from '../../studio.ts'
 import { createSubmissionTracker } from './submission.ts'
-import { referencePrompt, validateReferences, validateReferencePrompt } from './references.ts'
+import {
+  referencePrompt,
+  validateMaskMarkup,
+  validateReferences,
+  validateReferencePrompt,
+} from './references.ts'
 
 export function useGenerationSubmission(
   studio: StudioContext,
@@ -34,12 +39,16 @@ export function useGenerationSubmission(
 
   /** 客户端校验只提供即时反馈；权限、配额与能力仍由服务端再次校验。 */
   function validate(): string {
-    if (!referencePrompt(draft.prompt, draft.references)) return '请输入图片提示词。'
+    if (!referencePrompt(draft.prompt)) return '请输入图片提示词。'
     if (!selectedModel.value || !draft.size) return '请选择可用的模型和尺寸。'
     const referenceProblem = validateReferences(draft.references)
     if (referenceProblem) return referenceProblem
+    const extraProblem = validateMaskMarkup(draft.mask, draft.markup)
+    if (extraProblem) return extraProblem
+    if ((draft.mask || draft.markup) && !draft.references.length)
+      return '使用遮罩图或标记图前请先添加参考图。'
     try {
-      validateReferencePrompt(draft.prompt, draft.references)
+      validateReferencePrompt(draft.prompt)
     } catch (cause) {
       return (cause as Error).message
     }
@@ -68,17 +77,26 @@ export function useGenerationSubmission(
     const sameOwner = () =>
       owner === session.value.user?.username && version === studio.identityVersion()
     const fields = {
-      prompt: referencePrompt(draft.prompt, draft.references),
+      prompt: referencePrompt(draft.prompt),
       model: draft.model,
       size: draft.size,
       count: String(draft.count),
       quality: draft.quality,
       background: draft.background,
+      output_format: draft.output_format,
+      moderation: draft.moderation,
+      ...(draft.output_compression !== null
+        ? { output_compression: String(draft.output_compression) }
+        : {}),
+      ...(draft.complexity ? { complexity: draft.complexity } : {}),
+      ...(draft.input_fidelity ? { input_fidelity: draft.input_fidelity } : {}),
     }
     const body = new FormData()
     for (const [name, value] of Object.entries(fields)) body.append(name, value)
     const files = draft.references.map((reference) => reference.file)
     for (const file of files) body.append('references', file)
+    if (draft.mask) body.append('mask', draft.mask)
+    if (draft.markup) body.append('markup', draft.markup)
     body.append(
       'request_id',
       submissions.requestIdFor({ ...fields, identity: `${owner}:${version}` }, files),

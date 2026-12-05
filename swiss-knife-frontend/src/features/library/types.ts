@@ -57,7 +57,7 @@ export interface LibraryPage {
     sources?: { name: string; count: number }[]
   }
 }
-export type AssetKind = 'person' | 'product' | 'scene' | 'style' | 'pose' | 'other'
+export type AssetKind = 'person' | 'product' | 'scene' | 'style' | 'other'
 /** 个人持久素材；url 指向需要本人会话的图片接口，不是公开静态地址。 */
 export interface LibraryAsset {
   id: string

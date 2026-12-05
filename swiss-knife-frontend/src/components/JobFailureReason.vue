@@ -19,9 +19,11 @@ async function copyReason() {
 </script>
 <template>
   <div class="job-failure-actions" role="group" aria-label="失败原因操作">
-    <button class="text-button" type="button" @click="toastError(message)">
-      <IconAlertCircle />查看失败原因</button
-    ><button class="text-button" type="button" @click="copyReason"><IconCopy />复制原因</button>
+    <ElButton link class="studio-action text-button" @click="toastError(message)">
+      <IconAlertCircle />查看失败原因</ElButton
+    ><ElButton link class="studio-action text-button" @click="copyReason"
+      ><IconCopy />复制原因</ElButton
+    >
   </div>
 </template>
 <style scoped>

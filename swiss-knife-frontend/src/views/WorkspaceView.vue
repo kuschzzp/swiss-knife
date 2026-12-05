@@ -14,7 +14,6 @@ import {
   IconArrowUpRight,
   IconLoader2,
   IconBookmark,
-  IconWalk,
   IconMaximize,
   IconPhoto,
   IconPhotoPlus,
@@ -23,7 +22,7 @@ import {
   IconSparkles,
   IconX,
 } from '@tabler/icons-vue'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isInitialLoad } from '../router'
 import { useRecommendations } from '../features/library/useRecommendations'
@@ -31,7 +30,8 @@ import type { LibraryItem } from '../features/library/types'
 import CatalogCard from '../features/library/components/CatalogCard.vue'
 import TemplateDetail from '../features/library/components/TemplateDetail.vue'
 import TemplateDetailActions from '../features/library/components/TemplateDetailActions.vue'
-import { formatDate, formatSize, pending } from '../api'
+import { formatSize, pending } from '../api'
+import { usageSummary } from '../domain/usage'
 import { useWorkspace } from '../features/generation/useWorkspace'
 import CreationHeading from '../features/generation/CreationHeading.vue'
 import JobStatus from '../components/JobStatus.vue'
@@ -43,7 +43,9 @@ import LibraryPicker from '../features/library/LibraryPicker.vue'
 import LibraryDialog from '../features/library/components/LibraryDialog.vue'
 import SaveRecipeDialog from '../features/generation/SaveRecipeDialog.vue'
 import ImageEditConfirm from '../features/generation/ImageEditConfirm.vue'
-const PosePicker = defineAsyncComponent(() => import('../features/poses/PosePicker.vue'))
+import { fieldRule, textError } from '../shared/form'
+import type { StudioFormHandle } from '../shared/form'
+import { MAX_PROMPT_LENGTH } from '../domain/prompt'
 const route = useRoute()
 const router = useRouter()
 // 浏览器刷新或直接打开带任务 id 的地址时回到创作初始状态；站内导航（提交后展示
@@ -60,18 +62,15 @@ const {
   libraryFailed,
   libraryOpen,
   libraryInitialTab,
-  poseOpen,
   recipeOpen,
   recipeJob,
   selectionBusy,
   pendingSelection,
   openLibrary,
-  openPose,
   openRecipe,
   savedRecipe,
   inspiration,
   chooseSaved,
-  poseSelected,
   session,
   ready,
   models,
@@ -113,6 +112,19 @@ const {
 } = useWorkspace()
 
 const recommendations = useRecommendations()
+const creationForm = ref<StudioFormHandle>()
+const creationRules = {
+  prompt: fieldRule((value) => textError(value, '提示词', MAX_PROMPT_LENGTH)),
+}
+async function submitCreation() {
+  if (busy.value) return
+  if (!session.value.user) {
+    requireAccount()
+    return
+  }
+  if (!(await creationForm.value?.validate())) return
+  await submit()
+}
 /** 提交生图、生成成功/失败或查看历史任务时切换为左右双栏：表单居左，结果面板居右。 */
 const hasStage = computed(() => Boolean(selectedId.value || job.value || detailLoading.value))
 // 大图加载期间显示明确的加载态，避免结果区出现无指示的空白块。
@@ -176,57 +188,66 @@ useErrorToast(() => {
           busy ||
           settingsOpen ||
           libraryOpen ||
-          poseOpen ||
           recipeOpen ||
           !!selectedInspiration
         "
         :editing="editing"
       />
-      <form
+      <StudioForm
+        ref="creationForm"
+        :model="draft"
+        :rules="creationRules"
         novalidate
         class="prompt-composer"
         :class="{ 'drag-active': dragActive }"
         aria-label="图片创作表单"
         @focusin="composerFocused = true"
         @focusout="composerFocusOut"
-        @submit.prevent="submit"
+        @submit="submitCreation"
         @dragover="dragReference"
         @dragleave.self="dragActive = false"
         @drop="dropReference"
       >
         <div v-if="editing" class="image-edit-notice" role="status">
           <span>正在编辑原图，描述你希望修改的部分。</span
-          ><button type="button" class="text-button" :disabled="busy" @click="leaveImageEdit">
+          ><ElButton
+            link
+            class="studio-action text-button"
+            :disabled="busy"
+            @click="leaveImageEdit"
+          >
             退出编辑
-          </button>
+          </ElButton>
         </div>
 
-        <PromptEditor
-          id="generation-prompt"
-          :ref="setPromptEditor"
-          v-model="draft.prompt"
-          :label="editing ? '修改要求' : '提示词'"
-          :placeholder="
-            editing
-              ? '保留你喜欢的部分，描述希望调整的细节…'
-              : '描述你想创作的画面。主体、场景、光线，或一个小小的想法…'
-          "
-          :disabled="busy"
-          :min-height="130"
-          compact
+        <ElFormItem prop="prompt"
+          ><PromptEditor
+            id="generation-prompt"
+            :ref="setPromptEditor"
+            v-model="draft.prompt"
+            :label="editing ? '修改要求' : '提示词'"
+            :placeholder="
+              editing
+                ? '保留你喜欢的部分，描述希望调整的细节…'
+                : '描述你想创作的画面。主体、场景、光线，或一个小小的想法…'
+            "
+            :disabled="busy"
+            :min-height="220"
+            compact
+          >
+            <template #heading-extra>
+              <ElButton
+                link
+                class="studio-action text-button"
+                aria-label="清空提示词并收起生成结果"
+                :disabled="busy || (!draft.prompt && !selectedId)"
+                @click="clearCreation"
+              >
+                清空
+              </ElButton>
+            </template>
+          </PromptEditor></ElFormItem
         >
-          <template #heading-extra>
-            <button
-              class="text-button"
-              type="button"
-              aria-label="清空提示词并收起生成结果"
-              :disabled="busy || (!draft.prompt && !selectedId)"
-              @click="clearCreation"
-            >
-              清空
-            </button>
-          </template>
-        </PromptEditor>
         <input
           ref="referenceInput"
           class="file-input"
@@ -236,79 +257,79 @@ useErrorToast(() => {
           aria-label="添加参考图"
           @change="referenceChanged"
         />
-        <div
-          v-if="referencePreviews.length"
-          class="reference-list"
-          role="list"
-          aria-label="已选参考图，按编号提交"
-        >
-          <div
-            v-for="(reference, index) in referencePreviews"
-            :key="reference.id"
-            class="reference-chip"
-            role="listitem"
+        <div v-if="referencePreviews.length" class="composer-references">
+          <span class="reference-count"
+            >参考图<strong
+              >{{ draft.references.length }} / {{ currentReferenceLimit }}</strong
+            ></span
           >
-            <img :src="reference.url" :alt="`参考图${index + 1}`" />
-            <span class="reference-copy" :title="reference.name"
-              ><strong
-                >图{{ index + 1
-                }}<small v-if="draft.editSource?.referenceId === reference.id">编辑原图</small
-                ><small v-else-if="reference.source === 'pose'">姿势</small></strong
-              ><span>{{ reference.name }}</span></span
+          <div class="reference-list" role="list" aria-label="已选参考图，按编号提交">
+            <div
+              v-for="(reference, index) in referencePreviews"
+              :key="reference.id"
+              class="reference-chip"
+              role="listitem"
             >
-            <button
-              class="icon-button"
-              type="button"
-              :disabled="busy"
-              :aria-label="`移除参考图${index + 1}`"
-              @click="removeReference(reference.id)"
-            >
-              <IconX />
-            </button>
+              <img :src="reference.url" :alt="`参考图${index + 1}`" />
+              <span class="reference-copy" :title="reference.name"
+                ><strong
+                  >图{{ index + 1
+                  }}<small v-if="draft.editSource?.referenceId === reference.id"
+                    >编辑原图</small
+                  ></strong
+                ><span>{{ reference.name }}</span></span
+              >
+              <ElButton
+                link
+                class="studio-action icon-button"
+                :disabled="busy"
+                :aria-label="`移除参考图${index + 1}`"
+                @click="removeReference(reference.id)"
+              >
+                <IconX />
+              </ElButton>
+            </div>
           </div>
-        </div>
-        <div class="reference-actions" role="group" aria-label="参考图来源">
-          <button
-            class="composer-attachment"
-            type="button"
-            :disabled="busy"
-            @click="referenceInput?.click()"
-          >
-            <IconPhotoPlus />上传参考图
-          </button>
-          <button
-            class="composer-attachment"
-            type="button"
-            :disabled="busy"
-            @click="openLibrary('assets')"
-          >
-            <IconPhoto />我的素材
-          </button>
-          <button class="composer-attachment" type="button" :disabled="busy" @click="openPose">
-            <IconWalk />姿势参考
-          </button>
-          <span v-if="referencePreviews.length" class="reference-count"
-            >{{ draft.references.length }} / {{ currentReferenceLimit }} 张</span
-          >
         </div>
 
         <div class="composer-footer">
+          <div class="reference-actions" role="group" aria-label="参考图来源">
+            <ElButton
+              text
+              class="composer-attachment"
+              aria-label="上传参考图"
+              title="上传参考图，也可直接拖入编辑区"
+              :disabled="busy"
+              @click="referenceInput?.click()"
+            >
+              <IconPhotoPlus aria-hidden="true" />参考图
+            </ElButton>
+            <ElButton
+              text
+              class="composer-attachment"
+              :disabled="busy"
+              @click="openLibrary('assets')"
+            >
+              <IconPhoto aria-hidden="true" />我的素材
+            </ElButton>
+          </div>
           <div class="composer-settings">
-            <button
+            <ElButton
+              text
               class="model-trigger"
-              type="button"
+              :title="selectedModel?.name || '选择模型'"
               :disabled="busy || !ready || modelsLoading || (!!session.user && !models.length)"
               aria-haspopup="dialog"
               :aria-expanded="settingsOpen"
               @click="openSettings"
             >
-              <IconLayersIntersect /><span>{{
+              <IconLayersIntersect aria-hidden="true" /><span class="model-name">{{
                 modelsLoading ? '读取模型…' : selectedModel?.name || '选择模型'
               }}</span>
-            </button>
-            <button
+            </ElButton>
+            <ElButton
+              text
               class="settings-compact"
-              type="button"
               :disabled="busy || !ready || modelsLoading || (!!session.user && !models.length)"
               aria-label="打开画图设置"
               :title="settingsSummary"
@@ -316,28 +337,29 @@ useErrorToast(() => {
               :aria-expanded="settingsOpen"
               @click="openSettings"
             >
-              <IconAdjustmentsHorizontal /><span>{{ settingsSummary }}</span>
-            </button>
-            <button
-              class="icon-button recipe-save-trigger"
-              type="button"
+              <IconAdjustmentsHorizontal aria-hidden="true" /><span class="settings-summary">{{
+                settingsSummary
+              }}</span>
+            </ElButton>
+            <ElButton
+              text
+              class="recipe-save-trigger"
               aria-label="保存当前配方"
               title="保存提示词、画图设置和参考图"
               :disabled="busy || !draft.prompt.trim()"
               @click="openRecipe(null)"
             >
               <IconBookmark />
-            </button>
+            </ElButton>
           </div>
-          <button
-            class="button primary generate-button"
-            type="submit"
+          <ElButton
+            type="primary"
+            native-type="submit"
+            class="generate-button"
+            :loading="busy"
             :disabled="busy || !ready || (session.user !== null && !models.length)"
           >
-            <IconLoader2 v-if="busy" class="spinner" aria-hidden="true" /><IconSparkles
-              v-else
-              aria-hidden="true"
-            />{{
+            <IconSparkles v-if="!busy" aria-hidden="true" />{{
               editBusy
                 ? '读取原图…'
                 : busy
@@ -346,12 +368,12 @@ useErrorToast(() => {
                     ? `生成 ${draft.count} 张`
                     : '登录后生成'
             }}
-          </button>
+          </ElButton>
         </div>
-        <button v-if="modelsError" class="text-button" type="button" @click="loadModels">
+        <ElButton link v-if="modelsError" class="studio-action text-button" @click="loadModels">
           重新读取模型
-        </button>
-      </form>
+        </ElButton>
+      </StudioForm>
       <p class="composer-hint">支持拖入参考图 · 图片与记录保留 7 天，请及时下载</p>
     </div>
     <section
@@ -365,20 +387,20 @@ useErrorToast(() => {
           <h2 id="result-title"><IconPhoto aria-hidden="true" /> 生成结果</h2>
           <JobStatus v-if="job" :status="job.status" aria-live="polite" />
         </div>
-        <button v-if="job" class="text-button" type="button" @click="openRecipe(job)">
+        <ElButton link v-if="job" class="studio-action text-button" @click="openRecipe(job)">
           <IconBookmark />保存这次配方
-        </button>
-        <button
+        </ElButton>
+        <ElButton
+          link
           v-if="image"
-          class="icon-button boxed"
-          type="button"
+          class="studio-action icon-button boxed"
           aria-label="编辑图片"
           title="编辑图片"
           :disabled="busy"
           @click="editImage(image)"
         >
           <IconEdit />
-        </button>
+        </ElButton>
         <a
           v-if="image"
           class="icon-button boxed"
@@ -391,11 +413,11 @@ useErrorToast(() => {
       </div>
 
       <div class="stage-body">
-        <button
+        <ElButton
+          link
           v-if="image"
           :key="image.id"
-          type="button"
-          class="result-image reveal-result"
+          class="studio-action result-image reveal-result"
           :class="{ 'image-pending': imageLoading }"
           aria-label="放大预览生成图片"
           @click="preview = image"
@@ -406,7 +428,7 @@ useErrorToast(() => {
             <span>正在加载图片…</span>
           </span>
           <span v-else class="zoom-indicator"><IconMaximize aria-hidden="true" /></span>
-        </button>
+        </ElButton>
         <div v-else class="stage-state" :class="{ 'stage-ready': !selectedId }" aria-live="polite">
           <template v-if="detailLoading || (job && pending(job))">
             <IconLoader2 class="spinner state-icon" aria-hidden="true" />
@@ -423,37 +445,29 @@ useErrorToast(() => {
           <template v-else-if="job?.status === 'failed' || job?.status === 'uncertain'">
             <IconAlertCircle class="state-icon" aria-hidden="true" />
             <JobFailureReason :error="job.error" />
-            <button
-              class="button primary"
-              type="button"
+            <ElButton
+              type="primary"
               :disabled="busy || !ready || modelsLoading"
               @click="regenerate"
             >
               <IconRefresh aria-hidden="true" />重新生成
-            </button>
+            </ElButton>
           </template>
           <template v-else>
             <IconPhoto class="state-icon" aria-hidden="true" />
 
-            <button
-              v-if="!session.user"
-              class="button outline"
-              type="button"
-              @click="requireAccount"
-            >
-              登录后查看
-            </button>
+            <ElButton v-if="!session.user" @click="requireAccount"> 登录后查看 </ElButton>
           </template>
         </div>
 
         <div v-if="job" class="result-meta">
           <span
-            >{{ formatDate(job.created_at) }} · {{ job.model_name }} ·
+            ><StudioTime :value="job.created_at" /> · {{ job.model_name }} ·
             {{ formatSize(job.size) }}</span
           >
-          <button class="text-button" type="button" @click="usePrompt(job.prompt)">
+          <ElButton link class="studio-action text-button" @click="usePrompt(job.prompt)">
             <IconCopy /> 复用提示词
-          </button>
+          </ElButton>
         </div>
         <div v-if="job" class="result-facts">
           <span>{{ job.has_reference ? `${job.reference_count || 1} 张参考图` : '文生图' }}</span>
@@ -462,24 +476,26 @@ useErrorToast(() => {
             backgroundLabels[job.background]
           }}</span>
           <span v-if="job.quality && job.quality !== 'auto'">{{ qualityLabels[job.quality] }}</span>
+          <span v-if="usageSummary(job.usage)">{{ usageSummary(job.usage) }}</span>
           <span v-if="job.duration_seconds != null">{{ Math.round(job.duration_seconds) }} 秒</span>
-          <span v-if="job.expires_at">保留至 {{ formatDate(job.expires_at) }}</span>
+          <span v-if="job.expires_at">保留至 <StudioTime :value="job.expires_at" /></span>
         </div>
         <div
           v-if="job && job.images.length > 1"
           class="image-strip"
           aria-label="本次生成的全部图片"
         >
-          <button
+          <ElButton
+            link
+            class="studio-action"
             v-for="(result, index) in job.images"
             :key="result.id"
-            type="button"
             :aria-pressed="index === selectedIndex"
             :aria-label="`查看第 ${index + 1} 张图片`"
             @click="selectedIndex = index"
           >
             <img :src="result.url" alt="" loading="lazy" />
-          </button>
+          </ElButton>
         </div>
       </div>
     </section>
@@ -488,16 +504,16 @@ useErrorToast(() => {
       <header class="starter-heading">
         <h2 id="starter-title">从灵感开始</h2>
         <div class="button-row">
-          <button
-            class="text-button"
-            type="button"
+          <ElButton
+            link
+            class="studio-action text-button"
             :disabled="recommendations.loading.value"
             @click="recommendations.load"
           >
-            <IconRefresh />换一组</button
-          ><button class="text-button" type="button" @click="openLibrary('discover')">
+            <IconRefresh />换一组</ElButton
+          ><ElButton link class="studio-action text-button" @click="openLibrary('discover')">
             探索素材库 <IconArrowUpRight />
-          </button>
+          </ElButton>
         </div>
       </header>
       <div v-if="recommendations.items.value.length" class="starter-grid">
@@ -547,13 +563,6 @@ useErrorToast(() => {
       @apply-recipe="chooseSaved($event)"
       @failed="libraryFailed"
     />
-    <PosePicker
-      v-if="poseOpen && session.user"
-      :has-reference="!!draft.reference"
-      :external-error="error"
-      @close="poseOpen = false"
-      @select="poseSelected"
-    />
     <SaveRecipeDialog
       v-if="recipeOpen && session.user"
       :job="recipeJob"
@@ -569,21 +578,14 @@ useErrorToast(() => {
         <p>将替换当前提示词、设置和参考图。</p>
       </div>
       <template #footer>
-        <button
-          class="button secondary"
-          type="button"
-          :disabled="selectionBusy"
-          @click="pendingSelection = null"
-        >
-          取消</button
-        ><button
-          class="button primary"
-          type="button"
+        <ElButton :disabled="selectionBusy" @click="pendingSelection = null"> 取消</ElButton
+        ><ElButton
+          type="primary"
           :disabled="selectionBusy"
           @click="chooseSaved(pendingSelection!, true)"
         >
           {{ selectionBusy ? '正在读取…' : '确认替换' }}
-        </button>
+        </ElButton>
       </template></LibraryDialog
     >
     <DrawingSettings
@@ -594,7 +596,14 @@ useErrorToast(() => {
         count: draft.count,
         quality: draft.quality,
         background: draft.background,
+        output_format: draft.output_format,
+        output_compression: draft.output_compression,
+        complexity: draft.complexity,
+        moderation: draft.moderation,
+        input_fidelity: draft.input_fidelity,
       }"
+      :mask="draft.mask"
+      :markup="draft.markup"
       :models="models"
       :remaining="session.quota?.remaining ?? null"
       :has-reference="!!draft.reference"

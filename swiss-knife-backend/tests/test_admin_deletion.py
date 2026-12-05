@@ -167,3 +167,95 @@ def test_configuration_deletion_requires_superuser_and_csrf(client):
     assert register_member(client, "ordinary-member").status_code == 201
     for kind, record_id in [("channels", channel["id"]), ("models", model["id"])]:
         assert delete(client, kind, record_id).status_code == 403
+
+
+def test_bulk_save_commits_model_deletions_with_edits_and_keeps_history(client):
+    login_admin(client)
+    channel = create_channel(client)
+    removed = create_model(client, channel["id"], "removed", is_default=True)
+    kept = create_model(client, channel["id"], "kept")
+    task, _ = submit(client, removed["id"])
+    with client.app.state.session_factory.begin() as db:
+        job = db.get(Job, UUID(task["id"]))
+        job.status, job.finished_at = "failed", utc_now()
+    edited = {**model_payload(channel["id"], "kept", is_default=True), "name": "更新名称"}
+    edited.pop("channel_id")
+    endpoint = f"{ADMIN_API}/channels/{channel['id']}/models/"
+    body = {"models": [edited], "deleted_model_ids": [removed["id"]]}
+    # 重复提交同一批数据允许重试，不重建已删除配置或改变保留模型的编号。
+    for _ in range(2):
+        response = client.put(endpoint, headers=csrf(client), json=body)
+        assert response.status_code == 200, response.text
+        assert [row["id"] for row in response.json()["models"]] == [kept["id"]]
+        assert response.json()["models"][0]["name"] == "更新名称"
+        assert response.json()["models"][0]["is_default"]
+    with client.app.state.session_factory() as db:
+        assert db.get(ImageModel, removed["id"]) is None
+        history = db.get(Job, UUID(task["id"]))
+        assert history.model_id == removed["id"]
+        assert history.model_name == removed["name"]
+    assert client.get(f"/api/jobs/{task['id']}/").status_code == 200
+
+
+@pytest.mark.parametrize("state", ["queued", "running"])
+def test_bulk_model_delete_conflict_leaves_all_model_changes_unsaved(client, state):
+    login_admin(client)
+    channel = create_channel(client)
+    active = create_model(client, channel["id"], "active", is_default=True)
+    unused = create_model(client, channel["id"], "unused")
+    kept = create_model(client, channel["id"], "kept")
+    task, _ = submit(client, active["id"])
+    with client.app.state.session_factory.begin() as db:
+        db.get(Job, UUID(task["id"])).status = state
+    before = client.get(f"{ADMIN_API}/models/").json()
+    edited = {**model_payload(channel["id"], "kept", is_default=True), "name": "不得部分保存"}
+    edited.pop("channel_id")
+    response = client.put(
+        f"{ADMIN_API}/channels/{channel['id']}/models/",
+        headers=csrf(client),
+        json={"models": [edited], "deleted_model_ids": [unused["id"], active["id"]]},
+    )
+    assert response.status_code == 409 and "任务" in response.json()["error"]
+    assert client.get(f"{ADMIN_API}/models/").json() == before
+    assert next(row for row in before if row["id"] == kept["id"])["name"] == "kept"
+
+
+def test_bulk_model_deletion_rejects_other_channels_and_conflicting_edits(client):
+    login_admin(client)
+    channel = create_channel(client)
+    model = create_model(client, channel["id"])
+    other = client.post(
+        f"{ADMIN_API}/channels/",
+        headers=csrf(client),
+        json={**CHANNEL_DATA, "name": "其他渠道", "api_key": "other-private-key"},
+    ).json()
+    foreign = create_model(client, other["id"])
+    endpoint = f"{ADMIN_API}/channels/{channel['id']}/models/"
+    before = client.get(f"{ADMIN_API}/models/").json()
+    assert (
+        client.put(
+            endpoint,
+            headers=csrf(client),
+            json={"models": [], "deleted_model_ids": [foreign["id"]]},
+        ).status_code
+        == 422
+    )
+    settings = {key: value for key, value in model.items() if key not in {"id", "channel_id"}}
+    assert (
+        client.put(
+            endpoint,
+            headers=csrf(client),
+            json={"models": [settings], "deleted_model_ids": [model["id"]]},
+        ).status_code
+        == 422
+    )
+    for invalid in [[model["id"], model["id"]], [0], [-1], [2147483648]]:
+        assert (
+            client.put(
+                endpoint,
+                headers=csrf(client),
+                json={"models": [], "deleted_model_ids": invalid},
+            ).status_code
+            == 422
+        )
+    assert client.get(f"{ADMIN_API}/models/").json() == before

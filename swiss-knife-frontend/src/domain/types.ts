@@ -15,8 +15,12 @@ export interface Session {
   quota: { limit: number | null; remaining: number | null } | null
 }
 
-export type ImageQuality = 'auto' | 'low' | 'medium' | 'high'
+export type ImageQuality = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type ImageBackground = 'auto' | 'opaque' | 'transparent'
+export type ImageOutputFormat = 'png' | 'webp' | 'jpeg'
+export type ImageComplexity = 'low' | 'medium' | 'high'
+export type ImageModeration = 'auto' | 'low'
+export type ImageInputFidelity = 'high' | 'low'
 
 /** 可保存、校验和重新套用的一份完整生成参数；model是本站模型标识。 */
 export interface DrawingOptions {
@@ -25,6 +29,11 @@ export interface DrawingOptions {
   count: number
   quality: ImageQuality
   background: ImageBackground
+  output_format: ImageOutputFormat
+  output_compression: number | null
+  complexity: ImageComplexity | null
+  moderation: ImageModeration
+  input_fidelity: ImageInputFidelity | null
 }
 
 /** 一个渠道独立提供的能力组合，多个variant的属性不能交叉组合使用。 */
@@ -35,6 +44,14 @@ export interface ModelVariant {
   max_references?: number
   quality_options: Exclude<ImageQuality, 'auto'>[]
   background_options: Exclude<ImageBackground, 'auto'>[]
+  output_formats?: ImageOutputFormat[]
+  supports_output_compression?: boolean
+  complexity_options?: ImageComplexity[]
+  moderation_options?: ImageModeration[]
+  supports_input_fidelity?: boolean
+  supports_mask?: boolean
+  supports_markup?: boolean
+  supports_custom_size?: boolean
 }
 
 export interface Model {
@@ -48,6 +65,14 @@ export interface Model {
   max_images: number
   quality_options: Exclude<ImageQuality, 'auto'>[]
   background_options: Exclude<ImageBackground, 'auto'>[]
+  output_formats?: ImageOutputFormat[]
+  supports_output_compression?: boolean
+  complexity_options?: ImageComplexity[]
+  moderation_options?: ImageModeration[]
+  supports_input_fidelity?: boolean
+  supports_mask?: boolean
+  supports_markup?: boolean
+  supports_custom_size?: boolean
   /** 兼容旧接口时可省略；新接口借此表达同名模型在不同渠道上的能力差异。 */
   variants?: ModelVariant[]
 }
@@ -90,17 +115,25 @@ export interface Job {
   duration_seconds?: number | null
   has_reference?: boolean
   reference_count?: number
+  has_mask?: boolean
+  has_markup?: boolean
   quality?: ImageQuality
   background?: ImageBackground
+  output_format?: ImageOutputFormat
+  output_compression?: number | null
+  complexity?: ImageComplexity | null
+  moderation?: ImageModeration
+  input_fidelity?: ImageInputFidelity | null
+  usage?: Record<string, unknown>
+  actual?: Record<string, unknown>
 }
 
-/** 草稿内的参考图按顺序提交；素材、姿势、原图共用同一文件列表。 */
+/** 草稿内的参考图按顺序提交；素材与原图共用同一文件列表。 */
 export interface DraftReference {
   id: string
   file: File
-  source: 'upload' | 'asset' | 'pose' | 'edit'
+  source: 'upload' | 'asset' | 'edit'
   assetId?: string | null
-  poseDescription?: string
   /** 缺失配方整组重传时，暂存该文件在原配方中的位置。 */
   recipeSlot?: number
 }
@@ -109,6 +142,9 @@ export interface DraftReference {
 export interface JobPage {
   items: Job[]
   next_page: number | null
+  total: number
+  page: number
+  page_size: number
 }
 
 /** 登录与注册都必须提交对应用途、当前浏览器取得的一次性图形验证码。 */

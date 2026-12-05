@@ -5,7 +5,16 @@
  */
 import { computed, reactive, watch } from 'vue'
 import type { Ref } from 'vue'
-import type { ImageBackground, ImageQuality, Model, PromptTemplate } from '../../api.ts'
+import type {
+  ImageBackground,
+  ImageComplexity,
+  ImageInputFidelity,
+  ImageModeration,
+  ImageOutputFormat,
+  ImageQuality,
+  Model,
+  PromptTemplate,
+} from '../../api.ts'
 import type { DrawingOptions, DraftReference } from '../../domain/types.ts'
 import { referenceLimit } from '../../domain/generation.ts'
 import { defaultImageSize, isSelectableImageSize } from '../../domain/imageSizes.ts'
@@ -36,10 +45,26 @@ function readSettings(): Partial<DrawingOptions> | null {
       value.count <= 10
     )
       settings.count = value.count
-    if (['auto', 'low', 'medium', 'high'].includes(value.quality as string))
+    if (['auto', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value.quality as string))
       settings.quality = value.quality as ImageQuality
     if (['auto', 'opaque', 'transparent'].includes(value.background as string))
       settings.background = value.background as ImageBackground
+    if (['png', 'webp', 'jpeg'].includes(value.output_format as string))
+      settings.output_format = value.output_format as ImageOutputFormat
+    if (
+      value.output_compression === null ||
+      (typeof value.output_compression === 'number' &&
+        Number.isInteger(value.output_compression) &&
+        value.output_compression >= 0 &&
+        value.output_compression <= 100)
+    )
+      settings.output_compression = value.output_compression as number | null
+    if (value.complexity === null || ['low', 'medium', 'high'].includes(value.complexity as string))
+      settings.complexity = value.complexity as ImageComplexity | null
+    if (['auto', 'low'].includes(value.moderation as string))
+      settings.moderation = value.moderation as ImageModeration
+    if (value.input_fidelity === null || ['high', 'low'].includes(value.input_fidelity as string))
+      settings.input_fidelity = value.input_fidelity as ImageInputFidelity | null
     return settings
   } catch {
     return null
@@ -55,6 +80,13 @@ export function useDraft(models: Ref<Model[]>) {
     count: remembered?.count ?? 1,
     quality: (remembered?.quality ?? 'auto') as ImageQuality,
     background: (remembered?.background ?? 'auto') as ImageBackground,
+    output_format: (remembered?.output_format ?? 'png') as ImageOutputFormat,
+    output_compression: remembered?.output_compression ?? null,
+    complexity: remembered?.complexity ?? null,
+    moderation: (remembered?.moderation ?? 'auto') as ImageModeration,
+    input_fidelity: remembered?.input_fidelity ?? null,
+    mask: null as File | null,
+    markup: null as File | null,
     references: [] as DraftReference[],
     // 旧入口可以读取首图；修改统一通过列表操作，避免两份状态互相同步。
     get reference(): File | null {
@@ -80,12 +112,45 @@ export function useDraft(models: Ref<Model[]>) {
   watch(draft, () => revision++, { deep: true, flush: 'sync' })
   // 模型与四项参数变化即写入浏览器记忆；隐私模式等写入失败静默忽略，不影响功能。
   watch(
-    () => [draft.model, draft.size, draft.count, draft.quality, draft.background],
-    ([model, size, count, quality, background]) => {
+    () => [
+      draft.model,
+      draft.size,
+      draft.count,
+      draft.quality,
+      draft.background,
+      draft.output_format,
+      draft.output_compression,
+      draft.complexity,
+      draft.moderation,
+      draft.input_fidelity,
+    ],
+    ([
+      model,
+      size,
+      count,
+      quality,
+      background,
+      outputFormat,
+      outputCompression,
+      complexity,
+      moderation,
+      inputFidelity,
+    ]) => {
       try {
         localStorage.setItem(
           SETTINGS_KEY,
-          JSON.stringify({ model, size, count, quality, background }),
+          JSON.stringify({
+            model,
+            size,
+            count,
+            quality,
+            background,
+            output_format: outputFormat,
+            output_compression: outputCompression,
+            complexity,
+            moderation,
+            input_fidelity: inputFidelity,
+          }),
         )
       } catch {
         /* 写入失败仅丢失记忆，不阻断创作流程。 */
@@ -103,6 +168,15 @@ export function useDraft(models: Ref<Model[]>) {
     },
     { flush: 'sync' },
   )
+  // 遮罩/标记图依赖第一张参考图尺寸；参考图顺序或数量变化时要求重新选择。
+  watch(
+    () => draft.references.map((reference) => reference.id).join('|'),
+    () => {
+      draft.mask = null
+      draft.markup = null
+    },
+    { flush: 'sync' },
+  )
 
   /** 同时重置提示词、参数与素材元数据，用于新建创作和账号清理；画图设置回退到浏览器记忆。 */
   function resetDraft() {
@@ -114,6 +188,13 @@ export function useDraft(models: Ref<Model[]>) {
       count: remembered?.count ?? 1,
       quality: remembered?.quality ?? 'auto',
       background: remembered?.background ?? 'auto',
+      output_format: remembered?.output_format ?? 'png',
+      output_compression: remembered?.output_compression ?? null,
+      complexity: remembered?.complexity ?? null,
+      moderation: remembered?.moderation ?? 'auto',
+      input_fidelity: remembered?.input_fidelity ?? null,
+      mask: null,
+      markup: null,
       references: [],
       editSource: null,
       templateRequiresReference: false,
@@ -159,13 +240,9 @@ export function useDraft(models: Ref<Model[]>) {
         ...item,
         id: `reference-${++referenceSequence}`,
         recipeSlot,
-        poseDescription:
-          item.poseDescription ||
-          (recipeSlot === undefined ? undefined : draft.pendingReferenceDescriptions[recipeSlot]) ||
-          undefined,
       }
     })
-    validateReferencePrompt(draft.prompt, [...draft.references, ...references])
+    validateReferencePrompt(draft.prompt)
     const count = draft.references.length + references.length
     const compatible =
       referenceLimit(selectedModel.value) >= count

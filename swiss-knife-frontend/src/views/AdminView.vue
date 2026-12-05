@@ -2,19 +2,17 @@
 import { useErrorToast } from '../shared/useErrorToast'
 
 /** 后台管理页面壳层；功能导航、列表与弹窗在此组合，查询和保存行为集中在功能 composable。 */
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   IconArrowLeft,
   IconArrowRight,
-  IconChevronLeft,
-  IconChevronRight,
   IconHistory,
   IconLoader2,
   IconPhoto,
   IconPlus,
   IconSearch,
 } from '@tabler/icons-vue'
-import { formatDate, statusLabels } from '../api'
+import { statusLabels } from '../api'
 import type { JobStatus } from '../api'
 import AccountMenu from '../components/AccountMenu.vue'
 import BrandLogo from '../components/BrandLogo.vue'
@@ -29,6 +27,8 @@ import TemplatesSection from '../features/admin/components/TemplatesSection.vue'
 import AdminLibrarySection from '../features/admin/components/AdminLibrarySection.vue'
 import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
 import '../admin.css'
+import { fieldRule, integerError } from '../shared/form'
+import type { StudioFormHandle } from '../shared/form'
 const {
   libraryRefresh,
   sections,
@@ -63,13 +63,27 @@ const {
   policyChanged,
   link,
   manageError,
+  load,
   applyFilters,
   clearFilters,
   savePolicy,
   toggleChannel,
   saved,
-  refreshChannels,
 } = useAdminConsole()
+const channelEditorTitle = computed(() => {
+  const selection = editor.value
+  if (!canManage.value || selection?.section !== 'channels' || selection.removing) return ''
+  return selection.item ? '编辑渠道' : '新增渠道'
+})
+const policyForm = ref<StudioFormHandle>()
+const policyRules = {
+  daily_user_limit: fieldRule((value) => integerError(value, '每人每日额度', 0, 2147483647)),
+  daily_site_limit: fieldRule((value) => integerError(value, '全站每日额度', 0, 2147483647)),
+}
+async function submitPolicy() {
+  if (saveBusy.value || !policyChanged.value || !(await policyForm.value?.validate())) return
+  await savePolicy()
+}
 /** 删除后的焦点返回工具栏，避免原行销毁后焦点丢失。 */
 const headerActions = ref<HTMLElement>()
 let deleteTrigger: HTMLElement | null = null
@@ -112,9 +126,9 @@ useErrorToast(error)
             :href="href"
             :aria-current="section.id === item.id ? 'page' : undefined"
             @click="navigate"
-            ><component :is="item.icon" />{{ item.name
-            }}<IconChevronRight class="admin-nav-arrow" /></a
-        ></RouterLink>
+            ><component :is="item.icon" />{{ item.name }}</a
+          ></RouterLink
+        >
       </nav>
       <div class="admin-rail-note"><span class="admin-live-dot"></span> 依墨图像工作室</div>
       <RouterLink :to="{ name: 'workspace' }" class="admin-rail-return"
@@ -123,22 +137,32 @@ useErrorToast(error)
     </aside>
     <div class="admin-main">
       <header class="admin-topbar">
+        <nav class="admin-location" aria-label="当前位置">
+          <ol>
+            <li v-if="channelEditorTitle">{{ section.name }}</li>
+            <li v-if="channelEditorTitle" aria-hidden="true">/</li>
+            <li aria-current="page">{{ channelEditorTitle || section.name }}</li>
+          </ol>
+        </nav>
         <RouterLink :to="{ name: 'workspace' }" class="admin-mobile-return"
           >创作台 <IconArrowRight
         /></RouterLink>
         <AccountMenu admin />
       </header>
       <main class="admin-content">
-        <div v-if="canManage" :key="section.id" class="admin-section">
-          <div class="admin-page-header">
-            <div class="admin-page-intro">
-              <h1 class="sr-only">{{ section.name }}</h1>
-            </div>
+        <div
+          v-if="canManage && !(editor?.section === 'channels' && !editor.removing)"
+          :key="section.id"
+          class="admin-section"
+        >
+          <h1 class="sr-only">{{ section.name }}</h1>
+          <div
+            v-if="section.id === 'channels' || section.id === 'templates'"
+            class="admin-page-header"
+          >
             <div ref="headerActions" class="admin-header-actions" tabindex="-1">
-              <button
-                v-if="section.id === 'channels' || section.id === 'templates'"
-                class="admin-button admin-button-primary"
-                type="button"
+              <ElButton
+                type="primary"
                 :disabled="loading"
                 @click="
                   editor =
@@ -148,9 +172,14 @@ useErrorToast(error)
                 "
               >
                 <IconPlus />{{ section.id === 'channels' ? '新增渠道' : '新增模板' }}
-              </button>
+              </ElButton>
             </div>
           </div>
+
+          <ElAlert v-if="error" type="error" :closable="false" show-icon class="admin-load-error"
+            ><template #title>{{ error }}</template
+            ><ElButton size="small" @click="load()">重新加载</ElButton></ElAlert
+          >
 
           <div
             v-if="loading && section.id !== 'jobs'"
@@ -198,12 +227,17 @@ useErrorToast(error)
             <p class="admin-policy-summary">
               额度按成功生成的图片张数结算，预占额度会在任务结束后自动释放或结算。
             </p>
-            <form novalidate @submit.prevent="savePolicy">
+            <StudioForm
+              ref="policyForm"
+              :model="policyDraft"
+              :rules="policyRules"
+              :disabled="saveBusy"
+              @submit="submitPolicy"
+            >
               <div class="admin-form-fields">
-                <label
-                  >每人每天
+                <ElFormItem label="每人每天" prop="daily_user_limit">
                   <div class="admin-unit-field">
-                    <input
+                    <ElInput
                       v-model.number="policyDraft.daily_user_limit"
                       type="number"
                       min="0"
@@ -211,11 +245,10 @@ useErrorToast(error)
                       step="1"
                       required
                     /><span>张 / 人</span>
-                  </div></label
-                ><label
-                  >全站普通用户
+                  </div></ElFormItem
+                ><ElFormItem label="全站普通用户" prop="daily_site_limit">
                   <div class="admin-unit-field">
-                    <input
+                    <ElInput
                       v-model.number="policyDraft.daily_site_limit"
                       type="number"
                       min="0"
@@ -223,47 +256,53 @@ useErrorToast(error)
                       step="1"
                       required
                     /><span>张 / 日</span>
-                  </div></label
+                  </div></ElFormItem
                 >
               </div>
               <div class="admin-policy-actions">
                 <p>管理员不受额度限制，普通用户按成功生成张数结算。</p>
-                <button
-                  class="admin-button admin-button-primary"
-                  :disabled="!policyChanged || saveBusy"
-                  type="submit"
+                <ElButton
+                  type="primary"
+                  :disabled="!policyChanged"
+                  :loading="saveBusy"
+                  native-type="submit"
                 >
                   {{ saveBusy ? '正在保存…' : '保存配额' }}
-                </button>
+                </ElButton>
               </div>
-            </form>
+            </StudioForm>
           </section>
 
           <section v-else-if="section.id === 'jobs'" class="admin-panel admin-jobs-panel">
-            <form class="admin-job-filters" novalidate @submit.prevent="applyFilters">
-              <label class="admin-search"
-                ><IconSearch /><input
-                  v-model="searchDraft"
-                  aria-label="搜索任务"
-                  placeholder="搜索账号、模型、提示词或任务 ID" /></label
-              ><StudioSelect
+            <StudioForm class="admin-job-filters" @submit="applyFilters">
+              <ElInput
+                class="admin-job-search"
+                :prefix-icon="IconSearch"
+                clearable
+                v-model="searchDraft"
+                aria-label="搜索任务"
+                placeholder="搜索账号、模型、提示词或任务 ID"
+              />
+              <StudioSelect
                 id="admin-job-status"
                 label="任务状态"
+                placeholder="全部状态"
                 :model-value="status"
                 :options="statusOptions"
                 @update:model-value="changeStatus"
               /><StudioSelect
                 label="执行渠道"
+                placeholder="全部渠道"
                 :model-value="channelFilter"
                 :options="channelOptions"
                 @update:model-value="changeChannel"
               />
               <DateRangePicker v-model:start="dateFrom" v-model:end="dateTo" />
-              <button class="admin-button admin-button-primary" type="submit">筛选</button
-              ><button class="admin-channel-toggle" type="button" @click="clearFilters">
-                重置
-              </button>
-            </form>
+              <div class="admin-job-filter-actions">
+                <ElButton type="primary" native-type="submit">筛选</ElButton>
+                <ElButton text @click="clearFilters">重置</ElButton>
+              </div>
+            </StudioForm>
             <div class="admin-jobs-summary">
               <span>{{ jobs ? `共 ${jobs.total} 条任务` : '正在读取任务' }}</span><span
                 >时间按北京时间显示</span
@@ -276,14 +315,12 @@ useErrorToast(error)
               ><div v-if="!jobs.items.length" class="admin-empty">
                 <span class="admin-symbol"><IconHistory /></span>
                 <h2>暂无匹配任务</h2>
-                <button
+                <ElButton
                   v-if="status || search || activeFrom || activeTo || channelFilter !== ''"
-                  class="admin-button"
-                  type="button"
                   @click="clearFilters"
                 >
                   清除筛选
-                </button>
+                </ElButton>
               </div>
               <div
                 v-else
@@ -292,118 +329,119 @@ useErrorToast(error)
                 role="region"
                 aria-label="生成任务表"
               >
-                <table class="admin-table admin-rich-jobs">
-                  <thead>
-                    <tr>
-                      <th scope="col">生成任务</th>
-                      <th scope="col">账号 / 渠道</th>
-                      <th scope="col">状态</th>
-                      <th scope="col">结果 / 请求</th>
-                      <th scope="col">提交时间</th>
-                      <th scope="col">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="job in jobs.items" :key="job.id">
-                      <th scope="row">
-                        <div class="admin-job-identity">
-                          <img v-if="job.images[0]" :src="job.images[0].url" alt="" /><span
-                            v-else
-                            class="admin-job-placeholder"
-                            ><IconPhoto
-                          /></span>
-                          <div>
-                            <span class="admin-job-title"
-                              ><strong>{{ job.model_name }}</strong
-                              ><code
-                                >{{ job.id.slice(0, 8) }} ·
-                                {{ job.has_reference ? '参考图' : '文生图' }}</code
-                              ></span
-                            ><span class="admin-job-prompt" :title="job.prompt">{{
-                              job.prompt
-                            }}</span>
-                            <span
-                              v-if="job.status === 'failed' || job.status === 'uncertain'"
-                              class="admin-job-error"
-                              :title="job.error || '生成失败，原因未记录。'"
-                              >{{ job.error || '生成失败，原因未记录。' }}</span
-                            >
-                          </div>
+                <ElTable :data="jobs.items" row-key="id" class="admin-task-table">
+                  <ElTableColumn label="生成任务" min-width="290">
+                    <template #default="{ row: job }">
+                      <div class="admin-job-identity">
+                        <img v-if="job.images[0]" :src="job.images[0].url" alt="" /><span
+                          v-else
+                          class="admin-job-placeholder"
+                          ><IconPhoto
+                        /></span>
+                        <div>
+                          <span class="admin-job-title"
+                            ><strong>{{ job.model_name }}</strong
+                            ><code
+                              >{{ job.id.slice(0, 8) }} ·
+                              {{ job.has_reference ? '参考图' : '文生图' }}</code
+                            ></span
+                          ><span class="admin-job-prompt" :title="job.prompt">{{
+                            job.prompt
+                          }}</span>
+                          <span
+                            v-if="job.status === 'failed' || job.status === 'uncertain'"
+                            class="admin-job-error"
+                            :title="job.error || '生成失败，原因未记录。'"
+                            >{{ job.error || '生成失败，原因未记录。' }}</span
+                          >
                         </div>
-                      </th>
-                      <td>
-                        <strong>{{ job.username }}</strong><small :title="job.channel_name || ''">{{
-                          (job.channel_name || '历史渠道').replace(/^https?:\/\//, '')
-                        }}</small>
-                      </td>
-                      <td>
-                        <span class="admin-badge" :data-state="job.status">{{
-                          statusLabels[job.status]
-                        }}</span>
-                      </td>
-                      <td class="admin-nowrap">
-                        <span class="admin-job-result"
-                          ><strong>{{ job.actual_count }} / {{ job.count }} 张</strong
-                          ><small
-                            >{{ job.size }} ·
-                            {{
-                              job.duration_seconds === null
-                                ? '—'
-                                : `${job.duration_seconds.toFixed(1)} 秒`
-                            }}</small
-                          ></span
-                        >
-                      </td>
-                      <td class="admin-nowrap">
-                        {{ formatDate(job.created_at) }}
-                      </td>
-                      <td>
-                        <button
-                          class="admin-button admin-task-open"
-                          type="button"
-                          :aria-label="`查看任务 ${job.id.slice(0, 8)}`"
-                          @click="detailId = job.id"
-                        >
-                          详情 <IconArrowRight />
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                      </div>
+                    </template>
+                  </ElTableColumn>
+                  <ElTableColumn label="账号 / 渠道" min-width="160">
+                    <template #default="{ row: job }">
+                      <strong>{{ job.username }}</strong><small :title="job.channel_name || ''">{{
+                        (job.channel_name || '历史渠道').replace(/^https?:\/\//, '')
+                      }}</small>
+                    </template>
+                  </ElTableColumn>
+                  <ElTableColumn label="状态" width="100">
+                    <template #default="{ row: job }">
+                      <ElTag
+                        :type="
+                          job.status === 'succeeded'
+                            ? 'success'
+                            : job.status === 'failed' || job.status === 'uncertain'
+                              ? 'danger'
+                              : 'info'
+                        "
+                        >{{ statusLabels[job.status as JobStatus] }}</ElTag
+                      >
+                    </template>
+                  </ElTableColumn>
+                  <ElTableColumn label="结果 / 请求" min-width="155">
+                    <template #default="{ row: job }">
+                      <span class="admin-job-result"
+                        ><strong>{{ job.actual_count }} / {{ job.count }} 张</strong
+                        ><small
+                          >{{ job.size }} ·
+                          {{
+                            job.duration_seconds === null
+                              ? '—'
+                              : `${job.duration_seconds.toFixed(1)} 秒`
+                          }}</small
+                        ></span
+                      >
+                    </template>
+                  </ElTableColumn>
+                  <ElTableColumn label="提交时间" min-width="200">
+                    <template #default="{ row: job }">
+                      <StudioTime :value="job.created_at" />
+                    </template>
+                  </ElTableColumn>
+                  <ElTableColumn
+                    label="操作"
+                    width="88"
+                    align="center"
+                    class-name="admin-task-actions-cell"
+                    fixed="right"
+                  >
+                    <template #default="{ row: job }">
+                      <ElButton
+                        link
+                        type="primary"
+                        class="admin-task-detail-button"
+                        aria-haspopup="dialog"
+                        :aria-label="`查看任务 ${job.id.slice(0, 8)}`"
+                        @click="detailId = job.id"
+                      >
+                        详情
+                      </ElButton>
+                    </template>
+                  </ElTableColumn>
+                </ElTable>
               </div>
               <nav class="admin-pagination" aria-label="任务列表分页">
-                <span
-                  >第 {{ page }} 页 / 共
-                  {{ Math.max(1, Math.ceil(jobs.total / jobs.page_size)) }}
-                  页</span
-                ><button
-                  class="admin-button"
-                  type="button"
-                  :disabled="page <= 1"
-                  @click="page -= 1"
-                >
-                  <IconChevronLeft />上一页</button
-                ><button
-                  class="admin-button"
-                  type="button"
-                  :disabled="!jobs.next_page"
-                  @click="page = jobs?.next_page ?? page"
-                >
-                  下一页<IconChevronRight />
-                </button></nav
+                <ElPagination
+                  v-model:current-page="page"
+                  :page-size="jobs.page_size"
+                  :total="jobs.total"
+                  layout="total, prev, pager, next"
+                  :pager-count="5"
+                  background
+                /></nav
             ></template>
           </section>
         </div>
+        <AdminEditor
+          v-if="editor && !editor.removing && canManage"
+          :selection="editor"
+          @close="editor = null"
+          @saved="saved"
+          @failed="manageError"
+        />
       </main>
     </div>
-    <AdminEditor
-      v-if="editor && !editor.removing && canManage"
-      :selection="editor"
-      @close="editor = null"
-      @saved="saved"
-      @failed="manageError"
-      @models-deleted="refreshChannels"
-    />
     <DeleteConfirmation
       v-if="editor?.removing && editor.item && canManage"
       :name="editor.item.name"

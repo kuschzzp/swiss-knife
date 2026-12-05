@@ -1,8 +1,9 @@
 <script setup lang="ts">
-/** 前后台共用账号菜单；退出失败可重试，不清空仍有效的本地身份。 */
-import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+/** 共用账号菜单：仅保留个人中心与退出登录，后台入口统一放在应用导航底部。 */
+import { ref, watch } from 'vue'
+import type { ButtonInstance, DropdownInstance } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
-import { IconChevronDown, IconLogout, IconSettings, IconUser } from '@tabler/icons-vue'
+import { IconChevronDown, IconLogout, IconUser } from '@tabler/icons-vue'
 import { useStudio } from '../studio'
 import { toastError } from '../shared/toasts'
 import UserAvatar from './UserAvatar.vue'
@@ -10,29 +11,24 @@ defineProps<{ admin?: boolean }>()
 const { session, signOut } = useStudio()
 const route = useRoute(),
   router = useRouter()
-const root = ref<HTMLElement>(),
-  trigger = ref<HTMLButtonElement>()
-const open = ref(false),
-  busy = ref(false)
-const id = `account-menu-${useId()}`
-function close(focus = false) {
-  open.value = false
-  if (focus) trigger.value?.focus()
+const menu = ref<DropdownInstance>()
+const trigger = ref<ButtonInstance>()
+const busy = ref(false)
+const open = ref(false)
+function closeMenu() {
+  menu.value?.handleClose()
+  trigger.value?.ref?.focus({ preventScroll: true })
 }
-function outside(event: PointerEvent) {
-  if (!root.value?.contains(event.target as Node)) close()
-}
-async function keyboard() {
-  open.value = true
-  await nextTick()
-  root.value?.querySelector<HTMLAnchorElement>('nav a')?.focus()
-}
-async function logout() {
+async function command(value: string) {
   if (busy.value) return
+  if (value !== 'logout') {
+    await router.push({ name: value })
+    return
+  }
   busy.value = true
   try {
     await signOut()
-    close()
+    menu.value?.handleClose()
     await router.push({ name: 'workspace' })
   } catch (cause) {
     toastError((cause as Error).message)
@@ -42,50 +38,43 @@ async function logout() {
 }
 watch(
   () => route.fullPath,
-  () => close(),
+  () => menu.value?.handleClose(),
 )
-onMounted(() => document.addEventListener('pointerdown', outside))
-onUnmounted(() => document.removeEventListener('pointerdown', outside))
 </script>
 <template>
-  <div
-    ref="root"
-    class="account-menu"
-    @keydown.esc.prevent="close(true)"
-    @focusout="!root?.contains($event.relatedTarget as Node) && close()"
+  <ElDropdown
+    ref="menu"
+    trigger="click"
+    :hide-on-click="false"
+    @command="command"
+    @visible-change="open = $event"
   >
-    <button
+    <ElButton
+      link
       ref="trigger"
-      class="account-trigger"
-      type="button"
+      class="studio-action account-trigger"
       :aria-label="`账号菜单，${session.user?.username}`"
       :aria-expanded="open"
-      :aria-controls="id"
-      @click="open = !open"
-      @keydown.down.prevent="keyboard"
+      :disabled="busy"
+      @keydown.esc.stop.prevent="closeMenu"
     >
       <UserAvatar :src="session.user?.avatar_url" /><span v-if="admin" class="account-username">{{
         session.user?.username
       }}</span
       ><IconChevronDown />
-    </button>
-    <nav v-if="open" :id="id" class="account-dropdown" aria-label="账号操作">
-      <p>{{ session.user?.username }}</p>
-      <RouterLink :to="{ name: 'profile' }"><IconUser />个人中心</RouterLink>
-      <RouterLink v-if="!admin && session.user?.is_superuser" :to="{ name: 'admin' }"
-        ><IconSettings />管理后台</RouterLink
-      >
-      <button type="button" :disabled="busy" @click="logout">
-        <IconLogout />{{ busy ? '正在退出…' : '退出登录' }}
-      </button>
-    </nav>
-  </div>
+    </ElButton>
+    <template #dropdown>
+      <ElDropdownMenu class="account-dropdown" @keydown.esc.stop.prevent="closeMenu">
+        <ElDropdownItem disabled>{{ session.user?.username }}</ElDropdownItem>
+        <ElDropdownItem command="profile" :disabled="busy"><IconUser />个人中心</ElDropdownItem>
+        <ElDropdownItem divided command="logout" :disabled="busy"
+          ><IconLogout />{{ busy ? '正在退出…' : '退出登录' }}</ElDropdownItem
+        >
+      </ElDropdownMenu>
+    </template>
+  </ElDropdown>
 </template>
 <style scoped>
-.account-menu {
-  position: relative;
-  flex: none;
-}
 .account-trigger {
   display: flex;
   align-items: center;
@@ -95,7 +84,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', outside))
   background: transparent;
   min-height: 40px;
 }
-.account-trigger > svg {
+.account-trigger :deep(> span > svg) {
   width: 14px;
   height: 14px;
   color: var(--muted);
@@ -108,42 +97,8 @@ onUnmounted(() => document.removeEventListener('pointerdown', outside))
   font-size: 13px;
 }
 .account-dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 10px);
-  z-index: 50;
   min-width: 190px;
   max-width: 85vw;
-  padding: 7px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: var(--floating-shadow);
-}
-.account-dropdown p {
-  padding: 9px;
-  margin-bottom: 5px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.account-dropdown a,
-.account-dropdown button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  text-align: left;
-  font-size: 13px;
-}
-.account-dropdown a:hover,
-.account-dropdown button:hover {
-  background: var(--accent-tint);
 }
 @media (max-width: 540px) {
   .account-username {

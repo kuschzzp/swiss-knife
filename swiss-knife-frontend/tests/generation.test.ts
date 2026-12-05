@@ -8,6 +8,13 @@ import {
   selectOption,
   referenceLimit,
   ratio,
+  supportsCompression,
+  supportsComplexity,
+  supportsInputFidelity,
+  supportsMask,
+  supportsMarkup,
+  supportsModeration,
+  supportsOutputFormat,
 } from '../src/domain/generation.ts'
 import type { DrawingOptions, Model } from '../src/domain/types.ts'
 
@@ -27,6 +34,11 @@ const options: DrawingOptions = {
   count: 10,
   quality: 'high',
   background: 'transparent',
+  output_format: 'png',
+  output_compression: null,
+  complexity: null,
+  moderation: 'auto',
+  input_fidelity: null,
 }
 
 test('four common settings are available even when model metadata only advertises one square image', () => {
@@ -96,6 +108,121 @@ test('invalid and retired sizes cannot enter a submission through custom input o
   }
   assert.equal(ratio('1792x768'), '21:9')
   assert.equal(ratio('auto'), 'auto')
+})
+
+test('advanced options require an explicit model capability and compatible format combinations', () => {
+  const advanced: Model = {
+    ...model,
+    output_formats: ['png', 'webp'],
+    supports_output_compression: true,
+    complexity_options: ['low', 'medium'],
+    moderation_options: ['auto', 'low'],
+    supports_input_fidelity: true,
+    supports_mask: true,
+    supports_markup: true,
+  }
+  const enabled = {
+    ...options,
+    output_format: 'webp' as const,
+    output_compression: 80,
+    complexity: 'low' as const,
+    moderation: 'low' as const,
+    input_fidelity: 'high' as const,
+  }
+  assert.equal(available(advanced, enabled, false), true)
+  assert.equal(available(model, { ...options, output_format: 'webp' }, false), false)
+  assert.equal(
+    available(
+      { ...advanced, supports_output_compression: false },
+      {
+        ...options,
+        output_format: 'webp',
+        output_compression: 80,
+      },
+      false,
+    ),
+    false,
+  )
+  assert.equal(available(advanced, { ...options, complexity: 'high' }, false), false)
+  assert.equal(available(model, { ...options, moderation: 'low' }, false), false)
+  assert.equal(available(model, { ...options, input_fidelity: 'high' }, false), false)
+  assert.equal(available(advanced, { ...options, output_format: 'jpeg' }, false), false)
+
+  assert.equal(supportsOutputFormat(advanced, 'webp'), true)
+  assert.equal(supportsOutputFormat(model, 'webp'), false)
+  assert.equal(supportsCompression(advanced), true)
+  assert.equal(supportsComplexity(advanced, 'medium'), true)
+  assert.equal(supportsComplexity(model, 'low'), false)
+  assert.equal(supportsModeration(advanced, 'low'), true)
+  assert.equal(supportsModeration(model, 'low'), false)
+  assert.equal(supportsInputFidelity(advanced), true)
+  assert.equal(supportsMask(advanced), true)
+  assert.equal(supportsMarkup(advanced), true)
+})
+
+test('transparent background and compression stay tied to compatible output formats', () => {
+  const advanced: Model = {
+    ...model,
+    output_formats: ['png', 'webp', 'jpeg'],
+    supports_output_compression: true,
+  }
+  assert.equal(available(advanced, { ...options, output_format: 'jpeg' }, false), false)
+  assert.equal(
+    available(advanced, { ...options, output_format: 'jpeg', background: 'opaque' }, false),
+    true,
+  )
+  assert.equal(
+    available(advanced, { ...options, output_format: 'png', output_compression: 50 }, false),
+    false,
+  )
+  assert.equal(
+    available(advanced, { ...options, output_format: 'webp', output_compression: 50 }, false),
+    true,
+  )
+})
+
+test('invalid advanced values normalize without resetting valid choices', () => {
+  const advanced: Model = {
+    ...model,
+    output_formats: ['png', 'webp', 'jpeg'],
+    supports_output_compression: true,
+    complexity_options: ['low', 'medium', 'high'],
+    moderation_options: ['auto', 'low'],
+    supports_input_fidelity: true,
+  }
+  const valid = {
+    ...options,
+    output_format: 'jpeg' as const,
+    output_compression: 40,
+    complexity: 'medium' as const,
+    moderation: 'low' as const,
+    input_fidelity: 'low' as const,
+  }
+  assert.deepEqual(normalizeOptions(advanced, valid, false), valid)
+  const invalid = normalizeOptions(
+    advanced,
+    {
+      ...valid,
+      output_format: 'gif' as never,
+      output_compression: 101,
+      complexity: 'max' as never,
+      moderation: 'strict' as never,
+      input_fidelity: 'auto' as never,
+    },
+    false,
+  )
+  assert.equal(invalid.output_format, 'png')
+  assert.equal(invalid.output_compression, null)
+  assert.equal(invalid.complexity, null)
+  assert.equal(invalid.moderation, 'auto')
+  assert.equal(invalid.input_fidelity, null)
+  assert.equal(invalid.size, valid.size)
+  assert.equal(invalid.count, valid.count)
+  assert.deepEqual(selectOption(advanced, options, false, 'output_format', 'webp'), {
+    ...options,
+    output_format: 'webp',
+  })
+  assert.equal(selectOption(advanced, options, false, 'output_compression', 101), null)
 })
 
 test('legacy reference variants are combined only for their actual reference limits', () => {

@@ -6,6 +6,7 @@
 
 import logging
 import signal
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import timedelta
 from threading import Event
 from time import monotonic
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.auth.challenges import clean_expired_challenges
 from app.core.logging import log_context, log_event
-from app.core.security import decrypt_key
+from app.core.security import decrypt_key, safety_identifier
 from app.core.settings import Settings
 from app.generation.constants import RETENTION
 from app.generation.quota import settle_quota
@@ -31,6 +32,8 @@ from app.generation.retention import (
 from app.media.files import (
     TYPES_BY_EXTENSION,
     asset_path,
+    markup_path,
+    mask_path,
     reference_metadata,
     reference_paths,
     write_private_file,
@@ -43,10 +46,13 @@ LOGGER = logging.getLogger(__name__)
 
 
 def claim_job(db: Session) -> Job | None:
-    """以 SKIP LOCKED 领取最早排队任务并立即标记运行中，网络请求期间不持有领取锁。"""
+    """在短事务内领取最早的可用任务并标记运行中。
+
+    PostgreSQL 用 SKIP LOCKED 跳过已加锁的行，SQLite 由引擎的 BEGIN IMMEDIATE 串行化写事务。
+    """
     job = db.scalar(
         select(Job)
-        .where(Job.status == Job.Status.QUEUED)
+        .where(Job.status == Job.Status.QUEUED, Job.deleted_at.is_(None))
         .order_by(Job.created_at, Job.id)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -77,11 +83,15 @@ def mark_finished(
     status: str,
     error: str = "",
     assets=(),
+    *,
+    usage: dict | None = None,
+    actual: dict | None = None,
 ) -> bool:
     """在新事务内锁定任务并写入终态。
 
     只允许运行中任务完成一次；按实际保存张数结算额度。没有图片即失败并
-    释放预留，旧调用方传入 uncertain 时也统一转为失败，不新增待确认终态。"""
+    释放预留，旧调用方传入 uncertain 时也统一转为失败，不新增待确认终态。
+    上游返回的用量与实际参数只作为快照保存，缺失时保持为空字典。"""
     if status == Job.Status.UNCERTAIN:
         status = Job.Status.FAILED
     with factory.begin() as db:
@@ -102,6 +112,8 @@ def mark_finished(
         now = utc_now()
         current.status = status
         current.error = error[:500]
+        current.usage = usage or {}
+        current.actual = actual or {}
         current.finished_at = now
         current.expires_at = now + RETENTION
     log_event(
@@ -154,17 +166,35 @@ def submit_to_channel(job: Job, settings: Settings):
                 reference_paths(settings.media_root, job), reference_metadata(job), strict=True
             )
         ]
+        mask = (
+            ReferenceImage(
+                data=mask_path(settings.media_root, job).read_bytes(),
+                filename=mask_path(settings.media_root, job).name,
+                content_type="image/png",
+            )
+            if job.mask_extension
+            else None
+        )
+        markup = (
+            ReferenceImage(
+                data=markup_path(settings.media_root, job).read_bytes(),
+                filename=markup_path(settings.media_root, job).name,
+                content_type="image/png",
+            )
+            if job.markup_extension
+            else None
+        )
     except (ValueError, OSError, KeyError) as exc:
         log_event(
             LOGGER,
             logging.ERROR,
             "job.input_unavailable",
-            "无法读取任务参考图或渠道加密配置",
+            "无法读取任务参考图、遮罩图或渠道加密配置",
             exc_info=True,
             reason="reference_or_channel_unreadable",
             errno=getattr(exc, "errno", None),
         )
-        raise ProviderError("无法读取参考图或渠道配置，请检查后重试。") from exc
+        raise ProviderError("无法读取参考图、遮罩图或渠道配置，请检查后重试。") from exc
 
     return generate_images(
         channel.protocol,
@@ -176,6 +206,16 @@ def submit_to_channel(job: Job, settings: Settings):
         count=job.count,
         quality=job.quality,
         background=job.background,
+        output_format=job.output_format,
+        output_compression=job.output_compression,
+        complexity=job.complexity,
+        moderation=job.moderation,
+        input_fidelity=job.input_fidelity,
+        mask=mask,
+        markup=markup,
+        safety_identifier=safety_identifier(settings.secret_key, job.user_id),
+        # 尺寸在提交阶段已按渠道能力校验；执行阶段只允许该任务自身已批准的尺寸。
+        configured_sizes=(job.size,),
         timeout_seconds=settings.generation_timeout_seconds,
         **(
             {"references": references}
@@ -273,7 +313,15 @@ def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -
                 if len(assets) < job.count
                 else ""
             )
-            if mark_finished(factory, job, Job.Status.SUCCEEDED, message, assets):
+            if mark_finished(
+                factory,
+                job,
+                Job.Status.SUCCEEDED,
+                message,
+                assets,
+                usage=getattr(results, "usage", None),
+                actual=getattr(results, "actual", None),
+            ):
                 succeeded = True
                 assets.clear()
         else:
@@ -377,11 +425,11 @@ def process_next_job(factory, settings) -> bool:
 
 
 def run_worker(factory, settings) -> None:
-    """用停止事件协调轮询、每分钟清理和退避；收到退出信号后完成当前调用再停止。"""
+    """按空闲线程数领取任务，每分钟清理，收到退出信号后等待在途任务完成。"""
     stop = Event()
 
     def request_stop(signum, _frame):
-        """收到退出信号只设置停止事件，当前任务继续完成后再退出轮询。"""
+        """收到退出信号后停止领取，已领取任务继续执行。"""
         if not stop.is_set():
             log_event(
                 LOGGER,
@@ -395,25 +443,57 @@ def run_worker(factory, settings) -> None:
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
     next_cleanup = 0.0
-    log_event(LOGGER, logging.INFO, "worker.polling_started", "Worker开始领取任务", poll_seconds=1)
+    concurrency = settings.worker_concurrency
+    log_event(
+        LOGGER,
+        logging.INFO,
+        "worker.polling_started",
+        "Worker开始领取任务",
+        poll_seconds=1,
+        concurrency=concurrency,
+    )
     try:
-        while not stop.is_set():
-            try:
-                if monotonic() >= next_cleanup:
-                    clean_storage(factory, settings)
-                    next_cleanup = monotonic() + 60
-                if not process_next_job(factory, settings):
+        with ThreadPoolExecutor(
+            max_workers=concurrency, thread_name_prefix="generation-job"
+        ) as pool:
+            active = set()
+            while not stop.is_set():
+                try:
+                    if monotonic() >= next_cleanup:
+                        clean_storage(factory, settings)
+                        next_cleanup = monotonic() + 60
+                    while not stop.is_set() and len(active) < concurrency:
+                        with factory() as db:
+                            job = claim_job(db)
+                        if job is None:
+                            break
+                        active.add(pool.submit(process_job, factory, settings, job))
+                except (DBAPIError, OSError) as exc:
+                    log_event(
+                        LOGGER,
+                        logging.ERROR,
+                        "worker.iteration_failed",
+                        "Worker本轮调度失败，稍后继续轮询",
+                        exc_info=True,
+                        retry_after_seconds=2,
+                        errno=getattr(exc, "errno", None),
+                    )
+                    stop.wait(2)
+
+                if not active:
                     stop.wait(1)
-            except (DBAPIError, OSError) as exc:
-                log_event(
-                    LOGGER,
-                    logging.ERROR,
-                    "worker.iteration_failed",
-                    "Worker本轮处理失败，稍后继续轮询",
-                    exc_info=True,
-                    retry_after_seconds=2,
-                    errno=getattr(exc, "errno", None),
-                )
-                stop.wait(2)
+                    continue
+                finished, active = wait(active, timeout=1, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    try:
+                        future.result()
+                    except Exception:
+                        log_event(
+                            LOGGER,
+                            logging.ERROR,
+                            "worker.job_failed",
+                            "在途任务执行异常，Worker继续处理队列",
+                            exc_info=True,
+                        )
     finally:
         log_event(LOGGER, logging.INFO, "worker.polling_stopped", "Worker任务轮询已停止")

@@ -45,7 +45,7 @@ def setup(client, protocol="openai"):
     return {
         "model": routes[0][1],
         "request_id": str(uuid4()),
-        "prompt": "人物与姿势组合",
+        "prompt": "人物与场景组合",
         "size": "1024x1024",
         "count": 1,
     }
@@ -267,7 +267,8 @@ def test_provider_wire_keeps_all_images_in_order(monkeypatch, protocol):
 @pytest.mark.parametrize("protocol", ["openai", "gemini"])
 def test_adapter_never_silently_discards_excess_references(protocol):
     image = ReferenceImage(png(), "input.png", "image/png")
-    with pytest.raises(ProviderError, match="最多支持 8 张参考图"):
+    limit = 16 if protocol == "openai" else 8
+    with pytest.raises(ProviderError, match=f"最多支持 {limit} 张参考图"):
         generate_images(
             protocol,
             base_url="https://unused.example/v1",
@@ -275,5 +276,5 @@ def test_adapter_never_silently_discards_excess_references(protocol):
             model="test",
             prompt="x",
             size="1024x1024",
-            references=[image] * 9,
+            references=[image] * (limit + 1),
         )

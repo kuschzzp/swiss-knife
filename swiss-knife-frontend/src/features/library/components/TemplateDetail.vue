@@ -97,10 +97,12 @@ function positionColorHelp() {
   const note = help.querySelector<HTMLElement>('[role="note"]')
   const anchor = help.querySelector('summary')?.getBoundingClientRect()
   if (!note || !anchor) return
-  const dialog = help.closest('dialog')
-  const upper = (dialog?.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 8
+  const dialog = help.closest('.el-dialog')
+  const upper =
+    (dialog?.querySelector('.el-dialog__header')?.getBoundingClientRect().bottom ?? 0) + 8
   const lower =
-    (dialog?.querySelector('footer')?.getBoundingClientRect().top ?? window.innerHeight) - 8
+    (dialog?.querySelector('.el-dialog__footer')?.getBoundingClientRect().top ??
+      window.innerHeight) - 8
   const top =
     anchor.bottom + 6 + note.offsetHeight <= lower
       ? anchor.bottom + 6
@@ -191,16 +193,17 @@ useInfoToast(notice)
         <p>原来源图片不可用，完整提示词仍可使用。</p>
       </div>
       <div v-if="images.length > 1" class="library-image-thumbs" aria-label="案例图片">
-        <button
+        <ElButton
+          link
+          class="studio-action"
           v-for="(image, index) in images"
           :key="image.url"
-          type="button"
           :aria-label="`查看第${index + 1}张案例图片`"
           :aria-pressed="imageIndex === index"
           @click="imageIndex = index"
         >
           <img :src="image.thumbnail_url" alt="" />
-        </button>
+        </ElButton>
       </div>
       <div class="library-image-actions">
         <span>来源案例原图</span
@@ -223,14 +226,13 @@ useInfoToast(notice)
                 loading="lazy"
                 referrerpolicy="no-referrer"
             /></a>
-            <button
-              class="button secondary small"
-              type="button"
+            <ElButton
+              size="small"
               :disabled="busy || referenceBusy !== null"
               @click="addReference(index)"
             >
               {{ referenceBusy === index ? '添加中…' : '添加参考图' }}
-            </button>
+            </ElButton>
           </div>
         </div>
       </div>
@@ -268,22 +270,24 @@ useInfoToast(notice)
                 </div>
               </details>
             </div>
-            <button
-              class="text-button"
-              type="button"
+            <ElButton
+              link
+              class="studio-action text-button"
               aria-label="复制来源原文"
               @click="copyPrompt(true)"
             >
               <IconCopy />复制原文
-            </button>
+            </ElButton>
           </div>
-          <textarea
+          <ElInput
+            type="textarea"
             v-if="editing"
-            v-model="edited"
-            class="library-prompt-editor"
-            rows="12"
+            :model-value="edited ?? ''"
+            class="library-prompt-input"
+            :rows="12"
             aria-label="编辑套用提示词"
-          ></textarea>
+            @update:model-value="edited = $event"
+          />
           <pre
             v-else
             class="library-prompt-text"
@@ -293,15 +297,15 @@ useInfoToast(notice)
               >{{ prompt.length }} 字符</span
             >
             <div class="library-prompt-heading">
-              <button v-if="editing" class="text-button" type="button" @click="copyPrompt()">
+              <ElButton link v-if="editing" class="studio-action text-button" @click="copyPrompt()">
                 <IconCopy />复制当前文稿
-              </button>
-              <button v-if="!editing" class="text-button" type="button" @click="editPrompt">
+              </ElButton>
+              <ElButton link v-if="!editing" class="studio-action text-button" @click="editPrompt">
                 <IconPencil />编辑文稿
-              </button>
-              <button v-else class="text-button" type="button" @click="revertPrompt">
+              </ElButton>
+              <ElButton link v-else class="studio-action text-button" @click="revertPrompt">
                 还原原文
-              </button>
+              </ElButton>
             </div>
           </div>
         </section>
@@ -335,7 +339,7 @@ useInfoToast(notice)
   place-items: center;
   min-height: 230px;
   max-height: 65dvh;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #f5f6f8;
@@ -345,7 +349,7 @@ useInfoToast(notice)
   display: block;
   width: 100%;
   height: auto;
-  max-height: 65dvh;
+  max-height: calc(65dvh - 2px);
   object-fit: contain;
 }
 .library-image-unavailable {
@@ -638,9 +642,11 @@ useInfoToast(notice)
     padding: 18px;
     gap: 22px;
   }
-  .library-main-image,
-  .library-main-image img {
+  .library-main-image {
     max-height: 50dvh;
+  }
+  .library-main-image img {
+    max-height: calc(50dvh - 2px);
   }
   .library-main-image {
     min-height: 160px;

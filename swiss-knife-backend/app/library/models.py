@@ -88,7 +88,6 @@ class PersonalAsset(Base):
     name: Mapped[str] = mapped_column(String(120))
     kind: Mapped[str] = mapped_column(String(20), default="other")
     size_bytes: Mapped[int] = mapped_column(Integer)
-    pose_document: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     image_revision: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 

@@ -4,12 +4,22 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
+import StudioTime from './components/StudioTime.vue'
+import StudioForm from './components/StudioForm.vue'
 import { reportUiFailure } from './shared/diagnostics'
 import { toastError } from './shared/toasts'
+import { installFocusModality } from './shared/focusModality'
 import './design-tokens.css'
+import 'element-plus/dist/index.css'
+import './styles/element-plus-theme.css'
 import './style.css'
 
+const disposeFocusModality = installFocusModality(document)
+if (import.meta.hot) import.meta.hot.dispose(disposeFocusModality)
+
 const app = createApp(App).use(router)
+app.component('StudioTime', StudioTime)
+app.component('StudioForm', StudioForm)
 // 只记录安全的类型与调用位置，不把Vue组件实例、表单内容或原始异常交给console。
 app.config.errorHandler = (error, _instance, info) => {
   reportUiFailure(error, info)

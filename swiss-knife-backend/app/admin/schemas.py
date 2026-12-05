@@ -1,7 +1,7 @@
 """后台输入契约：统一拒绝多余字段、规范空白，并在入库前校验协议和参数格式。"""
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
@@ -98,17 +98,36 @@ class ModelSettings(SettingsInput):
     enabled: bool = True
     is_default: bool = False
     supports_reference: bool = False
-    quality_options: list[Literal["low", "medium", "high"]] = Field(
-        default_factory=list, max_length=3
+    quality_options: list[Literal["low", "medium", "high", "xhigh", "max"]] = Field(
+        default_factory=list, max_length=5
     )
     background_options: list[Literal["opaque", "transparent"]] = Field(
         default_factory=list, max_length=2
     )
+    output_formats: list[Literal["png", "webp", "jpeg"]] = Field(
+        default_factory=lambda: ["png"], max_length=3
+    )
+    supports_output_compression: bool = False
+    complexity_options: list[Literal["low", "medium", "high"]] = Field(
+        default_factory=list, max_length=3
+    )
+    moderation_options: list[Literal["auto", "low"]] = Field(default_factory=list, max_length=2)
+    supports_input_fidelity: bool = False
+    supports_mask: bool = False
+    supports_markup: bool = False
+    supports_custom_size: bool = False
+    max_references: int = Field(default=0, ge=0, le=16)
 
-    @field_validator("quality_options", "background_options")
+    @field_validator(
+        "quality_options",
+        "background_options",
+        "output_formats",
+        "complexity_options",
+        "moderation_options",
+    )
     @classmethod
     def unique_options(cls, value: list[str]) -> list[str]:
-        """拒绝重复的质量或背景选项，保证能力数据可直接比较。"""
+        """拒绝重复的能力选项，保证能力数据可直接比较。"""
         if len(set(value)) != len(value):
             raise ValueError("能力选项不能重复。")
         return value
@@ -131,9 +150,20 @@ class ModelInput(ModelSettings):
 
 
 class ChannelModelsInput(SettingsInput):
-    """单渠道模型批量写入命令；未提交模型将被停用而非删除。"""
+    """模型新增、修改与显式删除统一提交；其他未提交模型继续仅停用。"""
 
     models: list[ModelSettings] = Field(max_length=2000)
+    deleted_model_ids: list[Annotated[int, Field(ge=1, le=MAX_LIMIT)]] = Field(
+        default_factory=list, max_length=2000
+    )
+
+    @field_validator("deleted_model_ids")
+    @classmethod
+    def distinct_deleted_models(cls, value):
+        """删除清单只接受不重复的已保存模型编号。"""
+        if len(set(value)) != len(value):
+            raise ValueError("待删除的模型编号不能重复。")
+        return value
 
     @field_validator("models")
     @classmethod
@@ -152,7 +182,7 @@ class TemplateInput(SettingsInput):
 
     name: str = Field(min_length=1, max_length=100)
     category: str = Field(min_length=1, max_length=60)
-    prompt: str = Field(min_length=1, max_length=20000)
+    prompt: str = Field(min_length=1, max_length=32000)
     requires_reference: bool = False
     enabled: bool = True
     order: int = Field(default=0, ge=0, le=MAX_LIMIT)

@@ -67,9 +67,9 @@ useErrorToast(sessionError)
           <p>{{ !ready ? '正在确认登录状态…' : '正在返回创作台…' }}</p>
         </div>
         <div v-else-if="sessionError" class="yimo-auth-state">
-          <button class="yimo-auth-submit" type="button" @click="initialize">
+          <ElButton class="yimo-auth-submit" type="primary" @click="initialize">
             <IconRefresh aria-hidden="true" />重新连接
-          </button>
+          </ElButton>
         </div>
         <template v-else>
           <AuthForm :mode="mode" />

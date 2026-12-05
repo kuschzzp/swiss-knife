@@ -17,7 +17,14 @@ from app.core.logging import log_event
 from app.generation.contracts import JobInput, JobRejected
 from app.generation.quota import quota_today, reserve_quota
 from app.generation.routing import route_model
-from app.media.files import MAX_REFERENCE_BYTES, MAX_REFERENCES, reference_path, write_private_file
+from app.media.files import (
+    MAX_REFERENCE_BYTES,
+    MAX_REFERENCES,
+    markup_path,
+    mask_path,
+    reference_path,
+    write_private_file,
+)
 from app.persistence.database import utc_now
 from app.persistence.models import Job, User
 
@@ -27,7 +34,11 @@ LOGGER = logging.getLogger(__name__)
 def existing_request(db: Session, user: User, submitted: JobInput) -> Job | None:
     """在用户范围内核对 request_id 及完整输入指纹；同编号不同参数必须拒绝。"""
     previous = db.scalar(
-        select(Job).where(Job.user_id == user.id, Job.request_id == submitted.request_id)
+        select(Job).where(
+            Job.user_id == user.id,
+            Job.request_id == submitted.request_id,
+            Job.deleted_at.is_(None),
+        )
     )
     if previous is None:
         return None
@@ -40,6 +51,13 @@ def existing_request(db: Session, user: User, submitted: JobInput) -> Job | None
         submitted.reference_digest,
         submitted.quality,
         submitted.background,
+        submitted.output_format,
+        submitted.output_compression,
+        submitted.complexity,
+        submitted.moderation,
+        submitted.input_fidelity,
+        submitted.mask.digest if submitted.mask is not None else "",
+        submitted.markup.digest if submitted.markup is not None else "",
     )
     actual = (
         previous.model_id,
@@ -49,6 +67,13 @@ def existing_request(db: Session, user: User, submitted: JobInput) -> Job | None
         previous.reference_digest,
         previous.quality,
         previous.background,
+        previous.output_format,
+        previous.output_compression,
+        previous.complexity,
+        previous.moderation,
+        previous.input_fidelity,
+        previous.mask_digest,
+        previous.markup_digest,
     )
     if previous.expires_at and previous.expires_at <= utc_now():
         raise JobRejected("这次请求的记录已过期，请重新提交。", 409)
@@ -66,7 +91,7 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
     if len(references) > MAX_REFERENCES:
         raise JobRejected(f"最多添加 {MAX_REFERENCES} 张参考图。")
     if sum(len(image.data) for image in references) > MAX_REFERENCE_BYTES:
-        raise JobRejected("参考图总大小不能超过 40 MB。")
+        raise JobRejected("参考图总大小不能超过 100 MB。")
     previous = existing_request(db, user, submitted)
     if previous:
         return previous, False
@@ -92,11 +117,20 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
             count=submitted.count,
             quality=submitted.quality,
             background=submitted.background,
+            output_format=submitted.output_format,
+            output_compression=submitted.output_compression,
+            complexity=submitted.complexity,
+            moderation=submitted.moderation,
+            input_fidelity=submitted.input_fidelity,
             reference_digest=submitted.reference_digest,
             reference_extension=references[0].extension if references else "",
             reference_images=[
                 {"extension": image.extension, "digest": image.digest} for image in references
             ],
+            mask_extension=submitted.mask.extension if submitted.mask is not None else "",
+            mask_digest=submitted.mask.digest if submitted.mask is not None else "",
+            markup_extension=submitted.markup.extension if submitted.markup is not None else "",
+            markup_digest=submitted.markup.digest if submitted.markup is not None else "",
             quota_date=quota_date,
             quota_exempt=user.is_superuser,
         )
@@ -106,6 +140,14 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
             path = reference_path(media_root, job, position)
             stored_references.append(path)
             write_private_file(path, image.data)
+        for image, path_for in (
+            (submitted.mask, mask_path),
+            (submitted.markup, markup_path),
+        ):
+            if image is not None:
+                path = path_for(media_root, job)
+                stored_references.append(path)
+                write_private_file(path, image.data)
         db.commit()
     except (IntegrityError, JobRejected):
         db.rollback()

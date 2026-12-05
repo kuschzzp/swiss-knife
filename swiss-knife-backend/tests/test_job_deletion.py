@@ -65,16 +65,28 @@ def test_delete_record_removes_all_generated_images_and_preserves_used_quota(cli
     assert len(list(directory.glob("*.png"))) == 2
     unrelated = settings.media_root / "personal-assets" / "keep.png"
     write_private_file(unrelated, png())
+    with factory() as db:
+        original_request_id = db.get(Job, job_id).request_id
     assert delete(client, job_id).status_code == 204
     assert not directory.exists() and unrelated.is_file()
     with factory() as db:
-        assert db.get(Job, job_id) is None
-        assert db.scalar(select(func.count()).select_from(GeneratedAsset)) == 0
+        job = db.get(Job, job_id)
+        assert job is not None and job.deleted_at is not None
+        assert job.prompt == "" and job.request_id != original_request_id
+        # 图片元数据保留用于运营统计，实际文件已随目录删除。
+        assert db.scalar(select(func.count()).select_from(GeneratedAsset)) == 2
     assert client.get(f"/api/jobs/{job_id}/").status_code == 404
     assert all(client.get(image["url"]).status_code == 404 for image in record["images"])
     assert client.get("/api/jobs/").json()["items"] == []
     assert client.get("/api/session/").json()["quota"]["remaining"] == 48
     assert delete(client, job_id).status_code == 404
+    login_admin(client)
+    dashboard = client.get("/api/admin/dashboard/").json()
+    assert dashboard["succeeded_today"] == 1
+    assert dashboard["trend"][-1]["succeeded"] == 1
+    assert dashboard["total_images"] == 2
+    # 用户删除后任务不再出现在后台任务列表，但匿名统计继续保留。
+    assert client.get("/api/admin/jobs/").json()["total"] == 0
 
 
 def test_delete_queued_task_cancels_it_deletes_references_and_refunds_once(client):
@@ -83,6 +95,9 @@ def test_delete_queued_task_cancels_it_deletes_references_and_refunds_once(clien
     assert client.get("/api/session/").json()["quota"]["remaining"] == 49
     assert delete(client, job_id).status_code == 204
     assert not job_directory(settings.media_root, job_id).exists()
+    # 排队任务没有生成结果，取消后不保留统计行。
+    with factory() as db:
+        assert db.get(Job, job_id) is None
     assert not process_next_job(factory, settings)
     assert client.get("/api/session/").json()["quota"]["remaining"] == 50
     assert delete(client, job_id).status_code == 404
@@ -103,7 +118,33 @@ def test_failed_task_deletion_also_removes_preserved_reference_images(client, mo
         assert paths and all(path.exists() for path in paths)
     assert delete(client, job_id).status_code == 204
     assert not job_directory(settings.media_root, job_id).exists()
+    with factory() as db:
+        job = db.get(Job, job_id)
+        assert job is not None and job.deleted_at is not None
     assert client.get("/api/session/").json()["quota"]["remaining"] == 50
+
+
+def test_deleting_failed_record_keeps_dashboard_failure_statistics(client, monkeypatch):
+    """删除失败记录只移除个人内容，运营概览的失败数和趋势不能随之消失。"""
+    job_id = submit(client, reference=True)
+    factory, settings = client.app.state.session_factory, client.app.state.settings
+
+    def fail(*_args, **_kwargs):
+        raise ProviderError("测试失败")
+
+    monkeypatch.setattr("app.generation.execution.generate_images", fail)
+    assert process_next_job(factory, settings)
+    assert delete(client, job_id).status_code == 204
+    assert client.get(f"/api/jobs/{job_id}/").status_code == 404
+
+    login_admin(client)
+    dashboard = client.get("/api/admin/dashboard/").json()
+    assert dashboard["failed_today"] == 1
+    assert dashboard["trend"][-1]["failed"] == 1
+    statuses = {row["status"]: row["count"] for row in dashboard["statuses"]}
+    assert statuses["failed"] == 1
+    assert client.get("/api/admin/jobs/").json()["total"] == 0
+    assert client.get(f"/api/admin/jobs/{job_id}/").status_code == 404
 
 
 def test_running_task_cannot_be_deleted_while_worker_uses_its_files(client):

@@ -79,6 +79,16 @@ def update_channel(channel_id: int, body: ChannelInput, settings: Settings, db: 
                     quality_options=model.quality_options,
                     background_options=model.background_options,
                     sizes=model.sizes,
+                    output_formats=model.output_formats,
+                    supports_output_compression=model.supports_output_compression,
+                    complexity_options=model.complexity_options,
+                    moderation_options=model.moderation_options,
+                    supports_input_fidelity=model.supports_input_fidelity,
+                    supports_mask=model.supports_mask,
+                    supports_markup=model.supports_markup,
+                    supports_custom_size=model.supports_custom_size,
+                    max_references=model.max_references,
+                    upstream_model=model.upstream_model,
                 )
             except ProviderError as exc:
                 raise HTTPException(
@@ -100,7 +110,11 @@ def delete_channel(channel_id: int, db: Session):
     channel = get_record(db, Channel, channel_id, lock=True)
     active_job = (
         select(Job.id)
-        .where(Job.channel_id == channel_id, Job.status.in_(("queued", "running")))
+        .where(
+            Job.channel_id == channel_id,
+            Job.status.in_(("queued", "running")),
+            Job.deleted_at.is_(None),
+        )
         .limit(1)
     )
     if db.scalar(active_job) is not None:
@@ -165,6 +179,16 @@ def discover_channel_draft(body: ChannelDiscoveryInput, settings: Settings, db: 
                 != ["1024x1024"],
                 "quality_options": [],
                 "background_options": [],
+                "output_formats": ["png"],
+                "supports_output_compression": False,
+                "complexity_options": [],
+                "moderation_options": [],
+                "supports_input_fidelity": False,
+                "supports_mask": False,
+                "supports_markup": False,
+                "supports_custom_size": suggested_model_sizes(body.protocol, row["upstream_model"])
+                != ["1024x1024"],
+                "max_references": 0,
                 "enabled": False,
                 "is_default": False,
             }

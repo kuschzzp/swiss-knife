@@ -196,16 +196,13 @@ const cards = computed(() => [
       <div class="admin-usage-heading">
         <span>普通用户每日站点额度</span><strong>{{ used }} / {{ policy.daily_site_limit }}</strong>
       </div>
-      <div
-        class="admin-meter"
-        role="meter"
+      <ElProgress
+        :percentage="usagePercent"
+        :show-text="false"
+        :stroke-width="6"
+        color="var(--accent)"
         aria-label="站点每日配额用量"
-        :aria-valuenow="used"
-        :aria-valuemax="policy.daily_site_limit || 1"
-        aria-valuemin="0"
-      >
-        <span :style="{ width: `${usagePercent}%` }"></span>
-      </div>
+      />
       <div class="admin-runtime-footer">
         <span><IconServer2 /> {{ overview.channels }} 个渠道</span
         ><span>{{ overview.models }} 个配置模型</span

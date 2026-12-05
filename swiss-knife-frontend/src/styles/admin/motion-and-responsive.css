@@ -83,15 +83,9 @@
     width: 16px;
     height: 16px;
   }
-  .admin-nav .admin-nav-arrow {
-    display: none;
-  }
   .admin-topbar {
     min-height: 54px;
     padding-block: 9px;
-  }
-  .admin-location {
-    display: none;
   }
   .admin-console .admin-mobile-return {
     display: inline-flex;
@@ -133,9 +127,6 @@
     align-items: flex-start;
     gap: 18px;
     margin-bottom: 22px;
-  }
-  .admin-page-intro > p {
-    font-size: 13px;
   }
   .admin-console h1 {
     font-size: 24px;

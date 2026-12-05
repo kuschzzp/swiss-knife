@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { nextTick } from 'vue'
-import { useChannelEditor } from '../src/features/admin/useChannelEditor.ts'
-import type { CatalogModel } from '../src/features/admin/types.ts'
+import { useChannelEditor, modelSettingsError } from '../src/features/admin/useChannelEditor.ts'
+import type { CatalogModel, ProtocolCapabilities } from '../src/features/admin/types.ts'
 const row = (id = 'image-model'): CatalogModel => ({
   upstream_model: id,
   name: id,
@@ -14,6 +14,15 @@ const row = (id = 'image-model'): CatalogModel => ({
   supports_reference: true,
   quality_options: [],
   background_options: [],
+  output_formats: ['png'],
+  supports_output_compression: false,
+  complexity_options: [],
+  moderation_options: [],
+  supports_input_fidelity: false,
+  supports_mask: false,
+  supports_markup: false,
+  supports_custom_size: false,
+  max_references: 0,
   configured: false,
   missing: false,
   image_candidate: true,
@@ -115,6 +124,107 @@ test('地址改变后迟到的发现结果不覆盖当前草稿', async (context
   finish(json({ models: [row('stale')], source: 'remote', notice: '' }))
   await pending
   assert.equal(state.rows.value.length, 0)
+})
+
+const limits: ProtocolCapabilities = {
+  max_images: 10,
+  reference: true,
+  quality_options: ['low', 'medium', 'high', 'xhigh', 'max'],
+  background_options: ['opaque', 'transparent'],
+  max_references: 16,
+  output_formats: ['png', 'webp', 'jpeg'],
+  output_compression: true,
+  complexity_options: ['low', 'medium', 'high'],
+  moderation_options: ['auto', 'low'],
+  input_fidelity: true,
+  mask: true,
+  markup: true,
+  custom_size: true,
+}
+
+const advancedRow = (): CatalogModel => ({
+  ...row(),
+  name: '高级模型',
+  sizes: ['1024x1024'],
+  max_images: 4,
+  max_references: 16,
+  output_formats: ['png', 'webp'],
+  supports_output_compression: true,
+  complexity_options: ['low'],
+  moderation_options: ['auto', 'low'],
+  supports_input_fidelity: true,
+  supports_mask: true,
+  supports_markup: true,
+  supports_custom_size: true,
+})
+
+test('模型高级能力配置只接受协议声明，并校验参考图与尺寸上限', () => {
+  assert.equal(modelSettingsError(advancedRow(), limits), '')
+  assert.match(modelSettingsError({ ...advancedRow(), max_references: 17 }, limits), /0 至 16/)
+  assert.match(modelSettingsError({ ...advancedRow(), max_references: -1 }, limits), /0 至 16/)
+  assert.match(
+    modelSettingsError({ ...advancedRow(), output_formats: ['gif'] as never }, limits),
+    /不支持/,
+  )
+  const gemini = {
+    ...limits,
+    output_compression: false,
+    mask: false,
+    markup: false,
+    custom_size: false,
+  }
+  assert.match(
+    modelSettingsError({ ...advancedRow(), supports_output_compression: true }, gemini),
+    /不支持/,
+  )
+  assert.match(modelSettingsError({ ...advancedRow(), supports_mask: true }, gemini), /不支持/)
+  assert.match(modelSettingsError({ ...advancedRow(), supports_markup: true }, gemini), /不支持/)
+  assert.match(
+    modelSettingsError({ ...advancedRow(), supports_custom_size: true }, gemini),
+    /不支持/,
+  )
+  assert.equal(modelSettingsError({ ...advancedRow(), max_references: 0 }, limits), '')
+})
+
+test('高级能力配置随模型草稿一起保存，手动新增使用安全默认值', async (context) => {
+  const requests: { path: string; body: { models?: CatalogModel[] } }[] = []
+  context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
+    requests.push({ path: String(path), body: JSON.parse(String(init?.body)) })
+    return json({ id: 27 })
+  })
+  const state = harness(context)
+  await nextTick()
+  state.manualId.value = 'gateway-model'
+  state.addManual()
+  const model = state.advancedModel.value!
+  assert.deepEqual(model.output_formats, ['png'])
+  assert.equal(model.max_references, 0)
+  assert.equal(model.supports_mask, false)
+  state.applyModel({
+    ...model,
+    name: '网关图像模型',
+    output_formats: ['png', 'jpeg'],
+    supports_output_compression: true,
+    complexity_options: ['medium'],
+    moderation_options: ['low'],
+    supports_input_fidelity: true,
+    supports_mask: true,
+    supports_markup: true,
+    supports_custom_size: true,
+    max_references: 12,
+  })
+  state.setEnabled(state.rows.value[0], true)
+  await state.save()
+  const payload = requests[1].body.models?.[0]!
+  assert.deepEqual(payload.output_formats, ['png', 'jpeg'])
+  assert.equal(payload.supports_output_compression, true)
+  assert.deepEqual(payload.complexity_options, ['medium'])
+  assert.deepEqual(payload.moderation_options, ['low'])
+  assert.equal(payload.supports_input_fidelity, true)
+  assert.equal(payload.supports_mask, true)
+  assert.equal(payload.supports_markup, true)
+  assert.equal(payload.supports_custom_size, true)
+  assert.equal(payload.max_references, 12)
 })
 
 test('高级配置先写入渠道草稿，保存时一起提交参考图选项', async (context) => {

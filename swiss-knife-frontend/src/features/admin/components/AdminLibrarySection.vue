@@ -31,24 +31,15 @@ useErrorToast(error)
 </script>
 <template>
   <section class="admin-library">
-    <div class="material-tabs" role="group" aria-label="素材管理视图">
-      <button
-        class="admin-button"
-        type="button"
-        :aria-pressed="tab === 'items'"
-        @click="changeTab('items')"
-      >
-        素材内容
-      </button>
-      <button
-        class="admin-button"
-        type="button"
-        :aria-pressed="tab === 'sources'"
-        @click="changeTab('sources')"
-      >
-        订阅来源
-      </button>
-    </div>
+    <ElSegmented
+      v-model="tab"
+      :options="[
+        { label: '素材内容', value: 'items' },
+        { label: '订阅来源', value: 'sources' },
+      ]"
+      aria-label="素材管理视图"
+      @change="changeTab(tab)"
+    />
     <MaterialSourcesPanel
       v-if="tab === 'sources'"
       :refresh-token="refreshToken"
@@ -56,14 +47,15 @@ useErrorToast(error)
     />
     <template v-else>
       <div class="admin-section-toolbar admin-library-toolbar">
-        <label class="admin-library-search">
-          <IconSearch aria-hidden="true" /><input
-            v-model="query"
-            type="search"
-            aria-label="搜索素材标题、提示词或作者"
-            placeholder="搜索标题、提示词或作者"
-          />
-        </label>
+        <ElInput
+          class="admin-library-search"
+          :prefix-icon="IconSearch"
+          clearable
+          v-model="query"
+          type="search"
+          aria-label="搜索素材标题、提示词或作者"
+          placeholder="搜索标题、提示词或作者"
+        />
         <StudioSelect v-model="source" :options="sourceOptions" label="素材来源" />
         <StudioSelect
           v-model="status"
@@ -77,12 +69,12 @@ useErrorToast(error)
       </div>
 
       <div v-if="loading" class="admin-loading" role="status">正在读取素材…</div>
-      <div v-else-if="!data?.items.length" class="admin-panel admin-empty">没有匹配的素材。</div>
+      <ElEmpty v-else-if="!data?.items.length" description="没有匹配的素材。" />
       <div v-else class="admin-library-list">
         <article v-for="item in data.items" :key="item.id">
-          <button
-            class="material-preview"
-            type="button"
+          <ElButton
+            link
+            class="studio-action material-preview"
             :aria-label="`查看${item.title}`"
             @click="selected = item"
           >
@@ -94,11 +86,11 @@ useErrorToast(error)
               referrerpolicy="no-referrer"
               @error="($event.target as HTMLImageElement).hidden = true"
             /><span v-else>无预览</span>
-          </button>
+          </ElButton>
           <div>
-            <button class="material-title" type="button" @click="selected = item">
+            <ElButton link class="studio-action material-title" @click="selected = item">
               {{ item.title }}
-            </button>
+            </ElButton>
             <p>{{ item.category }} · {{ item.source_name }} · {{ item.author || '未署名' }}</p>
             <span
               class="admin-badge"
@@ -106,11 +98,11 @@ useErrorToast(error)
               >{{ item.status === 'published' ? '展示中' : '已隐藏' }}</span
             >
           </div>
-          <button class="admin-button" type="button" :disabled="busy" @click="toggleStatus(item)">
+          <ElButton :disabled="busy" @click="toggleStatus(item)">
             <component :is="item.status === 'published' ? IconEyeOff : IconEye" />{{
               item.status === 'published' ? '隐藏' : '恢复展示'
             }}
-          </button>
+          </ElButton>
         </article>
       </div>
       <nav
@@ -118,22 +110,15 @@ useErrorToast(error)
         class="admin-pagination"
         aria-label="素材管理分页"
       >
-        <span>{{ data.total }} 条 · 第 {{ page }} 页</span
-        ><button
-          class="admin-button"
-          type="button"
-          :disabled="page <= 1 || loading"
-          @click="page--"
-        >
-          上一页</button
-        ><button
-          class="admin-button"
-          type="button"
-          :disabled="!data.next_page || loading"
-          @click="page++"
-        >
-          下一页
-        </button>
+        <ElPagination
+          v-model:current-page="page"
+          :page-size="data.page_size"
+          :total="data.total"
+          :disabled="loading"
+          layout="total, prev, pager, next"
+          :pager-count="5"
+          background
+        />
       </nav>
     </template>
 
@@ -152,25 +137,8 @@ useErrorToast(error)
   display: grid;
   gap: 22px;
 }
-.material-tabs {
-  display: flex;
-  gap: 28px;
-  border-bottom: 1px solid var(--admin-line);
-}
-.material-tabs .admin-button {
-  min-height: 44px;
-  padding: 6px 0 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  color: var(--admin-muted);
-  background: transparent;
-  font-size: 14px;
-}
-.material-tabs .admin-button[aria-pressed='true'] {
-  border-bottom-color: var(--admin-ink);
-  color: var(--admin-ink);
-  font-weight: 600;
+.admin-library > .el-segmented {
+  justify-self: start;
 }
 /* 搜索与筛选收拢为一组：输入即检索，不再单独放搜索按钮。 */
 .admin-library-toolbar {
@@ -182,17 +150,8 @@ useErrorToast(error)
   margin-bottom: 0;
 }
 .admin-library-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   flex: 1 1 320px;
   max-width: 460px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--admin-muted);
 }
 .admin-library-search:focus-within {
   color: var(--admin-accent);

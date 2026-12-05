@@ -11,7 +11,7 @@ import {
   suggestedImageSizeProfile,
 } from '../src/domain/imageSizes.ts'
 import { available } from '../src/domain/generation.ts'
-import { formatSize } from '../src/shared/formatters.ts'
+import { formatDateTime, formatSize } from '../src/shared/formatters.ts'
 import type { DrawingOptions, Model } from '../src/domain/types.ts'
 
 test('every suggested size satisfies GPT Image 2 custom-size limits and its advertised ratio', () => {
@@ -38,6 +38,7 @@ test('cinema ratio and pixel labels stay consistent across resolutions and custo
   assert.equal(imageRatio('1600x1000'), '8:5')
   assert.equal(imageRatio('auto'), 'auto')
   assert.equal(formatSize('0x0'), '0x0')
+  assert.equal(formatDateTime('2026-12-04T14:52:06.123Z'), '2026-12-04 22:52:06')
 })
 
 test('every common ratio has a fixed selectable size regardless of configured model sizes', () => {
@@ -114,6 +115,11 @@ test('common ratios and quantities stay available while actual reference limits 
     count: 1,
     quality: 'auto',
     background: 'auto',
+    output_format: 'png',
+    output_compression: null,
+    complexity: null,
+    moderation: 'auto',
+    input_fidelity: null,
   }
   const wide = imageRatioChoices(model.sizes).find((item) => item.value === '16:9')!
   assert.ok(wide.sizes.some((size) => available(model, { ...values, size }, false)))

@@ -43,6 +43,11 @@ export function useRecipeSave(
         count: draft.count,
         quality: draft.quality,
         background: draft.background,
+        output_format: draft.output_format,
+        output_compression: draft.output_compression,
+        complexity: draft.complexity,
+        moderation: draft.moderation,
+        input_fidelity: draft.input_fidelity,
       }
     const matched = models.value.find(
       (model) => model.upstream_model === job.upstream_model || model.name === job.model_name,
@@ -53,6 +58,11 @@ export function useRecipeSave(
       count: job.count,
       quality: job.quality ?? 'auto',
       background: job.background ?? 'auto',
+      output_format: job.output_format ?? 'png',
+      output_compression: job.output_compression ?? null,
+      complexity: job.complexity ?? null,
+      moderation: job.moderation ?? 'auto',
+      input_fidelity: job.input_fidelity ?? null,
     }
   }
 
@@ -84,7 +94,7 @@ export function useRecipeSave(
           { length: requiredCount },
           (_, index) => draft.pendingReferenceDescriptions[index] || '',
         )
-      : references.map((reference) => reference.poseDescription || '')
+      : references.map(() => '')
     if (keep && references.length < requiredCount && !job) {
       error.value = '请先按原顺序补齐全部参考图，或取消保存参考图。'
       return
@@ -99,7 +109,7 @@ export function useRecipeSave(
           const asset = await libraryService.uploadAsset(
             reference.file,
             `${name.value.trim().slice(0, 85)} · 图${index + 1}`,
-            reference.poseDescription ? 'pose' : 'other',
+            'other',
           )
           if (!active()) return
           assetIds.value[index] = asset.id

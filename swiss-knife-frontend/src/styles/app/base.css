@@ -62,8 +62,16 @@ h3 {
 :focus-visible:not(
   :where(input, textarea, [contenteditable], [role='combobox'], [data-field-control])
 ) {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+/* 浮层关闭仍恢复焦点；鼠标/触控模式仅隐藏操作控件的额外轮廓，输入框反馈保持原样。
+ * 此处统一优先于框架和局部 scoped 轮廓，Tab 等导航键会立即恢复键盘模式。 */
+:root[data-focus-modality='pointer']
+  :focus-visible:not(
+    :where(input, textarea, [contenteditable], [role='combobox'], [data-field-control])
+  ) {
+  outline: none !important;
 }
 .muted {
   color: var(--muted);
@@ -96,6 +104,7 @@ h3 {
 .skip-link:focus {
   transform: none;
 }
+/* 按钮系统对齐 Element Plus 视觉：default 无边框透明底、primary 墨黑实心、icon 裸图标。 */
 .button,
 .icon-button {
   display: inline-flex;
@@ -130,6 +139,7 @@ h3 {
   border-radius: var(--button-small-radius);
   font-size: 13px;
 }
+/* primary：墨黑实心，对齐 ElButton primary */
 .button.primary {
   border-color: var(--primary);
   background: var(--primary);
@@ -139,31 +149,46 @@ h3 {
   border-color: var(--primary-hover);
   background: var(--primary-hover);
 }
+/* secondary / outline：浅边框白底，对齐 ElButton default */
 .button.secondary,
-.button.outline,
-.icon-button.boxed {
+.button.outline {
   border-color: var(--line);
   background: var(--white);
   color: var(--ink);
 }
 .button.secondary:hover:not(:disabled),
-.button.outline:hover:not(:disabled),
-.icon-button.boxed:hover:not(:disabled) {
+.button.outline:hover:not(:disabled) {
   border-color: #c6cfd2;
   background: var(--panel);
 }
-.button.quiet:hover:not(:disabled),
-.icon-button:hover:not(:disabled) {
+.button.quiet:hover:not(:disabled) {
   background: var(--panel);
 }
+/* icon-button：裸图标，无边框无背景，hover 浅灰底——对齐 ElButton text/icon 风格 */
 .icon-button {
   width: 36px;
   height: 36px;
   min-height: 36px;
   flex: 0 0 36px;
   padding: 0;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
 }
+.icon-button:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--ink);
+}
+.icon-button.boxed {
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.icon-button.boxed:hover:not(:disabled) {
+  border-color: #c6cfd2;
+  background: var(--panel);
+}
+/* text-button：对齐 ElButton link 类型 */
 .text-button {
   display: inline-flex;
   align-items: center;
@@ -191,11 +216,21 @@ h3 {
   gap: 8px;
 }
 
-/* 输入焦点由光标或控件内部的指示标记表达。 */
+/* Element Plus 由外层 wrapper 提供焦点环，保留原生编辑区和文件选择的可见焦点。 */
 :where(input, textarea, [contenteditable]):focus {
   outline: none;
   box-shadow: none;
   caret-color: var(--accent);
+}
+:where(
+  input:not(.el-input__inner):not(.el-select__input):not(.el-checkbox__original):not(
+      .el-switch__input
+    ),
+  textarea:not(.el-textarea__inner),
+  [contenteditable]
+):focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
 }
 input[type='range']:focus-visible {
   accent-color: var(--accent);

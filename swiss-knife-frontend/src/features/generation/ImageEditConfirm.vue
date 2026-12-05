@@ -10,15 +10,15 @@ useErrorToast(() => feedbackProps.error)
 </script>
 
 <template>
-  <LibraryDialog title="用这张图片开始编辑？" @close="$emit('close')">
+  <LibraryDialog title="用这张图片开始编辑？" :busy="busy" @close="$emit('close')">
     <div class="edit-confirm-body">
       <p>将清空当前提示词并添加编辑原图，已有参考图会保留。</p>
     </div>
     <template #footer>
-      <button class="button secondary" type="button" @click="$emit('close')">取消</button>
-      <button class="button primary" type="button" :disabled="busy" @click="$emit('confirm')">
+      <ElButton :disabled="busy" @click="$emit('close')">取消</ElButton>
+      <ElButton type="primary" :loading="busy" @click="$emit('confirm')">
         {{ busy ? '正在读取原图…' : '开始编辑' }}
-      </button>
+      </ElButton>
     </template>
   </LibraryDialog>
 </template>

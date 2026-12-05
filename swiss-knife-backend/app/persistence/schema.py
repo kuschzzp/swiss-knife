@@ -18,7 +18,7 @@ from app.persistence.database import Base, build_engine
 from app.persistence.models import StudioPolicy, User
 from app.persistence.rebuild import discard_previous_catalog, discard_retired_content
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 SCHEMA_LOCK = 828_623_134_625
 schema_revision = Table(
     "studio_schema_revision",
@@ -70,7 +70,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
         )
         if revision is None:
             Base.metadata.create_all(connection)
-        elif revision not in (1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION):
+        elif revision not in (1, 2, 3, 4, 5, 6, 7, 8, 9, SCHEMA_VERSION):
             raise RuntimeError(
                 f"Unsupported studio schema revision {revision}; expected {SCHEMA_VERSION}."
             )
@@ -114,12 +114,11 @@ def bootstrap_database(engine, settings: Settings) -> None:
             table.create(connection, checkfirst=True)
         # 版本5只增加短期注册验证码表，不改变旧用户、任务及素材结构。
         CaptchaChallenge.__table__.create(connection, checkfirst=True)
-        # 版本6扩展有序参考图、可编辑姿势与多图配方；旧单图字段继续兼容读取。
+        # 版本6扩展有序参考图与多图配方；旧单图字段继续兼容读取。
         if revision is not None and revision < 6:
             additions = {
                 "jobs": [("reference_images", "JSON NOT NULL DEFAULT '[]'")],
                 "library_personal_assets": [
-                    ("pose_document", "JSON"),
                     ("image_revision", "VARCHAR(36)"),
                 ],
                 "library_recipes": [
@@ -142,6 +141,58 @@ def bootstrap_database(engine, settings: Settings) -> None:
                 connection.exec_driver_sql(
                     "ALTER TABLE users ADD COLUMN avatar_image VARCHAR(37) NOT NULL DEFAULT ''"
                 )
+        # 版本9为用户删除的终态任务保留匿名统计行；旧任务默认未删除。
+        if revision is not None and revision < 9:
+            columns = {column["name"] for column in inspect(connection).get_columns("jobs")}
+            if "deleted_at" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE jobs ADD COLUMN deleted_at TIMESTAMP WITH TIME ZONE"
+                )
+            connection.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_jobs_deleted_at ON jobs (deleted_at)"
+            )
+        # 版本10补齐 OpenAI Images 官方参数：输出格式、压缩、复杂度、审核、
+        # 输入保真度、遮罩/标记图、参考图上限及响应用量快照。
+        if revision is not None and revision < 10:
+            model_columns = {
+                column["name"] for column in inspect(connection).get_columns("image_models")
+            }
+            model_additions = {
+                "output_formats": "JSON NOT NULL DEFAULT '[]'",
+                "supports_output_compression": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "complexity_options": "JSON NOT NULL DEFAULT '[]'",
+                "moderation_options": "JSON NOT NULL DEFAULT '[]'",
+                "supports_input_fidelity": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "supports_mask": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "supports_markup": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "supports_custom_size": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "max_references": "SMALLINT NOT NULL DEFAULT 8",
+            }
+            for name, definition in model_additions.items():
+                if name not in model_columns:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE image_models ADD COLUMN {name} {definition}"
+                    )
+            connection.exec_driver_sql(
+                "UPDATE image_models SET output_formats = '[\"png\"]' WHERE output_formats = '[]'"
+            )
+            job_columns = {column["name"] for column in inspect(connection).get_columns("jobs")}
+            job_additions = {
+                "output_format": "VARCHAR(8) NOT NULL DEFAULT 'png'",
+                "output_compression": "SMALLINT",
+                "complexity": "VARCHAR(8)",
+                "moderation": "VARCHAR(8) NOT NULL DEFAULT 'auto'",
+                "input_fidelity": "VARCHAR(8)",
+                "mask_extension": "VARCHAR(4) NOT NULL DEFAULT ''",
+                "mask_digest": "VARCHAR(64) NOT NULL DEFAULT ''",
+                "markup_extension": "VARCHAR(4) NOT NULL DEFAULT ''",
+                "markup_digest": "VARCHAR(64) NOT NULL DEFAULT ''",
+                "usage": "JSON NOT NULL DEFAULT '{}'",
+                "actual": "JSON NOT NULL DEFAULT '{}'",
+            }
+            for name, definition in job_additions.items():
+                if name not in job_columns:
+                    connection.exec_driver_sql(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
         if revision is not None and revision != SCHEMA_VERSION:
             connection.execute(
                 update(schema_revision)

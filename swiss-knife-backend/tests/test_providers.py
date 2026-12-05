@@ -81,6 +81,7 @@ class OpenAIProviderTests(TestCase):
                     "model": "test-image",
                     "prompt": "雪山",
                     "size": "1024x1024",
+                    "output_format": "png",
                     "n": 1,
                 },
             )
@@ -88,6 +89,31 @@ class OpenAIProviderTests(TestCase):
 
         self.use_handler(handler)
         self.assertEqual(self.generate(), [GeneratedImage(self.png, "image/png", "png")])
+
+    def test_complete_batch_uses_one_request(self):
+        self.use_handler(
+            lambda request: self.response(200, payload={"data": [self.encoded_image] * 2})
+        )
+
+        self.assertEqual(len(self.generate(count=2)), 2)
+        self.assertEqual([json.loads(request.content)["n"] for request in self.calls], [2])
+
+    def test_short_batch_requests_each_missing_image(self):
+        self.use_handler(lambda request: self.response(200, payload={"data": [self.encoded_image]}))
+
+        self.assertEqual(len(self.generate(count=3)), 3)
+        self.assertEqual([json.loads(request.content)["n"] for request in self.calls], [3, 1, 1])
+
+    def test_failed_follow_up_preserves_results_and_stops_remaining_requests(self):
+        def handler(request):
+            if json.loads(request.content)["n"] == 1:
+                return self.response(502)
+            return self.response(200, payload={"data": [self.encoded_image]})
+
+        self.use_handler(handler)
+
+        self.assertEqual(self.generate(count=3), [GeneratedImage(self.png, "image/png", "png")])
+        self.assertEqual([json.loads(request.content)["n"] for request in self.calls], [3, 1])
 
     def test_reference_generation_automatically_selects_single_image_field(self):
         def handler(request):
@@ -136,7 +162,7 @@ class OpenAIProviderTests(TestCase):
                 }
                 self.assertEqual(fields["quality"], b"high")
                 self.assertEqual(fields["background"], b"opaque")
-                self.assertNotIn("output_format", fields)
+                self.assertEqual(fields["output_format"], b"png")
             return self.response(200, payload={"data": [self.encoded_image]})
 
         self.use_handler(handler)
@@ -195,6 +221,7 @@ class OpenAIProviderTests(TestCase):
             )
         )
         self.assertEqual(len(self.generate(count=2)), 1)
+        self.assertEqual(len(self.calls), 1)
 
     def test_large_response_is_rejected(self):
         self.use_handler(lambda request: self.response(200, payload={"data": [self.encoded_image]}))

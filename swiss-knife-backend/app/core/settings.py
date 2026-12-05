@@ -64,6 +64,7 @@ class Settings(BaseSettings):
         le=86400,
         validation_alias="STUDIO_QUEUE_TIMEOUT_SECONDS",
     )
+    worker_concurrency: int = Field(default=5, ge=1, validation_alias="STUDIO_WORKER_CONCURRENCY")
 
     @field_validator("log_level", mode="before")
     @classmethod

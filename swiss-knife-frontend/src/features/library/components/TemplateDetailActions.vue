@@ -10,18 +10,12 @@ const emit = defineEmits<{ apply: [mode: ApplyMode] }>()
 </script>
 <template>
   <div class="library-detail-actions">
-    <button
-      v-if="overwrites"
-      class="button secondary"
-      type="button"
-      :disabled="busy"
-      @click="emit('apply', 'append')"
-    >
+    <ElButton v-if="overwrites" :disabled="busy" @click="emit('apply', 'append')">
       追加到提示词
-    </button>
-    <button class="button primary" type="button" :disabled="busy" @click="emit('apply', 'replace')">
+    </ElButton>
+    <ElButton type="primary" :loading="busy" @click="emit('apply', 'replace')">
       {{ busy ? '正在应用…' : overwrites ? '替换并使用' : '使用这个案例' }}<IconArrowRight />
-    </button>
+    </ElButton>
   </div>
 </template>
 <style scoped>
@@ -33,7 +27,7 @@ const emit = defineEmits<{ apply: [mode: ApplyMode] }>()
   gap: 8px;
 }
 @media (max-width: 540px) {
-  .library-detail-actions > .button {
+  .library-detail-actions > .el-button {
     flex: 1;
     justify-content: center;
     padding-inline: 10px;

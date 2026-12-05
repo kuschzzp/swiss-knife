@@ -114,14 +114,14 @@ onUnmounted(() => {
             aria-hidden="true"
           />
           <span>{{ item.message }}</span>
-          <button
-            type="button"
-            class="toast-close"
+          <ElButton
+            link
+            class="studio-action toast-close"
             aria-label="关闭提示"
             @click="dismissToast(item.id)"
           >
             <IconX aria-hidden="true" />
-          </button>
+          </ElButton>
         </div>
       </TransitionGroup>
     </div>

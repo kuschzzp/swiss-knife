@@ -10,9 +10,11 @@ from app.persistence.models import Channel, ImageModel, Job, User
 
 
 def visible_jobs(user: User):
-    """构造当前用户尚未过期的记录查询；排队和运行中任务尚未开始七日倒计时。"""
+    """构造当前用户尚未删除且未过期的记录查询；排队和运行中任务尚未开始七日倒计时。"""
     return select(Job).where(
-        Job.user_id == user.id, or_(Job.expires_at.is_(None), Job.expires_at > utc_now())
+        Job.user_id == user.id,
+        Job.deleted_at.is_(None),
+        or_(Job.expires_at.is_(None), Job.expires_at > utc_now()),
     )
 
 

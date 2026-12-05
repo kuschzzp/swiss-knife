@@ -9,7 +9,7 @@ WORKDIR /app
 COPY swiss-knife-frontend/package.json swiss-knife-frontend/package-lock.json ./
 RUN npm ci
 
-# public/library/ 中的图片是站点实际运行资源，会随 Vite 复制到 dist/。
+# public/ 中的品牌等静态资源会随 Vite 复制到 dist/；第三方素材在运行时读取。
 # 本地 node_modules、dist 和密钥配置由 .dockerignore 排除，不会覆盖容器内依赖。
 COPY swiss-knife-frontend/ .
 RUN npm run build

@@ -1,4 +1,4 @@
-/** 渠道模型删除请求与草稿回归：失败保留、等待互斥、保存不能重建未勾选候选。 */
+/** 模型删除先进入编辑草稿：取消不落库，保存统一提交，重新发现不能撤销删除。 */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { useChannelEditor } from '../src/features/admin/useChannelEditor.ts'
@@ -57,76 +57,68 @@ function harness(context: import('node:test').TestContext) {
   })
   context.mock.method(console, 'warn', () => undefined)
   let saved = 0
-  let deleted = 0
-  const state = useChannelEditor(
-    channel,
-    () => saved++,
-    () => deleted++,
-  )
-  return { ...state, saved: () => saved, deleted: () => deleted }
+  const state = useChannelEditor(channel, () => saved++)
+  return { ...state, saved: () => saved }
 }
 
-test('删除模型配置使用DELETE与CSRF，等待期间禁止双击和保存，成功后同步配置列表', async (context) => {
-  let resolve!: (value: Response) => void
-  const requests: { path: string; init?: RequestInit }[] = []
+test('删除已配置模型只改变草稿，放弃编辑后重新进入仍读取到原模型', async (context) => {
+  const requests: string[] = []
   context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
-    requests.push({ path: String(path), init })
-    return new Promise<Response>((done) => {
-      resolve = done
-    })
+    assert.equal(init?.method, 'GET', '保存前不得发送配置写入或删除请求')
+    requests.push(String(path))
+    return json([{ ...row(), channel_id: channel.id }])
   })
   const state = harness(context)
-  state.rows.value = [row()]
-  const original = state.rows.value[0]
-  state.confirmDelete(original)
-  const pending = state.removeModel()
-  await state.removeModel()
-  await state.save()
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].path, '/api/admin/models/5/')
-  assert.equal(requests[0].init?.method, 'DELETE')
-  assert.equal(new Headers(requests[0].init?.headers).get('X-CSRFToken'), 'csrf-test')
-  assert.equal(state.rows.value.length, 1)
-  assert.equal(state.saving.value, true)
-  resolve(new Response(null, { status: 204 }))
-  await pending
-  assert.deepEqual(state.rows.value, [])
-  assert.equal(state.selectedDelete.value, null)
-  assert.equal(state.deleted(), 1)
-  assert.equal(state.saved(), 0)
-  assert.deepEqual(
-    toastMessages.value.map((message) => message.message),
-    ['已删除模型配置。'],
-  )
-})
-
-test('活动任务拒绝删除时保留原模型、确认框及未保存设置，并可重试', async (context) => {
-  let blocked = true
-  context.mock.method(globalThis, 'fetch', async () =>
-    blocked ? json({ error: '该模型还有待处理任务。' }, 409) : new Response(null, { status: 204 }),
-  )
-  const state = harness(context)
-  state.rows.value = [row()]
-  state.rows.value[0].name = '尚未保存的新名称'
+  await state.loadConfigured()
   state.confirmDelete(state.rows.value[0])
   await state.removeModel()
-  assert.equal(state.rows.value[0].name, '尚未保存的新名称')
-  assert.ok(state.selectedDelete.value)
-  assert.match(state.deleteError.value, /待处理任务/)
-  assert.equal(state.deleted(), 0)
-  blocked = false
+  assert.equal(requests.length, 1)
+  assert.deepEqual(state.rows.value, [])
+  assert.equal(state.selectedDelete.value, null)
+  assert.equal(state.modelsChanged.value, true)
+  assert.equal(state.saved(), 0)
+  assert.match(toastMessages.value[0].message, /保存渠道后生效/)
+  const reopened = useChannelEditor(channel, () => undefined)
+  await reopened.loadConfigured()
+  assert.equal(reopened.rows.value[0].id, 5)
+  assert.equal(requests.length, 2)
+})
+
+test('保存时才提交待删除清单，任务冲突保留编辑草稿并可重试', async (context) => {
+  let blocked = true
+  const batches: { deleted_model_ids: number[]; models: CatalogModel[] }[] = []
+  context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
+    assert.equal(init?.method, 'PUT')
+    if (String(path).endsWith('/channels/1/')) return json(channel)
+    assert.equal(String(path), '/api/admin/channels/1/models/')
+    assert.equal(new Headers(init?.headers).get('X-CSRFToken'), 'csrf-test')
+    batches.push(JSON.parse(String(init?.body)))
+    return blocked ? json({ error: '该模型还有待处理任务。' }, 409) : json({ models: [] })
+  })
+  const state = harness(context)
+  state.rows.value = [row(), row({ id: 6, upstream_model: 'kept', name: '尚未保存的新名称' })]
+  state.confirmDelete(state.rows.value[0])
   await state.removeModel()
-  assert.equal(state.rows.value.length, 0)
-  assert.equal(state.deleted(), 1)
+  assert.equal(batches.length, 0)
+  await state.save()
+  assert.equal(state.rows.value[0].name, '尚未保存的新名称')
+  assert.match(state.error.value, /待处理任务/)
+  assert.deepEqual(batches[0].deleted_model_ids, [5])
+  assert.equal(state.saved(), 0)
+  blocked = false
+  await state.save()
+  assert.deepEqual(batches[1], batches[0])
+  assert.equal(state.saved(), 1)
 })
 
 test('保存仅包含现有配置、启用候选和明确手动草稿，不将已删除或未勾选目录项建回', async (context) => {
-  let body: { models: { upstream_model: string }[] } | undefined
+  let body: { models: { upstream_model: string }[]; deleted_model_ids: number[] } | undefined
   context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
     if (String(path).endsWith('/models/') && init?.method === 'PUT')
       body = JSON.parse(String(init.body))
     if (String(path).endsWith('/channels/1/') && init?.method === 'PUT') return json(channel)
-    return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ models: [] })
+    assert.notEqual(init?.method, 'DELETE')
+    return json({ models: [] })
   })
   const state = harness(context)
   state.rows.value = [
@@ -144,12 +136,12 @@ test('保存仅包含现有配置、启用候选和明确手动草稿，不将�
   ]
   state.confirmDelete(state.rows.value[0])
   await state.removeModel()
-  state.modelsChanged.value = true
   await state.save()
   assert.deepEqual(
     body?.models.map((model) => model.upstream_model),
     ['saved-disabled', 'chosen-remote', 'manual-draft'],
   )
+  assert.deepEqual(body?.deleted_model_ids, [5])
   assert.equal(state.saved(), 1)
 })
 
@@ -170,19 +162,42 @@ test('移除未保存手动草稿不调用DELETE，也不改变其他模型的�
   await state.removeModel()
   assert.equal(state.rows.value.length, 1)
   assert.equal(state.rows.value[0].id, 5)
-  assert.equal(state.deleted(), 0)
+  assert.equal(state.modelsChanged.value, true)
 })
 
-test('配置已被另一窗口删除或首个响应丢失时，404仍同步本地删除状态', async (context) => {
-  context.mock.method(globalThis, 'fetch', async () => json({ error: '记录不存在。' }, 404))
+test('重新拉取上游目录不会把当前草稿中待删除的模型加回来', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () =>
+    json({ models: [row()], source: 'remote', notice: '' }),
+  )
   const state = harness(context)
   state.rows.value = [row()]
   state.confirmDelete(state.rows.value[0])
   await state.removeModel()
+  await state.discover()
   assert.deepEqual(state.rows.value, [])
   assert.equal(state.selectedDelete.value, null)
-  assert.equal(state.deleteError.value, '')
-  assert.equal(state.deleted(), 1)
+})
+
+test('手动重新添加待删除模型会撤销删除，保留原编号和未保存能力', async (context) => {
+  let body: { deleted_model_ids?: number[]; models: CatalogModel[] } | undefined
+  context.mock.method(globalThis, 'fetch', async (path: unknown, init?: RequestInit) => {
+    assert.equal(init?.method, 'PUT')
+    if (String(path).endsWith('/models/')) body = JSON.parse(String(init?.body))
+    return json(channel)
+  })
+  const state = harness(context)
+  state.rows.value = [row({ name: '自定义名称', max_images: 3 })]
+  state.confirmDelete(state.rows.value[0])
+  await state.removeModel()
+  state.manualId.value = 'image-test'
+  state.addManual()
+  assert.equal(state.rows.value[0].id, 5)
+  assert.equal(state.rows.value[0].name, '自定义名称')
+  assert.equal(state.rows.value[0].max_images, 3)
+  state.advancedModel.value = null
+  await state.save()
+  assert.deepEqual(body?.deleted_model_ids ?? [], [])
+  assert.equal(body?.models[0].name, '自定义名称')
 })
 
 test('已配置与上游目录分别筛选，全选只影响当前搜索结果', (context) => {

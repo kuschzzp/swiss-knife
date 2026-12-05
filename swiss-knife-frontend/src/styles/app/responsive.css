@@ -1,8 +1,5 @@
 /* 页面各自维护内容断点；这里只负责应用导航、顶栏和全站减少动态偏好。 */
 @media (max-width: 1120px) {
-  .app-shell {
-    --rail-width: 166px;
-  }
   .app-main {
     padding-inline: 24px;
   }
@@ -50,7 +47,7 @@
     transform: translateX(0);
   }
   .rail-brand {
-    margin-bottom: 18px;
+    min-height: 40px;
   }
   .mobile-nav-close {
     display: inline-flex;
@@ -65,9 +62,9 @@
     padding-inline: 12px;
   }
   .nav-collapsed .rail-brand {
-    margin-inline: 10px;
+    margin-inline: 9px;
   }
-  .nav-scrim {
+  .nav-scrim.el-button {
     display: block;
     position: fixed;
     z-index: 30;
@@ -81,9 +78,6 @@
   }
   .page-section {
     padding-top: 24px;
-  }
-  .rail-note {
-    font-size: 11px;
   }
 }
 @media (max-width: 560px) {

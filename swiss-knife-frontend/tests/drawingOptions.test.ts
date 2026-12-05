@@ -57,6 +57,90 @@ test('switching models, refreshing a catalog and adding references preserve all 
   }
 })
 
+test('advanced options and mask files are submitted with the selected model capabilities', async (context) => {
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { cookie: '' } })
+  context.after(() => {
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument)
+    else Reflect.deleteProperty(globalThis, 'document')
+  })
+  const advanced: Model = {
+    ...model(1),
+    max_references: 16,
+    output_formats: ['png', 'webp', 'jpeg'],
+    supports_output_compression: true,
+    complexity_options: ['low', 'medium', 'high'],
+    moderation_options: ['auto', 'low'],
+    supports_input_fidelity: true,
+    supports_mask: true,
+    supports_markup: true,
+  }
+  let captured: FormData | null = null
+  context.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
+    if (String(input).endsWith('/session/'))
+      return new Response(
+        JSON.stringify({ user: { username: 'tester', is_superuser: true }, quota: null }),
+      )
+    captured = init!.body as FormData
+    return new Response(
+      JSON.stringify({
+        id: 'advanced-job',
+        status: 'queued',
+        created_at: '2026-11-19T00:00:00Z',
+        images: [],
+      }),
+      { status: 202 },
+    )
+  })
+  const scope = effectScope()
+  const studio = scope.run(() => createStudio())!
+  studio.session.value = { user: { username: 'tester', is_superuser: true }, quota: null }
+  studio.ready.value = true
+  studio.models.value = [advanced]
+  Object.assign(studio.draft, choices, {
+    model: '1',
+    prompt: '高级参数提交',
+    output_format: 'webp',
+    output_compression: 75,
+    complexity: 'medium',
+    moderation: 'low',
+    input_fidelity: 'high',
+    markup: null,
+  })
+  studio.draft.references = [
+    {
+      id: 'reference',
+      file: new File(['ref'], 'ref.png', { type: 'image/png' }),
+      source: 'upload',
+    },
+  ]
+  studio.draft.mask = new File(['mask'], 'mask.png', { type: 'image/png' })
+  const error = ref('')
+  const submission = useGenerationSubmission(
+    studio,
+    { name: 'history' } as never,
+    { push: async () => {} } as never,
+    error,
+    () => {},
+  )
+  try {
+    await submission.submit()
+    assert.equal(error.value, '')
+    assert.equal(studio.jobs.value[0]?.id, 'advanced-job')
+    const body = captured!
+    assert.equal(body.get('output_format'), 'webp')
+    assert.equal(body.get('output_compression'), '75')
+    assert.equal(body.get('complexity'), 'medium')
+    assert.equal(body.get('moderation'), 'low')
+    assert.equal(body.get('input_fidelity'), 'high')
+    assert.equal(body.getAll('references').length, 1)
+    assert.equal((body.get('mask') as File).name, 'mask.png')
+    assert.equal(body.get('markup'), null)
+  } finally {
+    scope.stop()
+  }
+})
+
 test('selected public options are posted unchanged despite sparse model capability metadata', async (context) => {
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { cookie: '' } })

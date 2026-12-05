@@ -16,20 +16,21 @@ const shownTemplates = computed(() =>
 </script>
 <template>
   <div class="admin-section-toolbar">
-    <label class="admin-search"
-      ><IconSearch /><input
-        v-model="templateQuery"
-        aria-label="搜索模板"
-        placeholder="搜索名称、分类或提示词" /></label
-    ><span class="admin-context-label">{{ shownTemplates.length }} 个模板</span>
+    <ElInput
+      style="max-width: 380px"
+      :prefix-icon="IconSearch"
+      clearable
+      v-model="templateQuery"
+      aria-label="搜索模板"
+      placeholder="搜索名称、分类或提示词"
+    />
+    <span class="admin-context-label">{{ shownTemplates.length }} 个模板</span>
   </div>
   <div v-if="!templates.length" class="admin-panel admin-empty">
     <span class="admin-symbol"><IconBooks /></span>
     <h2>创建第一个提示词模板</h2>
     <p>保存提示词和示例图，帮助用户更快开始创作。</p>
-    <button class="admin-button admin-button-primary" type="button" @click="emit('edit', null)">
-      <IconPlus /> 新增模板
-    </button>
+    <ElButton type="primary" @click="emit('edit', null)"> <IconPlus /> 新增模板 </ElButton>
   </div>
   <div v-else class="admin-template-gallery">
     <article
@@ -38,9 +39,9 @@ const shownTemplates = computed(() =>
       class="admin-template-card"
       :style="{ '--card-index': index }"
     >
-      <button
-        class="admin-template-cover"
-        type="button"
+      <ElButton
+        link
+        class="studio-action admin-template-cover"
         :aria-label="`编辑模板 ${item.name}`"
         @click="emit('edit', item)"
       >
@@ -51,13 +52,13 @@ const shownTemplates = computed(() =>
         /><span v-else class="admin-no-cover"
           ><IconPhoto /><span>未上传示例图</span><small>点击编辑并上传</small></span
         ><span class="admin-cover-category">{{ item.category }}</span>
-      </button>
+      </ElButton>
       <div class="admin-template-card-content">
         <div class="admin-template-title">
           <h2 :title="item.name">{{ item.name }}</h2>
-          <span class="admin-badge" :data-state="item.enabled ? 'succeeded' : 'neutral'">{{
+          <ElTag :type="item.enabled ? 'success' : 'info'">{{
             item.enabled ? '启用' : '停用'
-          }}</span>
+          }}</ElTag>
         </div>
         <p class="admin-template-excerpt">{{ item.prompt }}</p>
         <div class="admin-template-tags">
@@ -66,16 +67,15 @@ const shownTemplates = computed(() =>
           >
         </div>
         <footer>
-          <button class="admin-button" type="button" @click="emit('edit', item)">
-            编辑模板 <IconArrowRight /></button
-          ><button
-            class="admin-channel-toggle admin-danger-link"
-            type="button"
+          <ElButton @click="emit('edit', item)"> 编辑模板 <IconArrowRight /></ElButton>
+          <ElButton
+            text
+            type="danger"
             :aria-label="`删除模板 ${item.name}`"
             @click="emit('edit', item, true)"
           >
             删除
-          </button>
+          </ElButton>
         </footer>
       </div>
     </article>

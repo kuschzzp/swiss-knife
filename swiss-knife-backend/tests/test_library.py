@@ -206,7 +206,7 @@ def test_asset_quotas_invalid_files_and_recipe_limits(client, monkeypatch):
     login_admin(client)
     bad = client.post(
         PUBLIC + "/assets/",
-        data={"name": "bad", "kind": "pose"},
+        data={"name": "bad", "kind": "other"},
         files={"image": ("bad.png", b"invalid", "image/png")},
         headers=csrf(client),
     )
@@ -280,7 +280,7 @@ def test_revision_three_upgrade_adds_library_without_resetting_existing_data(cli
 @pytest.mark.parametrize(
     "change",
     [
-        {"prompt": "x" * 20001},
+        {"prompt": "x" * 32001},
         {"options": {"model": "1", "size": "1024x1024", "count": 11}},
         {"values": {"bad key": "x"}},
         {"reference_asset_id": str(uuid.uuid4())},

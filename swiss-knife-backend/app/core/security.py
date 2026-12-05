@@ -1,7 +1,10 @@
-"""渠道密钥的可逆加密边界。
+"""渠道密钥的可逆加密边界与匿名安全标识。
 
 数据库只保存 Fernet 密文；主密钥来自环境配置且不随数据库备份暴露。
 解密失败只报告配置错误，不把原始密钥或密文拼入错误信息。"""
+
+import hashlib
+import hmac
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -25,3 +28,11 @@ def decrypt_key(ciphertext: str, channel_key: str) -> str:
         return channel_cipher(channel_key).decrypt(ciphertext.encode()).decode()
     except (InvalidToken, UnicodeDecodeError) as exc:
         raise ValueError("Cannot decrypt the channel API key with STUDIO_CHANNEL_KEY.") from exc
+
+
+def safety_identifier(secret_key: str, user_id: int) -> str:
+    """由主密钥和用户主键派生稳定匿名标识，不上传用户名或可逆账号信息。"""
+    digest = hmac.new(
+        secret_key.encode(), f"image-safety:{user_id}".encode(), hashlib.sha256
+    ).hexdigest()
+    return f"user_{digest[:48]}"

@@ -14,7 +14,6 @@ export type { Operation } from './features/tools/operations'
 
 const AdminAccess = () => import('./views/AdminAccess.vue')
 const LibraryView = () => import('./views/LibraryView.vue')
-const PosesView = () => import('./views/PosesView.vue')
 const AuthView = () => import('./views/AuthView.vue')
 
 const router = createRouter({
@@ -47,7 +46,6 @@ const router = createRouter({
       meta: { title: '提示词模板' },
     },
     { path: '/library', name: 'library', component: LibraryView, meta: { title: '灵感素材' } },
-    { path: '/poses', name: 'poses', component: PosesView, meta: { title: '姿势参考' } },
     { path: '/history', name: 'history', component: HistoryView, meta: { title: '生成记录' } },
     {
       path: '/admin',

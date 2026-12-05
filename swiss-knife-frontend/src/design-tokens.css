@@ -23,12 +23,16 @@
   --primary-hover: #2c373c;
   --accent: #275565;
   --accent-tint: #eaf0f0;
+  /* 标签切换靠字色和下划线区分状态，保留清晰的未选项。 */
+  --tab-text: #45545c;
+  --tab-line: #c6d1d6;
+  --tab-hover-line: #91aab5;
   --blue: var(--primary);
   --blue-hover: var(--primary-hover);
   --blue-tint: var(--accent-tint);
   --line: #e2e6e8;
-  --focus-border: #b6c7c8;
-  --focus-ring: #dce7e7;
+  --focus-border: var(--accent);
+  --focus-ring: var(--accent);
   --panel: #f4f5f5;
   --canvas: #f7f8f8;
   --danger: #a43849;
@@ -39,10 +43,28 @@
   /* 文字操作统一为圆角矩形；头像、状态点和纯图标按钮使用各自的形状。 */
   --button-radius: 10px;
   --button-small-radius: 8px;
+  /* 前后台侧栏共用后台的尺寸基准。 */
+  --navigation-width: 216px;
+  --navigation-padding-inline: 14px;
+  --navigation-item-height: 42px;
+  --navigation-item-radius: 8px;
+  --navigation-font-size: 14px;
+  --navigation-icon-size: 18px;
   --header-height: 68px;
   --surface-shadow: 0 3px 18px rgb(17 23 25 / 4%);
   --floating-shadow: 0 12px 36px rgb(17 23 25 / 10%);
   --motion-fast: 160ms;
   --motion-panel: 250ms;
   --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* 后台浮层会挂到 body，语义别名放在根节点以保留主题。 */
+  --admin-bg: var(--canvas);
+  --admin-surface: var(--white);
+  --admin-ink: var(--ink);
+  --admin-muted: var(--muted);
+  --admin-line: var(--line);
+  --admin-primary: var(--primary);
+  --admin-tint: var(--accent-tint);
+  --admin-accent: var(--accent);
+  --admin-danger: var(--danger);
+  --admin-radius: var(--radius);
 }

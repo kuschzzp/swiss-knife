@@ -7,6 +7,8 @@ import type { Session } from '../domain/types'
 import { toastError, toastSuccess } from '../shared/toasts'
 import { validateRegistrationPassword } from '../features/auth/registration'
 import PasswordInput from '../components/PasswordInput.vue'
+import { fieldRule } from '../shared/form'
+import type { StudioFormHandle } from '../shared/form'
 import UserAvatar from '../components/UserAvatar.vue'
 const studio = useStudio(),
   { session, ready } = studio
@@ -14,6 +16,16 @@ const input = ref<HTMLInputElement>(),
   busy = ref(false),
   passwordBusy = ref(false)
 const passwords = reactive({ current: '', next: '', confirm: '' })
+const passwordForm = ref<StudioFormHandle>()
+const passwordRules = {
+  current: fieldRule((value) => (value ? '' : '请输入当前密码。')),
+  next: fieldRule(
+    () => validateRegistrationPassword(passwords.next, passwords.next)?.message ?? '',
+  ),
+  confirm: fieldRule(
+    () => validateRegistrationPassword(passwords.next, passwords.confirm)?.message ?? '',
+  ),
+}
 function selectAvatar(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (file) void avatar(file)
@@ -47,15 +59,8 @@ async function avatar(file: File | null) {
 }
 async function password() {
   if (passwordBusy.value) return
-  if (!passwords.current) {
-    toastError('请输入当前密码。')
-    return
-  }
-  const feedback = validateRegistrationPassword(passwords.next, passwords.confirm)
-  if (feedback) {
-    toastError(feedback.message)
-    return
-  }
+  if (!(await passwordForm.value?.validate())) return
+  if (passwordBusy.value) return
   passwordBusy.value = true
   const identity = studio.identityVersion()
   try {
@@ -79,16 +84,14 @@ async function password() {
 </script>
 <template>
   <section class="profile-page page-section" aria-label="个人中心">
-    <h1 class="sr-only">个人中心</h1>
+    <header class="profile-heading">
+      <h1>个人中心</h1>
+      <p>管理你的头像与账户安全。</p>
+    </header>
     <p v-if="!ready" role="status">正在读取账号…</p>
-    <button
-      v-else-if="!session.user"
-      class="button primary"
-      type="button"
-      @click="studio.requireAccount"
-    >
+    <ElButton v-else-if="!session.user" type="primary" @click="studio.requireAccount">
       登录后管理个人资料
-    </button>
+    </ElButton>
     <template v-else>
       <section class="profile-panel">
         <h2>个人资料</h2>
@@ -97,21 +100,15 @@ async function password() {
           <div>
             <p>{{ session.user.username }}</p>
             <div class="button-row">
-              <button
-                class="button secondary"
-                type="button"
-                :disabled="busy"
-                @click="input?.click()"
-              >
-                {{ busy ? '正在更新…' : '上传头像' }}</button><button
+              <ElButton :loading="busy" @click="input?.click()">
+                {{ busy ? '正在更新…' : '上传头像' }}</ElButton><ElButton
                 v-if="session.user.avatar_url"
-                class="text-button"
-                type="button"
+                text
                 :disabled="busy"
                 @click="avatar(null)"
               >
                 恢复默认
-              </button>
+              </ElButton>
             </div>
             <small>静态 JPEG / PNG / WebP，最大 5 MB</small>
           </div>
@@ -125,25 +122,35 @@ async function password() {
           @change="selectAvatar"
         />
       </section>
-      <form class="profile-panel" novalidate @submit.prevent="password">
+      <StudioForm
+        ref="passwordForm"
+        class="profile-panel"
+        :model="passwords"
+        :rules="passwordRules"
+        @submit="password"
+      >
         <h2>修改密码</h2>
-        <PasswordInput
-          v-model="passwords.current"
-          label="当前密码"
-          autocomplete="current-password"
-          :disabled="passwordBusy"
-        /><PasswordInput
-          v-model="passwords.next"
-          label="新密码"
-          :disabled="passwordBusy"
-        /><PasswordInput v-model="passwords.confirm" label="确认新密码" :disabled="passwordBusy" />
+        <ElFormItem prop="current"
+          ><PasswordInput
+            v-model="passwords.current"
+            label="当前密码"
+            autocomplete="current-password"
+            :disabled="passwordBusy" /></ElFormItem
+        ><ElFormItem prop="next"
+          ><PasswordInput
+            v-model="passwords.next"
+            label="新密码"
+            :disabled="passwordBusy" /></ElFormItem
+        ><ElFormItem prop="confirm"
+          ><PasswordInput v-model="passwords.confirm" label="确认新密码" :disabled="passwordBusy"
+        /></ElFormItem>
         <div class="button-row">
-          <button class="button primary" type="submit" :disabled="passwordBusy">
-            {{ passwordBusy ? '正在修改…' : '修改密码' }}</button><span class="muted"
+          <ElButton type="primary" native-type="submit" :loading="passwordBusy">
+            {{ passwordBusy ? '正在修改…' : '修改密码' }}</ElButton><span class="muted"
             >修改后其他设备需重新登录</span
           >
         </div>
-      </form>
+      </StudioForm>
     </template>
   </section>
 </template>
@@ -160,8 +167,15 @@ async function password() {
   gap: 22px;
   padding: 28px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: #fff;
+}
+.profile-heading {
+  grid-column: 1 / -1;
+}
+.profile-heading p {
+  margin-top: 8px;
+  color: var(--muted);
 }
 .profile-panel h2 {
   font-size: 17px;

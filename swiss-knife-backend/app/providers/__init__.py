@@ -2,11 +2,18 @@
 
 from app.providers.capabilities import CAPABILITIES, PROTOCOL_CHOICES, validate_model_capabilities
 from app.providers.registry import generate_images
-from app.providers.types import GeneratedImage, ProviderError, ProviderUncertain, ReferenceImage
+from app.providers.types import (
+    GeneratedImage,
+    GenerationResult,
+    ProviderError,
+    ProviderUncertain,
+    ReferenceImage,
+)
 
 __all__ = [
     "generate_images",
     "GeneratedImage",
+    "GenerationResult",
     "ProviderError",
     "ProviderUncertain",
     "ReferenceImage",

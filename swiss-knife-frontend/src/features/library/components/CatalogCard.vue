@@ -31,9 +31,9 @@ const sourceLabel = (name: string) =>
     :class="{ 'uniform-cover': uniform }"
     :data-category="item.category"
   >
-    <button
-      class="library-card-open"
-      type="button"
+    <ElButton
+      link
+      class="studio-action library-card-open"
       :aria-label="`查看灵感 ${item.title}`"
       @click="emit('open', item)"
     >
@@ -63,18 +63,18 @@ const sourceLabel = (name: string) =>
           >{{ item.category }}<small>{{ sourceLabel(item.source_name) }}</small></span
         ><strong>{{ item.title }}</strong></span
       >
-    </button>
+    </ElButton>
     <footer class="library-card-footer">
-      <span :title="item.author">{{ item.author || item.source_name }}</span><button
-        class="library-save"
-        type="button"
+      <span :title="item.author">{{ item.author || item.source_name }}</span><ElButton
+        link
+        class="studio-action library-save"
         :aria-label="`${item.favorite ? '取消收藏' : '收藏'} ${item.title}`"
         :aria-pressed="item.favorite"
         :disabled="busy"
         @click="emit('favorite', item)"
       >
         <IconBookmarkFilled v-if="item.favorite" /><IconBookmark v-else />
-      </button>
+      </ElButton>
     </footer>
   </article>
 </template>

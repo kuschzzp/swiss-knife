@@ -34,7 +34,7 @@ useErrorToast(() =>
       <h1 id="session-state-title">{{ title }}</h1>
 
       <div v-if="unavailable" class="session-state-actions">
-        <button class="button primary" type="button" @click="retry"><IconRefresh />重新加载</button>
+        <ElButton type="primary" @click="retry"><IconRefresh />重新加载</ElButton>
         <RouterLink class="button secondary" :to="{ name: 'workspace' }"
           ><IconArrowLeft />返回创作台</RouterLink
         >

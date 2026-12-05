@@ -35,3 +35,12 @@ class GeneratedImage:
     data: bytes
     content_type: str
     extension: str
+
+
+class GenerationResult(list):
+    """图片列表兼容旧调用方，同时携带上游用量和实际参数快照。"""
+
+    def __init__(self, images=(), *, usage: dict | None = None, actual: dict | None = None):
+        super().__init__(images)
+        self.usage = usage or {}
+        self.actual = actual or {}

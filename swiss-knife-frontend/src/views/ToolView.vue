@@ -105,21 +105,19 @@ useErrorToast(error)
 <template>
   <section class="image-tool page-section" aria-labelledby="tool-title">
     <header class="tool-page-heading">
-      <h1 class="sr-only" id="tool-title">{{ tool.title }}</h1>
+      <div>
+        <h1 id="tool-title">{{ tool.title }}</h1>
+        <p>{{ tool.description }}</p>
+      </div>
       <span class="tool-format-note">PNG / JPEG / WebP · 最大 12 MB</span>
     </header>
     <div class="editor-panels">
       <section class="editor-panel work-panel" aria-labelledby="original-title">
         <div class="panel-heading editor-panel-header">
           <h2 id="original-title"><span class="panel-step">01</span> 原图</h2>
-          <button
-            class="button secondary small"
-            type="button"
-            :disabled="busy"
-            @click="input?.click()"
-          >
+          <ElButton size="small" :disabled="busy" @click="input?.click()">
             <IconUpload /> {{ original ? '替换图片' : '上传图片' }}
-          </button>
+          </ElButton>
           <input
             ref="input"
             class="file-input"
@@ -137,10 +135,10 @@ useErrorToast(error)
           @drop.prevent="drop"
         >
           <img v-if="originalUrl" :src="originalUrl" alt="已上传的原图" />
-          <button v-else class="upload-target" type="button" @click="input?.click()">
+          <ElButton link v-else class="studio-action upload-target" @click="input?.click()">
             <IconUpload aria-hidden="true" /><strong>选择或拖入原图</strong
             ><span>上传一张图片，开始处理</span>
-          </button>
+          </ElButton>
         </div>
         <p class="editor-note">{{ original?.name || 'PNG、JPEG、WebP · 最大 12 MB' }}</p>
       </section>
@@ -175,38 +173,30 @@ useErrorToast(error)
     <div class="editor-controls work-panel">
       <div class="button-row">
         <span v-if="operation === 'remove-background'" class="option-chip">透明背景</span>
-        <div
+        <ElSegmented
           v-if="operation === 'upscale'"
-          class="segmented-control"
-          role="group"
+          :model-value="scale"
+          :options="[
+            { label: '2 倍', value: 2 },
+            { label: '4 倍', value: 4 },
+          ]"
+          :disabled="busy"
           aria-label="放大倍数"
-        >
-          <button
-            v-for="factor in [2, 4]"
-            :key="factor"
-            type="button"
-            :aria-pressed="scale === factor"
-            :disabled="busy"
-            @click="selectScale(factor)"
-          >
-            {{ factor }} 倍
-          </button>
-        </div>
+          @change="selectScale(Number($event))"
+        />
         <span class="option-chip">PNG</span>
       </div>
       <div class="button-row">
-        <button
-          class="button"
-          :class="resultUrl ? 'secondary' : 'primary'"
-          type="button"
-          :disabled="busy || !ready"
+        <ElButton
+          :type="resultUrl ? 'default' : 'primary'"
+          :loading="busy"
+          :disabled="!ready"
           @click="original ? processImage() : input?.click()"
         >
-          <IconLoader2 v-if="busy" class="spinner" aria-hidden="true" />
-          <IconRefresh v-else-if="resultUrl" aria-hidden="true" />
+          <IconRefresh v-if="!busy && resultUrl" aria-hidden="true" />
           <IconUpload v-else-if="!original" aria-hidden="true" />
           {{ busy ? '正在处理…' : resultUrl ? '重新处理' : original ? tool.action : '选择图片' }}
-        </button>
+        </ElButton>
         <a v-if="resultUrl" class="button primary" :href="resultUrl" :download="tool.filename"
           ><IconDownload /> 下载 PNG</a
         >
@@ -328,7 +318,7 @@ useErrorToast(error)
   background: #ffffff90;
   color: var(--ink);
 }
-.upload-target > svg {
+.upload-target :deep(> span > svg) {
   width: 30px;
   height: 30px;
   padding: 12px;

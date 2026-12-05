@@ -39,9 +39,12 @@ export function useLibraryCatalog(onError: (error: unknown) => void) {
     if (favoriteBusy.value.has(item.id)) return
     favoriteBusy.value.add(item.id)
     error.value = ''
+    const selected = !item.favorite
     try {
-      await libraryService.favorite(item.id, !item.favorite)
-      if (live) item.favorite = !item.favorite
+      await libraryService.favorite(item.id, selected)
+      if (!live) return
+      item.favorite = selected
+      return selected
     } catch (cause) {
       if (live) {
         error.value = (cause as Error).message

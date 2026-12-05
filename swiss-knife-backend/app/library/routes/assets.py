@@ -7,7 +7,6 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import FileResponse
 
 from app.library import assets
-from app.library.poses import POSE_DOCUMENT_MAX_BYTES
 from app.library.routes.dependencies import Account, Db, mutation
 from app.library.schemas import ASSET_KIND
 
@@ -28,14 +27,13 @@ def upload_asset(
     image: Annotated[UploadFile, File()],
     name: Annotated[str, Form(min_length=1, max_length=120)],
     kind: Annotated[ASSET_KIND, Form()] = "other",
-    pose_document: Annotated[str | None, Form(max_length=POSE_DOCUMENT_MAX_BYTES)] = None,
 ):
     """接收图片、素材名称和分类，清理名称后交给素材服务保存；所有权来自会话，成功返回 201 及私人图片入口。"""
     name = name.strip()
     if not name or "\0" in name:
         raise HTTPException(422, "请输入有效的素材名称。")
     return assets.upload_asset(
-        db, user.id, request.app.state.settings.media_root, image, name, kind, pose_document
+        db, user.id, request.app.state.settings.media_root, image, name, kind
     )
 
 
@@ -46,12 +44,11 @@ def update_asset(
     db: Db,
     user: Account,
     name: Annotated[str | None, Form(min_length=1, max_length=120)] = None,
-    pose_document: Annotated[str | None, Form(max_length=POSE_DOCUMENT_MAX_BYTES)] = None,
     image: Annotated[UploadFile | None, File()] = None,
 ):
-    """更新本人的素材名称、姿势文档及可选预览；所有字段都经过服务层验证。"""
+    """更新本人的素材名称及可选预览；所有字段都经过服务层验证。"""
     return assets.update_asset(
-        db, user.id, request.app.state.settings.media_root, asset_id, name, pose_document, image
+        db, user.id, request.app.state.settings.media_root, asset_id, name, image
     )
 
 

@@ -6,6 +6,8 @@ import { useErrorToast } from './shared/useErrorToast'
  * 响应式导航、定时轮询和全局事件只在此安装，并在卸载时成对释放。
  */
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import type { ButtonInstance } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import {
   IconArrowsDiagonal,
@@ -16,7 +18,6 @@ import {
   IconSparkles,
   IconUserSquareRounded,
   IconX,
-  IconWalk,
   IconBookmark,
 } from '@tabler/icons-vue'
 import AccountMenu from './components/AccountMenu.vue'
@@ -41,6 +42,12 @@ function toggleNavigation() {
   if (narrowScreen.value) mobileNav.value = !mobileNav.value
   else railCollapsed.value = !railCollapsed.value
 }
+/** 展开动画完成后补足焦点；用户已进入导航时不打断其键盘操作。 */
+function focusMobileNavigation(event: TransitionEvent) {
+  const navigation = event.currentTarget as HTMLElement
+  if (mobileNav.value && !navigation.contains(document.activeElement))
+    navClose.value?.ref?.focus({ preventScroll: true })
+}
 /** 手机导航打开时，将Tab焦点限制在导航内，关闭后恢复导航触发按钮。 */
 function trapNavigation(event: KeyboardEvent) {
   if (!mobileNav.value || event.key !== 'Tab') return
@@ -60,13 +67,12 @@ function trapNavigation(event: KeyboardEvent) {
   }
 }
 const mainContent = ref<HTMLElement | null>(null)
-const navToggle = ref<HTMLButtonElement | null>(null)
-const navClose = ref<HTMLButtonElement | null>(null)
+const navToggle = ref<ButtonInstance>()
+const navClose = ref<ButtonInstance>()
 const quota = computed(() => session.value.quota)
 const studioNavigation = [
   { label: '图片生成', route: 'workspace', icon: IconPhoto },
   { label: '灵感素材', route: 'library', icon: IconBookmark },
-  { label: '姿势参考', route: 'poses', icon: IconWalk },
   { label: '生成记录', route: 'history', icon: IconHistory },
 ]
 const toolsNavigation = [
@@ -113,157 +119,157 @@ watch(authMode, async (mode) => {
 watch(mobileNav, async (open) => {
   document.body.style.overflow = open ? 'hidden' : ''
   await nextTick()
-  if (open) navClose.value?.focus()
-  else navToggle.value?.focus()
+  if (open) navClose.value?.ref?.focus()
+  else navToggle.value?.ref?.focus()
 })
 
 useErrorToast(sessionError)
 </script>
 
 <template>
-  <RouterView v-if="route.meta.admin || route.meta.auth" />
-  <div v-else class="app-shell" :class="{ 'nav-collapsed': railCollapsed }">
-    <a href="#main-content" class="skip-link" @click.prevent="mainContent?.focus()">跳到主要内容</a>
-    <header class="topbar" :inert="mobileNav">
-      <div class="topbar-inner">
-        <div class="topbar-start">
-          <button
-            ref="navToggle"
-            class="icon-button"
-            type="button"
-            :aria-label="
-              narrowScreen ? '打开应用导航' : railCollapsed ? '展开应用导航' : '收起应用导航'
-            "
-            :aria-expanded="narrowScreen ? mobileNav : !railCollapsed"
-            aria-controls="studio-navigation"
-            @click="toggleNavigation"
-          >
-            <IconMenu2 />
-          </button>
+  <ElConfigProvider :locale="zhCn" :z-index="3000">
+    <RouterView v-if="route.meta.admin || route.meta.auth" />
+    <div v-else class="app-shell" :class="{ 'nav-collapsed': railCollapsed }">
+      <a href="#main-content" class="skip-link" @click.prevent="mainContent?.focus()"
+        >跳到主要内容</a
+      >
+      <header class="topbar" :inert="mobileNav">
+        <div class="topbar-inner">
+          <div class="topbar-start">
+            <ElButton
+              link
+              ref="navToggle"
+              class="studio-action icon-button"
+              :aria-label="
+                narrowScreen ? '打开应用导航' : railCollapsed ? '展开应用导航' : '收起应用导航'
+              "
+              :aria-expanded="narrowScreen ? mobileNav : !railCollapsed"
+              aria-controls="studio-navigation"
+              @click="toggleNavigation"
+            >
+              <IconMenu2 />
+            </ElButton>
+            <RouterLink
+              :to="{ name: 'workspace' }"
+              class="mobile-topbar-brand"
+              aria-label="依墨，前往图片生成"
+            >
+              <BrandLogo />
+            </RouterLink>
+          </div>
+          <div class="topbar-account">
+            <template v-if="session.user">
+              <span v-if="quota" class="quota"
+                ><IconSparkles aria-hidden="true" /><template v-if="quota.limit === null"
+                  ><span class="quota-label">今日额度</span><strong>不限</strong></template
+                ><template v-else
+                  ><span class="quota-label">今日剩余</span><strong>{{ quota.remaining }}</strong
+                  ><span>/ {{ quota.limit }}</span></template
+                ></span
+              >
+              <AccountMenu />
+            </template>
+            <template v-else
+              ><ElButton text :disabled="!ready || !!sessionError" @click="authMode = 'login'">
+                登录</ElButton
+              >
+              <ElButton
+                type="primary"
+                :disabled="!ready || !!sessionError"
+                @click="authMode = 'register'"
+              >
+                注册账号
+              </ElButton></template
+            >
+          </div>
+        </div>
+      </header>
+      <ElButton
+        link
+        v-if="mobileNav"
+        class="studio-action nav-scrim"
+        tabindex="-1"
+        aria-label="关闭导航"
+        @click="mobileNav = false"
+      ></ElButton>
+      <aside
+        id="studio-navigation"
+        class="studio-navigation"
+        :class="{ 'mobile-open': mobileNav }"
+        :role="mobileNav ? 'dialog' : undefined"
+        :aria-modal="mobileNav ? true : undefined"
+        aria-label="应用导航"
+        :inert="narrowScreen && !mobileNav"
+        @keydown.esc="mobileNav = false"
+        @keydown="trapNavigation"
+        @transitionend.self="focusMobileNavigation"
+      >
+        <div class="rail-brand">
           <RouterLink
             :to="{ name: 'workspace' }"
-            class="mobile-topbar-brand"
             aria-label="依墨，前往图片生成"
-          >
-            <BrandLogo />
-          </RouterLink>
-        </div>
-        <div class="topbar-account">
-          <template v-if="session.user">
-            <span v-if="quota" class="quota"
-              ><IconSparkles aria-hidden="true" /><template v-if="quota.limit === null"
-                ><span class="quota-label">今日额度</span><strong>不限</strong></template
-              ><template v-else
-                ><span class="quota-label">今日剩余</span><strong>{{ quota.remaining }}</strong
-                ><span>/ {{ quota.limit }}</span></template
-              ></span
-            >
-            <AccountMenu />
-          </template>
-          <template v-else
-            ><button
-              class="button quiet"
-              type="button"
-              :disabled="!ready || !!sessionError"
-              @click="authMode = 'login'"
-            >
-              登录</button
-            ><button
-              class="button primary"
-              type="button"
-              :disabled="!ready || !!sessionError"
-              @click="authMode = 'register'"
-            >
-              注册账号
-            </button></template
-          >
-        </div>
-      </div>
-    </header>
-    <button
-      v-if="mobileNav"
-      class="nav-scrim"
-      type="button"
-      tabindex="-1"
-      aria-label="关闭导航"
-      @click="mobileNav = false"
-    ></button>
-    <aside
-      id="studio-navigation"
-      class="studio-navigation"
-      :class="{ 'mobile-open': mobileNav }"
-      :role="mobileNav ? 'dialog' : undefined"
-      :aria-modal="mobileNav ? true : undefined"
-      aria-label="应用导航"
-      :inert="narrowScreen && !mobileNav"
-      @keydown.esc="mobileNav = false"
-      @keydown="trapNavigation"
-    >
-      <div class="rail-brand">
-        <RouterLink
-          :to="{ name: 'workspace' }"
-          aria-label="依墨，前往图片生成"
-          @click="mobileNav = false"
-        >
-          <BrandLogo :compact="railCollapsed && !narrowScreen" />
-        </RouterLink>
-        <button
-          ref="navClose"
-          class="icon-button mobile-nav-close"
-          type="button"
-          aria-label="关闭导航"
-          @click="mobileNav = false"
-        >
-          <IconX />
-        </button>
-      </div>
-      <nav aria-label="主导航">
-        <div
-          v-for="group in [
-            { label: '创作空间', items: studioNavigation },
-            { label: '图片工具', items: toolsNavigation },
-          ]"
-          :key="group.label"
-          class="nav-group"
-        >
-          <p class="nav-label">{{ group.label }}</p>
-          <RouterLink
-            v-for="item in group.items"
-            :key="item.route"
-            :to="{ name: item.route }"
-            class="nav-link"
-            :title="railCollapsed ? item.label : undefined"
-            :aria-label="item.label"
-            :class="{ active: route.name === item.route }"
-            :aria-current="route.name === item.route ? 'page' : undefined"
             @click="mobileNav = false"
-            ><component :is="item.icon" aria-hidden="true" /><span class="nav-copy">{{
-              item.label
-            }}</span></RouterLink
+          >
+            <BrandLogo :compact="railCollapsed && !narrowScreen" />
+          </RouterLink>
+          <ElButton
+            link
+            ref="navClose"
+            class="studio-action icon-button mobile-nav-close"
+            aria-label="关闭导航"
+            @click="mobileNav = false"
+          >
+            <IconX />
+          </ElButton>
+        </div>
+        <nav aria-label="主导航">
+          <div
+            v-for="group in [
+              { label: '创作空间', items: studioNavigation },
+              { label: '图片工具', items: toolsNavigation },
+            ]"
+            :key="group.label"
+            class="nav-group"
+          >
+            <p class="nav-label">{{ group.label }}</p>
+            <RouterLink
+              v-for="item in group.items"
+              :key="item.route"
+              :to="{ name: item.route }"
+              class="nav-link"
+              :title="railCollapsed ? item.label : undefined"
+              :aria-label="item.label"
+              :class="{ active: route.name === item.route }"
+              :aria-current="route.name === item.route ? 'page' : undefined"
+              @click="mobileNav = false"
+              ><component :is="item.icon" aria-hidden="true" /><span class="nav-copy">{{
+                item.label
+              }}</span></RouterLink
+            >
+          </div>
+        </nav>
+        <div class="rail-footer">
+          <div class="rail-note">
+            <span class="rail-status-dot"></span><span>灵感，在这里成像</span>
+          </div>
+          <RouterLink
+            v-if="session.user?.is_superuser"
+            :to="{ name: 'admin' }"
+            class="nav-link"
+            aria-label="管理后台"
+            ><IconSettings /><span class="nav-copy">管理后台</span></RouterLink
           >
         </div>
-      </nav>
-      <div class="rail-footer">
-        <RouterLink
-          v-if="session.user?.is_superuser"
-          :to="{ name: 'admin' }"
-          class="nav-link"
-          aria-label="管理后台"
-          ><IconSettings /><span class="nav-copy">管理后台</span></RouterLink
-        >
-        <div class="rail-note">
-          <span class="rail-status-dot"></span><span>灵感，在这里成像</span>
+      </aside>
+      <main id="main-content" ref="mainContent" class="app-main" tabindex="-1" :inert="mobileNav">
+        <div v-if="sessionError" class="feedback-actions">
+          <ElButton link class="studio-action text-button" @click="initialize">重新连接</ElButton>
         </div>
-      </div>
-    </aside>
-    <main id="main-content" ref="mainContent" class="app-main" tabindex="-1" :inert="mobileNav">
-      <div v-if="sessionError" class="feedback-actions">
-        <button class="text-button" type="button" @click="initialize">重新连接</button>
-      </div>
-      <RouterView v-slot="{ Component }"
-        ><component :is="Component" :key="String(route.name)"
-      /></RouterView>
-    </main>
-  </div>
-  <ToastMessages />
+        <RouterView v-slot="{ Component }"
+          ><component :is="Component" :key="String(route.name)"
+        /></RouterView>
+      </main>
+    </div>
+    <ToastMessages />
+  </ElConfigProvider>
 </template>

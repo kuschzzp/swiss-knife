@@ -1,0 +1,146 @@
+/* Element Plus 页面集成；只调整呈现，不改动后台筛选和提交状态。 */
+.admin-page-header {
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+.admin-panel,
+.admin-template-card {
+  border-radius: var(--radius);
+}
+.admin-metrics > article {
+  border-radius: var(--radius);
+  box-shadow: var(--surface-shadow);
+}
+.admin-job-filters {
+  gap: 12px;
+}
+.admin-job-filter-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.admin-load-error {
+  margin-bottom: 20px;
+}
+.admin-job-search {
+  min-width: 200px;
+  flex: 1 1 300px;
+}
+.admin-task-table {
+  --el-table-border-color: #e8edef;
+  --el-table-header-bg-color: #f7f9f9;
+  --el-table-row-hover-bg-color: #f7f9f9;
+  font-size: 13px;
+}
+.admin-task-table .el-table__cell {
+  padding: 8px 0;
+}
+.admin-task-table th.el-table__cell {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.admin-task-table .cell {
+  padding-inline: 12px;
+  line-height: 20px;
+}
+.admin-task-table .cell > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.admin-task-table .cell > small {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-task-table .admin-job-identity {
+  min-width: 0;
+}
+.admin-task-table .admin-job-identity > div {
+  min-width: 0;
+}
+.admin-task-table .admin-job-prompt {
+  line-height: 18px;
+}
+.admin-task-table .admin-job-result small {
+  display: block;
+  margin-top: 0;
+  color: var(--muted);
+  line-height: 18px;
+}
+.admin-task-table .el-tag {
+  --el-tag-border-color: transparent;
+  border-radius: 6px;
+}
+/* 操作列不截断按钮，避免省略号变成行尾小点、焦点轮廓被裁切。 */
+.admin-task-table .admin-task-actions-cell .cell {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.admin-task-table .el-button.admin-task-detail-button {
+  --el-button-text-color: var(--admin-accent);
+  --el-button-hover-link-text-color: var(--admin-accent);
+  --el-button-active-color: var(--admin-accent);
+  min-width: 44px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 20px;
+}
+.admin-task-table .admin-task-detail-button:hover > span {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.admin-task-table .admin-task-detail-button:focus-visible {
+  outline: none;
+}
+.admin-task-table .admin-task-detail-button:focus-visible > span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.admin-pagination {
+  justify-content: flex-end;
+}
+.admin-policy .admin-unit-field {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.admin-policy .admin-unit-field > span {
+  position: static;
+  translate: none;
+}
+.admin-console .admin-unit-field .el-input__inner {
+  padding-right: 0;
+}
+.channel-model-settings-body .channel-settings-section > .channel-settings-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .channel-model-settings-body .channel-settings-section > .channel-settings-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-job-search {
+    flex-basis: 100%;
+  }
+}

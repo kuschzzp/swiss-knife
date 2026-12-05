@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-ASSET_KIND = Literal["person", "product", "scene", "style", "pose", "other"]
+ASSET_KIND = Literal["person", "product", "scene", "style", "other"]
 STATUS = Literal["published", "hidden"]
 MAX_FIELDS = 24
 
@@ -83,7 +83,7 @@ class CatalogWrite(StrictInput):
     description: str = Field(default="", max_length=2000)
     category: str = Field(min_length=1, max_length=40)
     tags: list[str] = Field(default_factory=list, max_length=30)
-    prompt: str = Field(min_length=1, max_length=20000)
+    prompt: str = Field(min_length=1, max_length=32000)
     fields: list[TemplateField] = Field(default_factory=list, max_length=MAX_FIELDS)
     requires_reference: bool = False
     cover_url: str = Field(default="", max_length=2000)
@@ -170,7 +170,7 @@ class RecipeInput(StrictInput):
     """私人配方写入命令；引用的素材还需要服务层核对所有权。"""
 
     name: str = Field(min_length=1, max_length=120)
-    prompt: str = Field(min_length=1, max_length=20000)
+    prompt: str = Field(min_length=1, max_length=32000)
     options: RecipeOptions
     reference_asset_id: UUID | None = None
     reference_asset_ids: list[UUID] | None = Field(default=None, max_length=8)
@@ -220,7 +220,7 @@ class CatalogUpdate(StrictInput):
     description: str | None = Field(default=None, max_length=2000)
     category: str | None = Field(default=None, min_length=1, max_length=40)
     tags: list[str] | None = Field(default=None, max_length=30)
-    prompt: str | None = Field(default=None, min_length=1, max_length=20000)
+    prompt: str | None = Field(default=None, min_length=1, max_length=32000)
     fields: list[TemplateField] | None = Field(default=None, max_length=MAX_FIELDS)
     requires_reference: bool | None = None
     cover_url: str | None = Field(default=None, max_length=2000)

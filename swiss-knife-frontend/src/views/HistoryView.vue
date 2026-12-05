@@ -1,145 +1,197 @@
 <script setup lang="ts">
-import { useErrorToast } from '../shared/useErrorToast'
-
-/**
- * 七日生成记录页面：图片瀑布流卡片 + 滚动加载 + 右侧详情抽屉。
- * 已加载任务只保存 ID 列表，任务最新状态来自应用任务缓存（后台轮询自动更新）。
- */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  IconCopy,
   IconClockHour4,
+  IconCopy,
   IconDownload,
   IconEdit,
   IconHistory,
   IconLoader2,
-  IconMaximize,
   IconPhoto,
   IconRefresh,
+  IconSearch,
   IconTrash,
 } from '@tabler/icons-vue'
-import { api, formatDate } from '../api'
-import type { Job, JobImage, JobPage } from '../api'
-import { useStudio } from '../studio'
-import JobStatus from '../components/JobStatus.vue'
+import { api, statusFilterOptions, statusLabels } from '../api'
+import type { Job, JobImage, JobPage, JobStatus as Status } from '../api'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import ImageViewer from '../components/ImageViewer.vue'
-import { useImageEdit } from '../features/generation/useImageEdit'
+import JobStatus from '../components/JobStatus.vue'
+import LibraryDialog from '../features/library/components/LibraryDialog.vue'
+import StudioSelect from '../components/StudioSelect.vue'
 import ImageEditConfirm from '../features/generation/ImageEditConfirm.vue'
-import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
+import { useImageEdit } from '../features/generation/useImageEdit'
+import {
+  historyListQuery,
+  normalizeHistoryTotal,
+  previousHistoryPage,
+} from '../features/generation/historyList.ts'
 import { useJobDeletion } from '../features/generation/useJobDeletion'
+import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
+import { useErrorToast } from '../shared/useErrorToast'
+import { useStudio } from '../studio'
 import HistoryJobDrawer from './HistoryJobDrawer.vue'
 
 const router = useRouter()
 const studio = useStudio()
-const { session, ready, jobs, draft, requireAccount, handleUnauthorized, upsertJob } = studio
+const {
+  session,
+  ready,
+  jobs,
+  draft,
+  requireAccount,
+  handleUnauthorized,
+  upsertJob,
+  identityVersion,
+} = studio
 
-const allIds = ref<string[]>([])
-const nextPage = ref<number | null>(1)
-const loadingMore = ref(false)
-const rows = computed(() =>
-  allIds.value.flatMap((id) => jobs.value.find((job) => job.id === id) || []),
+const emptyFilters = { q: '', status: '' as Status | '', created_from: '', created_to: '' }
+const filters = reactive({ ...emptyFilters })
+const appliedFilters = ref({ ...emptyFilters })
+const statusOptions = statusFilterOptions
+const activeFilters = computed(() => {
+  const { q, status, created_from, created_to } = appliedFilters.value
+  return [
+    q && `关键词：${q}`,
+    status && `状态：${statusLabels[status]}`,
+    (created_from || created_to) && `日期：${created_from || '不限'} 至 ${created_to || '不限'}`,
+  ].filter(Boolean)
+})
+const pagination = ref<Omit<JobPage, 'items'> | null>(null)
+const pageIds = ref<string[]>([])
+const rows = computed(() => {
+  // 保留服务端返回的当前页和顺序；状态筛选下隐藏已经离开筛选范围的轮询记录。
+  const byId = new Map(jobs.value.map((job) => [job.id, job]))
+  const status = appliedFilters.value.status
+  return pageIds.value.flatMap((id) => {
+    const job = byId.get(id)
+    return job &&
+      (!status || job.status === status || (status === 'failed' && job.status === 'uncertain'))
+      ? [job]
+      : []
+  })
+})
+const totalTasks = computed(() => normalizeHistoryTotal(pagination.value?.total, rows.value.length))
+const pageCount = computed(() =>
+  pagination.value ? Math.max(1, Math.ceil(totalTasks.value / pagination.value.page_size)) : 1,
 )
-const busy = computed(() => loadingMore.value && !rows.value.length)
+const loading = ref(false)
 const error = ref('')
-const refresh = ref(0)
+const toolbar = ref<HTMLElement>()
 const preview = ref<JobImage | null>(null)
 const previewTitle = ref('生成图片')
+const previewShowTitle = ref(true)
+const previewOpenInNewTab = ref(false)
+const previewActions = ref(true)
+const failureJob = ref<Job | null>(null)
 const imageEditError = ref('')
-const {
-  editBusy,
-  pendingEdit,
-  editImage: selectEditImage,
-  cancelEditSelection,
-} = useImageEdit(studio, imageEditError, () => router.push({ name: 'workspace' }))
-function editImage(image: JobImage, confirmed = false) {
-  preview.value = null
-  return selectEditImage(image, confirmed)
-}
-
-const drawerJobId = ref<string | null>(null)
-const drawerJob = computed(
-  () => (drawerJobId.value && jobs.value.find((job) => job.id === drawerJobId.value)) || null,
-)
-watch(drawerJob, (job) => {
-  // 任务被删除或账号切换后，抽屉失去展示对象即关闭。
-  if (!job) drawerJobId.value = null
-})
-function openDrawer(job: Job) {
-  drawerJobId.value = job.id
-}
-
-const sentinel = ref<HTMLElement>()
-let observer: IntersectionObserver | undefined
+const detailJobId = ref<string | null>(null)
+const detailJob = computed(() => jobs.value.find((job) => job.id === detailJobId.value) || null)
+let detailTrigger: HTMLElement | null = null
 let loadVersion = 0
+let requestedPage = 1
 
-async function loadMore() {
-  if (loadingMore.value || nextPage.value === null || !session.value.user) return
+async function loadPage(page: number) {
+  if (!session.value.user) return
   const request = ++loadVersion
-  const number = nextPage.value
-  loadingMore.value = true
+  const identity = identityVersion()
+  const isCurrent = () => request === loadVersion && identity === identityVersion()
+  requestedPage = page
+  loading.value = true
   error.value = ''
   try {
-    const result = await api<JobPage>(`jobs/?page=${number}`)
-    if (request !== loadVersion) return
-    result.items.forEach(upsertJob)
-    allIds.value = [...allIds.value, ...result.items.map((item) => item.id)]
-    nextPage.value = result.next_page
-    // 内容不足一屏时哨兵仍在视口内，继续补足下一页。
-    await nextTick()
-    const element = sentinel.value
-    if (element?.isConnected && element.getBoundingClientRect().top < window.innerHeight + 600) {
-      void loadMore()
+    const { items, ...result } = await api<JobPage>(
+      `jobs/?${historyListQuery(page, appliedFilters.value)}`,
+    )
+    if (!isCurrent()) return
+    const normalizedTotal = normalizeHistoryTotal(result.total, items.length)
+    if (!items.length && page > 1) {
+      await loadPage(previousHistoryPage(page, normalizedTotal, result.page_size))
+      return
     }
+    items.forEach(upsertJob)
+    pageIds.value = items.map((item) => item.id)
+    pagination.value = { ...result, total: normalizedTotal }
   } catch (cause) {
-    if (request === loadVersion) {
-      handleUnauthorized(cause)
-      error.value = (cause as Error).message
-    }
+    if (!isCurrent()) return
+    handleUnauthorized(cause)
+    if (isCurrent()) error.value = (cause as Error).message
   } finally {
-    if (request === loadVersion) loadingMore.value = false
+    if (isCurrent()) loading.value = false
   }
 }
 
+function applyFilters() {
+  appliedFilters.value = { ...filters, q: filters.q.trim() }
+  pagination.value = null
+  pageIds.value = []
+  void loadPage(1)
+}
+
+function clearFilters() {
+  Object.assign(filters, emptyFilters)
+  applyFilters()
+}
+
 watch(
-  [refresh, () => session.value.user?.username],
-  () => {
-    loadVersion += 1
-    allIds.value = []
-    nextPage.value = 1
-    drawerJobId.value = null
+  () => session.value.user?.username,
+  (username) => {
+    loadVersion++
+    loading.value = false
     error.value = ''
-    if (session.value.user) void loadMore()
+    pagination.value = null
+    pageIds.value = []
+    detailJobId.value = null
+    preview.value = null
+    failureJob.value = null
+    Object.assign(filters, emptyFilters)
+    appliedFilters.value = { ...emptyFilters }
+    if (username) void loadPage(1)
   },
   { immediate: true },
 )
-onMounted(() => {
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore()
-    },
-    { rootMargin: '600px 0px' },
-  )
-  watchEffect(() => {
-    const element = sentinel.value
-    if (!element || !observer) return
-    observer.disconnect()
-    observer.observe(element)
-  })
-})
-onUnmounted(() => {
-  observer?.disconnect()
-  loadVersion += 1
-})
+onUnmounted(() => loadVersion++)
 
-const pageFacts = computed(() => [
-  { label: '个任务', value: rows.value.length },
-  { label: '张图片', value: rows.value.reduce((count, job) => count + job.images.length, 0) },
-  {
-    label: '个进行中',
-    value: rows.value.filter((job) => ['queued', 'running'].includes(job.status)).length,
+function openDetail(job: Job, event: MouseEvent) {
+  detailTrigger = event.currentTarget as HTMLElement
+  detailJobId.value = job.id
+}
+
+watch(
+  () => !!detailJob.value,
+  (visible) => {
+    if (visible) return
+    detailJobId.value = null
+    const trigger = detailTrigger
+    detailTrigger = null
+    if (!selectedDelete.value && !pendingEdit.value && !preview.value) {
+      ;(trigger?.isConnected ? trigger : toolbar.value)?.focus({ preventScroll: true })
+    }
   },
-])
+  { flush: 'post' },
+)
+watch(
+  [() => rows.value.length, pageIds],
+  ([count, ids], [previous, previousIds]) => {
+    // 同页任务删除或过期，且状态筛选结果减少时，刷新服务端总量和页边界。
+    if (
+      ids === previousIds &&
+      count < previous &&
+      pagination.value &&
+      !loading.value &&
+      !error.value
+    ) {
+      void loadPage(pagination.value.page)
+    }
+  },
+  { flush: 'post' },
+)
+const { editBusy, pendingEdit, editImage, cancelEditSelection } = useImageEdit(
+  studio,
+  imageEditError,
+  () => router.push({ name: 'workspace' }),
+)
 
 function summary(job: Job) {
   return (
@@ -151,197 +203,298 @@ function summary(job: Job) {
   )
 }
 
-/** 复用历史任务文字并跳到对应结果，历史临时参考图不会自动恢复。 */
 async function reuse(job: Job) {
   draft.prompt = job.prompt
   draft.templateRequiresReference = false
-  drawerJobId.value = null
+  detailJobId.value = null
   await router.push({ name: 'workspace', params: { id: job.id } })
 }
 
-function view(job: Job, image: JobImage) {
+function view(job: Job, image: JobImage, imageOnly = false) {
   preview.value = image
-  previewTitle.value = job.prompt
+  previewTitle.value = imageOnly ? '生成图片' : job.prompt
+  previewShowTitle.value = !imageOnly
+  previewOpenInNewTab.value = imageOnly
+  previewActions.value = !imageOnly
 }
 
-const toolbar = ref<HTMLElement>()
 const { selectedDelete, deleting, deleteError, confirmDelete, remove } = useJobDeletion(
   studio,
   (job) => {
-    allIds.value = allIds.value.filter((id) => id !== job.id)
-    if (drawerJobId.value === job.id) drawerJobId.value = null
+    if (detailJobId.value === job.id) detailJobId.value = null
     if (job.images.some((image) => image.id === preview.value?.id)) preview.value = null
-    // 删除后视口内若还有空间，继续补足下一页记录。
-    void nextTick(() => {
-      const element = sentinel.value
-      if (element?.isConnected && element.getBoundingClientRect().top < window.innerHeight + 600) {
-        void loadMore()
-      }
-    })
-    // 被删除的触发按钮会消失，关闭确认框后把键盘焦点移到始终保留的记录工具栏。
+    void loadPage(requestedPage)
     void nextTick(() => toolbar.value?.focus())
   },
 )
 
 useErrorToast(imageEditError)
-useErrorToast(error)
 </script>
 
 <template>
   <section class="content-page page-section history-page" aria-labelledby="history-title">
     <header class="history-page-heading">
-      <h1 class="sr-only" id="history-title">生成记录</h1>
-      <div ref="toolbar" class="page-toolbar" role="group" aria-label="生成记录操作" tabindex="-1">
-        <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留7天</span>
-        <span class="history-overview" aria-label="当前已加载任务统计">
-          <span v-for="fact in pageFacts" :key="fact.label"
-            ><strong>{{ fact.value }}</strong> {{ fact.label }}</span
-          >
-        </span>
-        <button
-          class="button secondary"
-          type="button"
-          :disabled="loadingMore || !session.user"
-          @click="refresh++"
-        >
+      <h1 id="history-title">生成记录</h1>
+      <div
+        ref="toolbar"
+        class="history-toolbar"
+        role="group"
+        aria-label="生成记录操作"
+        tabindex="-1"
+      >
+        <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留 7 天</span>
+        <ElButton :disabled="loading || !session.user" @click="loadPage(requestedPage)">
           <IconRefresh aria-hidden="true" />刷新
-        </button>
+        </ElButton>
       </div>
     </header>
 
-    <div v-if="!ready || busy" class="page-state" role="status">
-      <IconLoader2 class="spinner" /> 正在加载生成记录
+    <div v-if="!ready" class="page-state" role="status">
+      <IconLoader2 class="spinner" aria-hidden="true" />正在加载生成记录
     </div>
     <div v-else-if="!session.user" class="page-state">
-      <IconHistory />
-      <p>登录后查看你的生成记录。</p>
-      <button class="button outline" type="button" @click="requireAccount">登录</button>
-    </div>
-    <div v-else-if="error" class="page-state">
-      <button class="button outline" type="button" @click="refresh++">重新加载</button>
-    </div>
-    <div v-else-if="!rows.length" class="page-state">
       <IconHistory aria-hidden="true" />
-      <p>暂无生成记录，去创作台生成第一张图片吧。</p>
+      <h2>生成记录</h2>
+      <p>登录后查看你的生成记录。</p>
+      <ElButton @click="requireAccount">登录</ElButton>
     </div>
     <template v-else>
-      <div class="history-grid">
-        <article
-          v-for="(item, index) in rows"
-          :key="item.id"
-          class="history-card catalog-entry"
-          :style="{ '--entry-delay': `${Math.min(index, 8) * 25}ms` }"
-        >
-          <div
-            class="history-card-cover"
-            :class="{ 'is-empty': !item.images.length }"
-            role="button"
-            tabindex="0"
-            :aria-label="`打开任务详情：${summary(item)}`"
-            @click="openDrawer(item)"
-            @keydown.enter.prevent="openDrawer(item)"
-          >
-            <img v-if="item.images.length" :src="item.images[0].url" alt="" loading="lazy" />
-            <span v-else class="history-card-placeholder"><IconPhoto aria-hidden="true" /></span>
-            <JobStatus class="history-card-status" :status="item.status" />
-            <span v-if="item.images.length > 1" class="history-card-count"
-              >{{ item.images.length }} 张</span
-            >
-            <div class="history-card-actions" @click.stop>
-              <button
-                v-if="item.images.length"
-                type="button"
-                aria-label="放大预览"
-                title="放大预览"
-                @click="view(item, item.images[0])"
-              >
-                <IconMaximize aria-hidden="true" />
-              </button>
-              <button
-                v-if="item.images.length"
-                type="button"
-                aria-label="编辑图片"
-                title="编辑图片"
-                :disabled="editBusy"
-                @click="editImage(item.images[0])"
-              >
-                <IconEdit aria-hidden="true" />
-              </button>
-              <a
-                v-if="item.images.length === 1"
-                :href="item.images[0].download_url"
-                download
-                aria-label="下载原图"
-                title="下载原图"
-              >
-                <IconDownload aria-hidden="true" />
-              </a>
-              <button
-                type="button"
-                :aria-label="
-                  item.status === 'failed' || item.status === 'uncertain'
-                    ? '重新创作'
-                    : '复用提示词'
-                "
-                :title="
-                  item.status === 'failed' || item.status === 'uncertain'
-                    ? '重新创作'
-                    : '复用提示词'
-                "
-                @click="reuse(item)"
-              >
-                <IconCopy
-                  v-if="item.status !== 'failed' && item.status !== 'uncertain'"
-                  aria-hidden="true"
-                />
-                <IconRefresh v-else aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="删除生成记录"
-                title="删除记录及对应图片"
-                :disabled="deleting || item.status === 'running'"
-                @click="confirmDelete(item)"
-              >
-                <IconTrash aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <div class="history-card-copy">
-            <button class="history-card-title" type="button" @click="openDrawer(item)">
-              {{ summary(item) }}
-            </button>
-            <p class="history-card-meta">
-              {{ formatDate(item.created_at) }} · {{ item.model_name }} ·
-              {{ item.has_reference ? '参考图生成' : '文生图' }}
-            </p>
-            <p
-              v-if="item.status === 'failed' || item.status === 'uncertain'"
-              class="history-card-error"
-            >
-              {{ item.error || '生成失败，可重新创作。' }}
-            </p>
-          </div>
-        </article>
-      </div>
-      <div v-if="nextPage" ref="sentinel" class="history-sentinel" :aria-busy="loadingMore">
-        <span v-if="loadingMore" class="history-sentinel-loading" role="status">
-          <IconLoader2 aria-hidden="true" />正在加载更多…
+      <StudioForm class="history-filters" aria-label="任务筛选" @submit="applyFilters">
+        <ElInput
+          class="history-search-field"
+          :prefix-icon="IconSearch"
+          clearable
+          aria-label="搜索任务"
+          v-model="filters.q"
+          type="search"
+          maxlength="200"
+          placeholder="搜索提示词、模型或完整任务 ID"
+        />
+        <StudioSelect
+          id="history-status"
+          label="任务状态"
+          placeholder="全部状态"
+          :model-value="filters.status"
+          :options="statusOptions"
+          @update:model-value="filters.status = $event as Status | ''"
+        />
+        <DateRangePicker v-model:start="filters.created_from" v-model:end="filters.created_to" />
+        <div class="history-filter-actions">
+          <ElButton type="primary" native-type="submit">筛选</ElButton>
+          <ElButton @click="clearFilters">重置</ElButton>
+        </div>
+      </StudioForm>
+
+      <div class="history-results-summary" aria-live="polite">
+        <span>
+          <strong v-if="pagination">共 {{ totalTasks }} 条任务</strong>
+          <strong v-else>任务列表</strong>
+          <span v-if="activeFilters.length" class="history-applied">{{
+            activeFilters.join(' · ')
+          }}</span>
         </span>
+        <span>北京时间</span>
       </div>
-      <p v-else class="history-end" aria-live="polite">已加载全部 {{ rows.length }} 个任务</p>
+
+      <div :aria-busy="loading">
+        <div v-if="loading" class="page-state" role="status">
+          <IconLoader2 class="spinner" aria-hidden="true" />正在加载生成记录
+        </div>
+        <div v-else-if="error" class="page-state">
+          <p role="alert">{{ error }}</p>
+          <ElButton @click="loadPage(requestedPage)"> 重新加载 </ElButton>
+        </div>
+        <div v-else-if="!rows.length" class="page-state">
+          <IconHistory aria-hidden="true" />
+          <p>{{ activeFilters.length ? '没有符合筛选条件的记录。' : '暂无生成记录。' }}</p>
+          <ElButton v-if="activeFilters.length" @click="clearFilters"> 清除筛选 </ElButton>
+          <RouterLink v-else class="button outline" :to="{ name: 'workspace' }"
+            >前往创作台</RouterLink
+          >
+        </div>
+        <div
+          v-else
+          class="history-table-scroll"
+          role="region"
+          aria-label="生成记录表格"
+          tabindex="0"
+        >
+          <ElTable :data="rows" row-key="id" class="history-task-table">
+            <!-- @vue-generic {Job} -->
+            <ElTableColumn label="任务" min-width="330">
+              <template #default="{ row: item }: { row: Job }">
+                <div class="history-task">
+                  <ElButton
+                    link
+                    v-if="item.images.length"
+                    class="studio-action history-thumb"
+                    :aria-label="`预览：${summary(item)}`"
+                    title="预览图片"
+                    @click="view(item, item.images[0])"
+                  >
+                    <img :src="item.images[0].url" alt="" loading="lazy" />
+                  </ElButton>
+                  <span v-else class="history-thumb" aria-hidden="true"><IconPhoto /></span>
+                  <div class="history-task-copy">
+                    <ElButton
+                      link
+                      class="studio-action history-title-button"
+                      :title="item.prompt || summary(item)"
+                      @click="openDetail(item, $event)"
+                    >
+                      {{ summary(item) }}
+                    </ElButton>
+                    <span class="history-task-meta" :title="item.model_name"
+                      >{{ item.model_name }} ·
+                      {{ item.has_reference ? '参考图生成' : '文生图' }}</span
+                    >
+                    <StudioTime class="history-mobile-date" :value="item.created_at" />
+                  </div>
+                </div>
+              </template>
+            </ElTableColumn>
+            <!-- @vue-generic {Job} -->
+            <ElTableColumn label="状态" width="100">
+              <template #default="{ row: item }: { row: Job }">
+                <ElButton
+                  link
+                  v-if="item.status === 'failed' || item.status === 'uncertain'"
+                  class="studio-action history-status-button"
+                  aria-haspopup="dialog"
+                  @click="failureJob = item"
+                >
+                  <JobStatus :status="item.status" />
+                </ElButton>
+                <JobStatus v-else :status="item.status" />
+              </template>
+            </ElTableColumn>
+            <!-- @vue-generic {Job} -->
+            <ElTableColumn label="结果" min-width="150">
+              <template #default="{ row: item }: { row: Job }">
+                <span v-if="item.images.length">{{ item.images.length }} 张图片</span>
+                <span
+                  v-else-if="item.status === 'failed' || item.status === 'uncertain'"
+                  class="history-row-error"
+                  :title="item.error || undefined"
+                >
+                  {{ item.error || '未生成图片' }}
+                </span>
+                <span v-else class="history-task-meta">{{
+                  item.status === 'queued' || item.status === 'running' ? '等待结果' : '无图片'
+                }}</span>
+              </template>
+            </ElTableColumn>
+            <!-- @vue-generic {Job} -->
+            <ElTableColumn label="创建时间" min-width="200">
+              <template #default="{ row: item }: { row: Job }">
+                <StudioTime :value="item.created_at" />
+              </template>
+            </ElTableColumn>
+            <!-- @vue-generic {Job} -->
+            <ElTableColumn label="操作" min-width="215">
+              <template #default="{ row: item }: { row: Job }">
+                <div class="history-row-actions">
+                  <ElButton size="small" aria-haspopup="dialog" @click="openDetail(item, $event)">
+                    详情
+                  </ElButton>
+                  <ElButton
+                    link
+                    v-if="item.images.length"
+                    class="studio-action history-quick-action"
+                    :disabled="editBusy"
+                    aria-label="编辑图片"
+                    title="编辑图片"
+                    @click="editImage(item.images[0])"
+                  >
+                    <IconEdit aria-hidden="true" />
+                  </ElButton>
+                  <a
+                    v-if="item.images.length === 1"
+                    class="history-quick-action"
+                    :href="item.images[0].download_url"
+                    download
+                    aria-label="下载原图"
+                    title="下载原图"
+                    ><IconDownload aria-hidden="true"
+                  /></a>
+                  <ElButton
+                    link
+                    class="studio-action history-quick-action"
+                    :aria-label="
+                      item.status === 'failed' || item.status === 'uncertain'
+                        ? '重新创作'
+                        : '复用提示词'
+                    "
+                    :title="
+                      item.status === 'failed' || item.status === 'uncertain'
+                        ? '重新创作'
+                        : '复用提示词'
+                    "
+                    @click="reuse(item)"
+                  >
+                    <IconRefresh
+                      v-if="item.status === 'failed' || item.status === 'uncertain'"
+                      aria-hidden="true"
+                    />
+                    <IconCopy v-else aria-hidden="true" />
+                  </ElButton>
+                  <ElButton
+                    link
+                    class="studio-action history-quick-action history-danger-action"
+                    :disabled="deleting || item.status === 'running'"
+                    aria-label="删除生成记录"
+                    title="删除生成记录"
+                    @click="confirmDelete(item)"
+                  >
+                    <IconTrash aria-hidden="true" />
+                  </ElButton>
+                </div>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+        </div>
+      </div>
+
+      <nav v-if="pagination && totalTasks > 0" class="history-pagination" aria-label="生成记录分页">
+        <span aria-live="polite">第 {{ pagination.page }} / {{ pageCount }} 页</span>
+        <ElPagination
+          :current-page="pagination.page"
+          :page-size="pagination.page_size"
+          :total="totalTasks"
+          :disabled="loading || !!error"
+          layout="prev, pager, next"
+          :pager-count="5"
+          background
+          @current-change="loadPage"
+        />
+      </nav>
     </template>
+
     <HistoryJobDrawer
-      v-if="drawerJob"
-      :job="drawerJob"
+      v-if="detailJob"
+      :job="detailJob"
       :edit-busy="editBusy"
       :deleting="deleting"
-      @close="drawerJobId = null"
-      @view="(image) => drawerJob && view(drawerJob, image)"
+      @close="detailJobId = null"
+      @view="(image) => detailJob && view(detailJob, image, true)"
       @edit="editImage($event)"
       @reuse="reuse"
       @remove="confirmDelete"
     />
+    <LibraryDialog v-if="failureJob" title="生成失败原因" @close="failureJob = null">
+      <div class="history-failure-dialog">
+        <p class="history-failure-task">{{ summary(failureJob) }}</p>
+        <p class="history-failure-message">
+          {{
+            failureJob.error?.trim() ||
+            '服务未提供具体失败原因，请重新生成；若仍失败，请联系管理员检查渠道。'
+          }}
+        </p>
+      </div>
+      <template #footer>
+        <ElButton @click="failureJob = null">关闭</ElButton>
+      </template>
+    </LibraryDialog>
     <ImageEditConfirm
       v-if="pendingEdit && session.user"
       :busy="editBusy"
@@ -364,12 +517,20 @@ useErrorToast(error)
     />
     <ImageViewer
       :url="preview?.url || null"
-      :download="preview?.download_url"
       :label="previewTitle"
-      :editable="!!preview"
+      :show-title="previewShowTitle"
+      :open-in-new-tab="previewOpenInNewTab"
+      :download="previewActions ? preview?.download_url : undefined"
+      :editable="previewActions && !!preview"
       :edit-busy="editBusy"
-      @edit="preview && editImage(preview)"
+      @edit="previewActions && preview && editImage(preview)"
       @close="preview = null"
     />
   </section>
 </template>
+<style scoped>
+.history-search-field {
+  min-width: 180px;
+  flex: 1 1 300px;
+}
+</style>

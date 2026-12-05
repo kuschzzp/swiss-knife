@@ -13,7 +13,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.library.models import PersonalAsset
-from app.library.poses import parse_pose_document
 from app.media.files import MAX_UPLOAD_BYTES, read_reference, write_private_file
 from app.persistence.database import utc_now
 from app.persistence.models import User
@@ -39,7 +38,6 @@ def serialize_asset(asset: PersonalAsset) -> dict:
         + (f"?v={asset.image_revision}" if asset.image_revision else ""),
         "size_bytes": asset.size_bytes,
         "created_at": asset.created_at.isoformat(),
-        "pose_document": asset.pose_document,
     }
 
 
@@ -116,7 +114,6 @@ def upload_asset(
     image: UploadFile,
     name: str,
     kind: str,
-    pose_document: str | None = None,
 ) -> dict:
     """在所有者锁内校验数量、解码并去除 EXIF、检查字节额度，再写文件和提交引用；数据库失败补偿删除新文件。"""
     lock_owner(db, user_id)
@@ -137,14 +134,12 @@ def upload_asset(
         raise HTTPException(400, "保存后的素材超过10MB，请缩小图片后重试。")
     if usage["bytes"] + len(data) > MAX_STORAGE_BYTES:
         raise HTTPException(409, "个人素材空间已满（100MB），请先删除不再需要的素材。")
-    document = parse_pose_document(pose_document, kind)
     asset = PersonalAsset(
         id=uuid4(),
         user_id=user_id,
         name=name,
         kind=kind,
         size_bytes=len(data),
-        pose_document=document,
     )
     path = asset_file(root, user_id, asset.id)
     try:
@@ -174,17 +169,15 @@ def update_asset(
     root: Path,
     asset_id: UUID,
     name: str | None,
-    pose_document: str | None,
     image: UploadFile | None,
 ) -> dict:
-    """在本人锁内更新名称和姿势快照；新预览以版本文件与文档一并提交引用。"""
+    """在本人锁内更新名称；新预览以版本文件一并提交引用。"""
     lock_owner(db, user_id)
     asset = owned_asset(db, user_id, asset_id)
     if name is not None:
         name = name.strip()
         if not name or "\0" in name:
             raise HTTPException(422, "请输入有效的素材名称。")
-    document = parse_pose_document(pose_document, asset.kind)
     old_path = asset_file(root, user_id, asset_id, asset.image_revision)
     path = None
     data = None
@@ -214,8 +207,6 @@ def update_asset(
             asset.image_revision = revision
         if name is not None:
             asset.name = name
-        if pose_document is not None:
-            asset.pose_document = document
         db.commit()
     except DBAPIError:
         # COMMIT结果未知时保留新旧文件；元数据决定读取版本，无主版本由后续清理回收。

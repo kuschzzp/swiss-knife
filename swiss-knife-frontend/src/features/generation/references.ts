@@ -1,10 +1,12 @@
-/** 有序参考图及共享校验。编号始终来自当前列表，避免删除后姿势说明指向旧图片。 */
+/** 有序参考图及共享校验。编号始终来自当前列表。 */
 import type { DraftReference } from '../../domain/types.ts'
 import { MAX_PROMPT_LENGTH } from '../../domain/prompt.ts'
 
-export const MAX_REFERENCES = 8
-export const MAX_REFERENCE_BYTES = 10 * 1024 * 1024
-export const MAX_REFERENCES_BYTES = 40 * 1024 * 1024
+export const MAX_REFERENCES = 16
+export const MAX_REFERENCE_BYTES = 50 * 1024 * 1024
+export const MAX_REFERENCES_BYTES = 100 * 1024 * 1024
+export const MAX_MASK_BYTES = 4 * 1024 * 1024
+export const MAX_MARKUP_BYTES = 20 * 1024 * 1024
 
 /** 仅允许私人素材图片接口及服务端发布的单个 UUID4 版本号。 */
 export function safeAssetUrl(url: string): boolean {
@@ -18,30 +20,37 @@ export function validateReferences(references: readonly Pick<DraftReference, 'fi
   for (const { file } of references) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
       return '请选择 PNG、JPEG 或 WebP 图片。'
-    if (!file.size || file.size > MAX_REFERENCE_BYTES) return '每张参考图需大于 0 且不超过 10 MB。'
+    if (!file.size || file.size > MAX_REFERENCE_BYTES) return '每张参考图需大于 0 且不超过 50 MB。'
   }
   if (
     references.reduce((bytes, reference) => bytes + reference.file.size, 0) > MAX_REFERENCES_BYTES
   )
-    return '参考图总大小不能超过 40 MB。'
+    return '参考图总大小不能超过 100 MB。'
   return ''
 }
 
-export function referencePrompt(prompt: string, references: readonly DraftReference[]): string {
-  const notes = references.flatMap((reference, index) =>
-    reference.poseDescription
-      ? [
-          `图${index + 1}为姿势参考：${reference.poseDescription}。仅参考身体动作和构图，人物外观、服装与场景以文字描述为准。`,
-        ]
-      : [],
-  )
-  return [prompt.trim(), ...notes].filter(Boolean).join('\n\n')
+/** 遮罩与标记图只做即时格式和大小检查，尺寸一致性仍由服务端最终校验。 */
+export function validateMaskMarkup(
+  mask: File | null | undefined,
+  markup: File | null | undefined,
+): string {
+  if (mask && markup) return '遮罩图和标记图不能同时使用。'
+  if (mask) {
+    if (mask.type !== 'image/png') return '遮罩图必须是 PNG 图片。'
+    if (!mask.size || mask.size > MAX_MASK_BYTES) return '遮罩图需大于 0 且不超过 4 MB。'
+  }
+  if (markup) {
+    if (markup.type !== 'image/png') return '标记图必须是 PNG 图片。'
+    if (!markup.size || markup.size > MAX_MARKUP_BYTES) return '标记图需大于 0 且不超过 20 MB。'
+  }
+  return ''
 }
 
-export function validateReferencePrompt(
-  prompt: string,
-  references: readonly DraftReference[],
-): void {
-  if (referencePrompt(prompt, references).length > MAX_PROMPT_LENGTH)
-    throw new Error('加入姿势说明后提示词过长，请精简内容。')
+export function referencePrompt(prompt: string): string {
+  return prompt.trim()
+}
+
+export function validateReferencePrompt(prompt: string): void {
+  if (referencePrompt(prompt).length > MAX_PROMPT_LENGTH)
+    throw new Error('提示词过长，请精简内容。')
 }

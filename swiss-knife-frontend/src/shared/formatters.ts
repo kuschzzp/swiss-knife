@@ -4,6 +4,9 @@
 import type { Job, JobStatus } from '../domain/types.ts'
 import { imageRatio } from '../domain/imageSizes.ts'
 
+// 保留旧导入名，历史调用同样输出全站统一的完整时间格式。
+export { formatDateTime, formatDateTime as formatDate } from './dateTime.ts'
+
 export const pending = (job: Job) => job.status === 'queued' || job.status === 'running'
 
 export const statusLabels: Record<JobStatus, string> = {
@@ -14,15 +17,14 @@ export const statusLabels: Record<JobStatus, string> = {
   uncertain: '生成失败',
 }
 
-export function formatDate(value: string) {
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Shanghai',
-  }).format(new Date(value))
-}
+/** 历史 uncertain 仅用于兼容响应，不再作为独立筛选项。 */
+export const statusFilterOptions: { value: JobStatus | ''; label: string }[] = [
+  { value: '', label: '全部状态' },
+  ...(['queued', 'running', 'succeeded', 'failed'] as const).map((value) => ({
+    value,
+    label: statusLabels[value],
+  })),
+]
 
 export function formatSize(value: string) {
   if (value === 'auto') return '自动'

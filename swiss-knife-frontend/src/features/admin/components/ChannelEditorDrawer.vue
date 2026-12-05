@@ -1,37 +1,43 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+/** 渠道编辑沿用自由切换的连接 / 模型工作区，所有模型修改先保留为会话草稿。 */
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   IconAdjustments,
+  IconArrowRight,
   IconDownload,
+  IconHelpCircle,
   IconLoader2,
   IconPlus,
   IconSearch,
   IconServer2,
   IconTrash,
-  IconX,
 } from '@tabler/icons-vue'
 import { useErrorToast } from '../../../shared/useErrorToast'
+import type { StudioFormHandle } from '../../../shared/form'
+import { channelFormRules } from '../channelForm'
 import StudioCheck from '../../../components/StudioCheck.vue'
+import StudioToggle from '../../../components/StudioToggle.vue'
 import DeleteConfirmation from '../../library/components/DeleteConfirmation.vue'
-import type { AdminChannel } from '../types'
+import type { CatalogModel, AdminChannel } from '../types'
 import { useChannelEditor } from '../useChannelEditor'
 import ChannelFields from './ChannelFields.vue'
+import ChannelGuideDialog from './ChannelGuideDialog.vue'
 import ChannelModelSettingsDialog from './ChannelModelSettingsDialog.vue'
 import '../../../styles/admin/channels.css'
 
 const props = defineProps<{ item: AdminChannel | null }>()
-const emit = defineEmits<{ close: []; saved: [message: string]; modelsDeleted: [] }>()
-const dialog = ref<HTMLDialogElement>()
-const searchInput = ref<HTMLInputElement>()
+const emit = defineEmits<{ close: []; saved: [message: string] }>()
+const form = ref<StudioFormHandle>()
+const guideOpen = ref(false)
 const section = ref<'connection' | 'models'>('connection')
+const searchInput = ref<{ focus: () => void }>()
 const {
   draft,
+  rows,
   loading,
   discovering,
   saving,
-  deleting,
   selectedDelete,
-  deleteError,
   error,
   directoryError,
   configuredError,
@@ -57,39 +63,83 @@ const {
   confirmDelete,
   removeModel,
   save,
-} = useChannelEditor(
-  props.item,
-  () => emit('saved', '已保存渠道。'),
-  () => emit('modelsDeleted'),
+} = useChannelEditor(props.item, () => emit('saved', '已保存渠道。'))
+const configuredCount = computed(
+  () => rows.value.filter((row) => row.configured || row.manual || row.enabled).length,
 )
-let opener: HTMLElement | null = null
+const protocolLabel = computed(
+  () =>
+    protocols.value.find((entry) => entry.protocol === draft.value.protocol)?.label ??
+    (draft.value.protocol === 'gemini' ? 'Gemini' : 'OpenAI'),
+)
+const modelTabs = computed(() => [
+  { label: `已添加 ${configuredCount.value}`, value: 'configured' },
+  { label: '上游目录', value: 'remote' },
+])
+const rules = computed(() => channelFormRules(props.item, draft.value))
 
 function close() {
   if (!saving.value) emit('close')
 }
-function selectModelTab(value: 'configured' | 'remote') {
-  tab.value = value
+watch(
+  () => [draft.value.protocol, draft.value.base_url, draft.value.api_key],
+  () => {
+    // 连接变化只使目录失效，不跳转页面、不丢弃模型草稿。
+    tab.value = 'configured'
+    query.value = ''
+    error.value = ''
+  },
+)
+watch(
+  () => [draft.value.name, draft.value.priority],
+  () => {
+    error.value = ''
+  },
+)
+async function pullModels() {
+  if (
+    loading.value ||
+    saving.value ||
+    configuredError.value ||
+    !(await form.value?.validate(['base_url', 'api_key']))
+  )
+    return
+  // 拉取目录仅依赖连接信息；渠道名称和优先级留到保存时校验。
+  tab.value = 'remote'
+  query.value = ''
+  if (section.value === 'connection') {
+    section.value = 'models'
+    await nextTick()
+    searchInput.value?.focus()
+  }
+  await discover()
+}
+function changeModelTab() {
   query.value = ''
 }
-function handleTabKeys(event: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-  const group = event.currentTarget as HTMLElement
-  const tabs = [...group.querySelectorAll<HTMLButtonElement>('button[role="tab"]:not(:disabled)')]
-  const index = tabs.indexOf(event.target as HTMLButtonElement)
-  if (index < 0) return
-  event.preventDefault()
-  const next =
-    event.key === 'Home'
-      ? 0
-      : event.key === 'End'
-        ? tabs.length - 1
-        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
-  tabs[next].click()
-  tabs[next].focus()
+function addManualModel() {
+  if (loading.value || saving.value || configuredError.value) return
+  addManual()
 }
-function pullModels() {
-  selectModelTab('remote')
-  void discover()
+function modelSummary(row: CatalogModel) {
+  const parts = [
+    (row.output_formats?.length ? row.output_formats : ['png'])
+      .map((item) => item.toUpperCase())
+      .join(' / '),
+    row.sizes.length > 3 ? `${row.sizes.length} 种尺寸` : row.sizes.join(' / '),
+    `单次 ≤ ${row.max_images} 张`,
+  ]
+  if (row.supports_reference)
+    parts.push(row.max_references ? `参考图 ≤ ${row.max_references} 张` : '参考图采用协议上限')
+  if (row.supports_mask) parts.push('遮罩图')
+  if (row.supports_markup) parts.push('标记图')
+  return parts.join(' · ')
+}
+async function submit() {
+  if (saving.value || loading.value || configuredError.value || !(await form.value?.validate()))
+    return
+  await save()
+  if (advancedModel.value) section.value = 'models'
 }
 async function deleteModel() {
   await removeModel()
@@ -98,323 +148,263 @@ async function deleteModel() {
     searchInput.value?.focus()
   }
 }
-async function submit(event: SubmitEvent) {
-  const form = event.currentTarget as HTMLFormElement
-  if (!form.checkValidity()) {
-    section.value = 'connection'
-    await nextTick()
-    const invalid = form.querySelector('input:invalid')
-    const details = invalid?.closest('details')
-    if (details) details.open = true
-    form.reportValidity()
-    return
-  }
-  await save()
-  if (advancedModel.value) section.value = 'models'
-}
 onMounted(() => {
-  opener = document.activeElement as HTMLElement | null
-  dialog.value?.showModal()
   void loadConfigured()
   void loadProtocols()
 })
-onUnmounted(() => {
-  dialog.value?.close()
-  if (opener?.isConnected) opener.focus()
-})
-
 useErrorToast(error)
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="admin-dialog channel-editor-drawer"
-    aria-labelledby="channel-editor-title"
-    @cancel.prevent="close"
-  >
-    <form novalidate class="admin-dialog-layout" @submit.prevent="submit">
-      <header class="admin-dialog-header">
-        <div class="admin-dialog-title">
-          <span class="admin-symbol"><IconServer2 /></span>
-          <h2 id="channel-editor-title">{{ item ? '编辑渠道' : '新增渠道' }}</h2>
-        </div>
-        <button
-          type="button"
-          class="admin-icon-button"
-          aria-label="关闭渠道编辑"
+  <section class="channel-config-workspace" aria-labelledby="channel-editor-title">
+    <StudioForm
+      ref="form"
+      :model="draft"
+      :rules="rules"
+      @invalid="section = 'connection'"
+      @submit="submit"
+    >
+      <h1 id="channel-editor-title" class="sr-only">{{ item ? '编辑渠道' : '新增渠道' }}</h1>
+      <header class="channel-editor-toolbar">
+        <ElSegmented
+          v-model="section"
+          class="channel-editor-tabs"
+          :options="[
+            { label: '连接设置', value: 'connection' },
+            { label: '模型配置', value: 'models' },
+          ]"
+          aria-label="渠道设置"
           :disabled="saving"
-          @click="close"
-        >
-          <IconX />
-        </button>
+        />
+        <div class="channel-config-header-actions">
+          <ElTooltip content="参数说明" placement="bottom">
+            <ElButton
+              link
+              class="channel-help-button"
+              aria-label="参数说明"
+              @click="guideOpen = true"
+            >
+              <IconHelpCircle aria-hidden="true" />
+            </ElButton>
+          </ElTooltip>
+          <ElButton :disabled="saving" @click="close">取消</ElButton>
+          <ElButton
+            type="primary"
+            native-type="submit"
+            :loading="saving"
+            :disabled="loading || !!configuredError"
+          >
+            {{ saving ? '保存中…' : '保存渠道' }}
+          </ElButton>
+        </div>
       </header>
 
-      <div
-        class="channel-editor-tabs"
-        role="tablist"
-        aria-label="渠道设置"
-        @keydown="handleTabKeys"
-      >
-        <button
-          id="channel-connection-tab"
-          type="button"
-          role="tab"
-          :aria-selected="section === 'connection'"
-          :tabindex="section === 'connection' ? 0 : -1"
-          aria-controls="channel-connection-panel"
-          :disabled="saving"
-          @click="section = 'connection'"
-        >
-          连接设置
-        </button>
-        <button
-          id="channel-model-tab"
-          type="button"
-          role="tab"
-          :aria-selected="section === 'models'"
-          :tabindex="section === 'models' ? 0 : -1"
-          aria-controls="channel-model-panel"
-          :disabled="saving"
-          @click="section = 'models'"
-        >
-          模型配置 <span v-if="selectedCount" class="channel-model-count">{{ selectedCount }}</span>
-        </button>
-      </div>
-
-      <div
+      <section
         v-show="section === 'connection'"
-        id="channel-connection-panel"
-        class="admin-dialog-body"
-        role="tabpanel"
-        aria-labelledby="channel-connection-tab"
+        class="channel-config-section"
+        aria-labelledby="channel-basic-heading"
       >
-        <fieldset class="admin-form-fields" :disabled="saving">
+        <div class="channel-config-section-heading">
+          <div>
+            <h2 id="channel-basic-heading">连接设置</h2>
+            <p>设置渠道地址、密钥和路由优先级</p>
+          </div>
+          <span class="channel-config-protocol">{{ protocolLabel }} 协议</span>
+        </div>
+        <fieldset class="admin-form-fields channel-config-fields" :disabled="saving">
           <ChannelFields v-model="draft" :item="item" :busy="saving" :protocols="protocols" />
         </fieldset>
-      </div>
-
-      <div
-        v-show="section === 'models'"
-        id="channel-model-panel"
-        class="admin-dialog-body"
-        role="tabpanel"
-        aria-labelledby="channel-model-tab"
-      >
-        <div v-if="!limits && !protocolsLoading" class="channel-model-retry">
-          <p class="channel-model-error" role="status">暂时无法读取当前协议的能力限制。</p>
-          <button type="button" class="admin-button" :disabled="saving" @click="loadProtocols">
-            重试
-          </button>
+        <p v-if="protocolsLoading" class="channel-config-note" role="status">正在读取协议能力…</p>
+        <div v-else-if="!limits" class="channel-config-inline-alert" role="status">
+          暂时无法读取当前协议的能力限制，模型能力需管理员确认。
+          <ElButton :disabled="saving" @click="loadProtocols">重试</ElButton>
         </div>
-        <div v-if="configuredError" class="channel-model-retry">
-          <p class="channel-model-error" role="alert">{{ configuredError }}</p>
-          <button type="button" class="admin-button" @click="loadConfigured">重新读取模型</button>
+        <div class="channel-connection-actions">
+          <ElButton
+            type="primary"
+            :disabled="loading || saving || !!configuredError"
+            :loading="discovering"
+            @click="pullModels"
+          >
+            下一步<IconArrowRight aria-hidden="true" />
+          </ElButton>
+        </div>
+      </section>
+
+      <section
+        v-show="section === 'models'"
+        class="channel-models-section"
+        aria-labelledby="channel-models-heading"
+      >
+        <header class="channel-models-heading">
+          <div class="channel-config-section-heading">
+            <div>
+              <h2 id="channel-models-heading">模型配置</h2>
+              <p>启停、删除、默认模型与能力调整均在保存渠道后生效</p>
+            </div>
+          </div>
+          <span class="channel-model-total">{{ selectedCount }} 个已启用</span>
+        </header>
+        <div v-if="configuredError" class="channel-config-inline-alert" role="alert">
+          {{ configuredError }}
+          <ElButton :disabled="loading || saving" @click="loadConfigured">重新读取模型</ElButton>
         </div>
         <template v-else>
-          <div class="admin-catalog-toolbar channel-model-search">
-            <label class="admin-search">
-              <IconSearch /><input
-                ref="searchInput"
-                v-model="query"
-                placeholder="搜索名称或模型 ID"
-                aria-label="搜索模型"
-              />
-            </label>
-            <button
-              type="button"
-              class="admin-button"
-              :disabled="loading || saving"
-              @click="pullModels"
-            >
-              <IconDownload />{{ discovering ? '拉取中…' : '拉取上游模型' }}
-            </button>
+          <div class="channel-model-toolbar">
+            <ElInput
+              ref="searchInput"
+              v-model="query"
+              :prefix-icon="IconSearch"
+              aria-label="搜索模型"
+              placeholder="搜索名称或模型 ID"
+              clearable
+            />
+            <ElButton :disabled="loading || saving" :loading="discovering" @click="pullModels">
+              <IconDownload v-if="!discovering" aria-hidden="true" />
+              {{ discovering ? '拉取中…' : '拉取上游模型' }}
+            </ElButton>
           </div>
-          <p
-            v-if="directoryError"
-            class="channel-model-error channel-model-directory-error"
-            role="alert"
-          >
+          <div v-if="directoryError" class="channel-config-inline-alert" role="alert">
             {{ directoryError }}
-          </p>
-          <div
-            class="channel-model-tabs"
-            role="tablist"
-            aria-label="模型来源"
-            @keydown="handleTabKeys"
-          >
-            <button
-              id="channel-configured-models"
-              type="button"
-              role="tab"
-              :aria-selected="tab === 'configured'"
-              :tabindex="tab === 'configured' ? 0 : -1"
-              aria-controls="channel-model-results"
-              @click="selectModelTab('configured')"
-            >
-              已添加
-            </button>
-            <button
-              id="channel-upstream-models"
-              type="button"
-              role="tab"
-              :aria-selected="tab === 'remote'"
-              :tabindex="tab === 'remote' ? 0 : -1"
-              aria-controls="channel-model-results"
-              @click="selectModelTab('remote')"
-            >
-              上游目录
-            </button>
           </div>
-          <div
-            id="channel-model-results"
-            role="tabpanel"
-            :aria-labelledby="
-              tab === 'configured' ? 'channel-configured-models' : 'channel-upstream-models'
-            "
-            :aria-busy="loading"
-          >
-            <div v-if="loading" class="admin-loading" role="status">
-              <IconLoader2 class="admin-spin" />{{
-                discovering ? '正在拉取上游目录' : '正在读取已添加模型'
-              }}
-            </div>
-            <template v-else-if="shown.length">
-              <div class="admin-catalog-summary">
-                <StudioCheck v-model="allShown" :disabled="saving || !available.length"
-                  >启用当前结果</StudioCheck
+          <div class="channel-model-filter-row">
+            <ElSegmented
+              v-model="tab"
+              :options="modelTabs"
+              aria-label="模型来源"
+              :disabled="saving"
+              @change="changeModelTab"
+            />
+            <StudioCheck
+              v-if="shown.length"
+              v-model="allShown"
+              :disabled="saving || loading || !available.length"
+              >启用当前结果</StudioCheck
+            >
+          </div>
+          <div v-if="loading" class="channel-model-loading" role="status">
+            <IconLoader2 class="admin-spin" aria-hidden="true" />
+            {{ discovering ? '正在拉取上游目录…' : '正在读取已配置模型…' }}
+          </div>
+          <div v-else-if="shown.length" class="channel-model-list">
+            <article
+              v-for="row in shown"
+              :key="row.upstream_model"
+              class="channel-config-model-row"
+            >
+              <div class="channel-config-model-identity">
+                <div class="channel-config-model-title">
+                  <h3>{{ row.name }}</h3>
+                  <span v-if="row.is_default" class="channel-config-default">默认模型</span>
+                  <span v-if="row.missing" class="channel-config-missing">目录中已移除</span>
+                  <span
+                    v-else-if="!row.configured && !row.manual && !row.enabled"
+                    class="channel-model-candidate"
+                    >未添加</span
+                  >
+                </div>
+                <code>{{ row.upstream_model }}</code>
+                <p class="channel-config-model-summary" :title="`尺寸：${row.sizes.join(', ')}`">
+                  {{ modelSummary(row) }}
+                </p>
+              </div>
+              <div class="channel-config-model-actions">
+                <ElButton
+                  link
+                  class="channel-model-default"
+                  :aria-pressed="row.is_default"
+                  :aria-label="`${row.is_default ? '取消默认模型' : '设为默认模型'} ${row.upstream_model}`"
+                  :disabled="saving || (row.missing && !row.is_default)"
+                  @click="setDefault(row)"
                 >
-                <span>已启用 {{ selectedCount }} 个</span>
+                  {{ row.is_default ? '当前默认' : '设为默认' }}
+                </ElButton>
+                <StudioToggle
+                  :model-value="row.enabled"
+                  :disabled="saving || (row.missing && !row.enabled)"
+                  @update:model-value="setEnabled(row, $event)"
+                  >启用<span class="sr-only"> {{ row.name }}</span></StudioToggle
+                >
+                <ElButton
+                  class="channel-model-configure"
+                  :aria-label="`配置模型 ${row.upstream_model}`"
+                  :disabled="saving"
+                  @click="advancedModel = row"
+                >
+                  <IconAdjustments aria-hidden="true" />配置
+                </ElButton>
+                <ElButton
+                  v-if="row.configured || row.manual || row.enabled"
+                  text
+                  class="channel-model-delete"
+                  :aria-label="`${row.configured ? '删除模型配置' : '移除模型草稿'} ${row.upstream_model}`"
+                  :title="row.configured ? '删除模型配置' : '移除模型草稿'"
+                  :disabled="saving"
+                  @click="confirmDelete(row)"
+                >
+                  <IconTrash aria-hidden="true" />
+                </ElButton>
               </div>
-              <div class="admin-catalog-list">
-                <article v-for="row in shown" :key="row.upstream_model" class="channel-model-row">
-                  <div class="channel-model-row-heading">
-                    <div class="channel-model-identity">
-                      <strong>{{ row.name }}</strong>
-                      <span v-if="row.name !== row.upstream_model">{{ row.upstream_model }}</span>
-                    </div>
-                    <StudioCheck
-                      :model-value="row.enabled"
-                      :disabled="saving || (row.missing && !row.enabled)"
-                      @update:model-value="setEnabled(row, $event)"
-                      >启用<span class="sr-only">{{ row.name }}</span></StudioCheck
-                    >
-                  </div>
-                  <div class="channel-model-row-footer">
-                    <div class="channel-model-badges">
-                      <span
-                        class="admin-badge"
-                        :data-state="row.supports_reference ? 'succeeded' : 'neutral'"
-                      >
-                        {{ row.supports_reference ? '支持参考图' : '未开启参考图' }}
-                      </span>
-                      <span v-if="row.missing" class="admin-badge" data-state="failed"
-                        >目录已移除</span
-                      >
-                    </div>
-                    <div class="channel-model-actions">
-                      <button
-                        type="button"
-                        class="admin-catalog-default"
-                        :aria-pressed="row.is_default"
-                        :aria-label="`${row.is_default ? '取消默认模型' : '设为默认模型'} ${row.upstream_model}`"
-                        :disabled="saving || (row.missing && !row.is_default)"
-                        @click="setDefault(row)"
-                      >
-                        {{ row.is_default ? '默认模型' : '设为默认' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="admin-button"
-                        :aria-label="`${row.name} 高级配置`"
-                        :disabled="saving"
-                        @click="advancedModel = row"
-                      >
-                        <IconAdjustments aria-hidden="true" />高级配置
-                      </button>
-                      <button
-                        v-if="row.configured || row.manual || row.enabled"
-                        type="button"
-                        class="admin-icon-button admin-danger-link"
-                        :aria-label="`${row.configured ? '删除模型配置' : '移除模型草稿'} ${row.upstream_model}`"
-                        :title="row.configured ? '删除模型配置' : '移除模型草稿'"
-                        :disabled="saving"
-                        @click="confirmDelete(row)"
-                      >
-                        <IconTrash aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              </div>
-            </template>
-            <div v-else class="channel-model-empty">
-              {{
-                query
-                  ? '没有匹配的模型。'
-                  : tab === 'configured'
-                    ? '还没有添加模型。可以拉取上游目录或手动添加。'
-                    : '点击「拉取上游模型」获取目录。'
-              }}
-            </div>
+            </article>
           </div>
-
+          <div v-else class="channel-model-empty-state">
+            <IconServer2 aria-hidden="true" />
+            <h3>
+              {{
+                query ? '没有匹配的模型' : tab === 'remote' ? '上游目录暂无模型' : '还没有添加模型'
+              }}
+            </h3>
+            <p>
+              {{
+                query ? '试试其他名称或模型 ID。' : '可以拉取上游目录，也可以在下方手动添加模型。'
+              }}
+            </p>
+          </div>
           <div class="channel-manual-entry">
-            <label class="admin-search">
-              <input
+            <label for="channel-manual-id">手动添加模型</label>
+            <div class="channel-manual-controls">
+              <ElInput
+                id="channel-manual-id"
                 v-model="manualId"
                 aria-label="手动模型 ID"
-                placeholder="输入模型 ID"
+                placeholder="输入上游模型 ID"
                 maxlength="150"
+                :spellcheck="false"
                 :disabled="loading || saving"
                 @input="manualError = ''"
-                @keydown.enter.prevent="manualId.trim() && addManual()"
+                @keydown.enter.prevent="addManualModel"
               />
-            </label>
-            <button
-              type="button"
-              class="admin-button"
-              :disabled="loading || saving || !manualId.trim()"
-              @click="addManual"
-            >
-              <IconPlus />手动添加
-            </button>
+              <ElButton :disabled="loading || saving || !manualId.trim()" @click="addManualModel">
+                <IconPlus aria-hidden="true" />手动添加
+              </ElButton>
+            </div>
+            <p v-if="manualError" class="channel-settings-error" role="alert">
+              {{ manualError }}
+            </p>
           </div>
-          <p v-if="manualError" class="channel-model-error" role="alert">{{ manualError }}</p>
         </template>
-      </div>
+      </section>
+    </StudioForm>
 
-      <footer class="admin-dialog-footer">
-        <button type="button" class="admin-button" :disabled="saving" @click="close">取消</button>
-        <button
-          type="submit"
-          class="admin-button admin-button-primary"
-          :disabled="saving || loading"
-        >
-          {{ saving && !deleting ? '保存中…' : '保存渠道' }}
-        </button>
-      </footer>
-    </form>
-  </dialog>
-
-  <ChannelModelSettingsDialog
-    v-if="advancedModel"
-    :model="advancedModel"
-    :limits="limits"
-    @close="advancedModel = null"
-    @apply="applyModel"
-  />
-  <DeleteConfirmation
-    v-if="selectedDelete"
-    :name="selectedDelete.name"
-    :description="
-      selectedDelete.configured
-        ? '确认后立即删除这条本地模型配置。历史任务和图片会保留。有待处理任务时需等待任务结束后再删除。'
-        : '将从本次渠道配置中移除模型草稿。'
-    "
-    :busy="deleting"
-    :error="deleteError"
-    @close="!deleting && (selectedDelete = null)"
-    @confirm="deleteModel"
-  />
+    <ChannelGuideDialog v-if="guideOpen" @close="guideOpen = false" />
+    <ChannelModelSettingsDialog
+      v-if="advancedModel"
+      :model="advancedModel"
+      :limits="limits"
+      @close="advancedModel = null"
+      @apply="applyModel"
+    />
+    <DeleteConfirmation
+      v-if="selectedDelete"
+      :name="selectedDelete.name"
+      :description="
+        selectedDelete.configured
+          ? '将从当前草稿中移除，点击“保存渠道”后才会删除；取消编辑会放弃删除。历史任务和图片会保留，有待处理任务时无法保存删除。'
+          : '将从本次渠道配置中移除模型草稿。'
+      "
+      :busy="saving"
+      @close="!saving && (selectedDelete = null)"
+      @confirm="deleteModel"
+    />
+  </section>
 </template>

@@ -43,18 +43,12 @@ useErrorToast(() => props.error)
 <template>
   <LibraryDialog title="从素材库开始创作" :busy="busy" wide @close="emit('close')"
     ><div class="picker-content">
-      <nav class="picker-tabs" aria-label="素材面板分类">
-        <button
-          v-for="item in tabs"
-          :key="item.id"
-          type="button"
-          :aria-pressed="tab === item.id"
-          :disabled="busy"
-          @click="tab = item.id"
-        >
-          {{ item.name }}
-        </button>
-      </nav>
+      <ElSegmented
+        v-model="tab"
+        :options="tabs.map((item) => ({ label: item.name, value: item.id }))"
+        :disabled="busy"
+        aria-label="素材面板分类"
+      />
 
       <AssetsPanel
         v-if="tab === 'assets'"
@@ -85,38 +79,13 @@ useErrorToast(() => props.error)
   padding: 22px;
   min-height: 400px;
 }
-.picker-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 0;
-}
-.picker-tabs button {
-  padding: 8px 0 15px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  color: var(--muted);
-  background: none;
-  font-size: 14px;
-}
-.picker-tabs button[aria-pressed='true'] {
-  background: transparent;
-  border-bottom-color: var(--ink);
-  color: var(--ink);
+.picker-content > .el-segmented {
+  justify-self: start;
 }
 @media (max-width: 540px) {
   .picker-content {
     padding: 16px;
     gap: 16px;
-  }
-  .picker-tabs {
-    gap: 4px;
-  }
-  .picker-tabs button {
-    padding: 7px 9px;
-    font-size: 13px;
   }
 }
 </style>

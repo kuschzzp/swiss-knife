@@ -5,6 +5,7 @@ import { IconEye, IconEyeOff } from '@tabler/icons-vue'
 import type { AdminChannel, ChannelInput, ChannelProtocol } from '../types'
 import StudioSelect from '../../../components/StudioSelect.vue'
 import StudioToggle from '../../../components/StudioToggle.vue'
+import { channelKeyRequired } from '../channelForm'
 const props = defineProps<{
   item: AdminChannel | null
   busy: boolean
@@ -24,14 +25,7 @@ const options = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'gemini', label: 'Gemini' },
 ]
-const keyRequired = computed(() => {
-  if (!props.item?.has_api_key || props.item.protocol !== channel.value.protocol) return true
-  try {
-    return new URL(props.item.base_url).origin !== new URL(channel.value.base_url).origin
-  } catch {
-    return true
-  }
-})
+const keyRequired = computed(() => channelKeyRequired(props.item, channel.value))
 /** 自定义中转地址保持原样；默认官方地址随协议切换，旧密钥不带到另一协议。 */
 function changeProtocol(value: string | number) {
   if (value !== 'openai' && value !== 'gemini') return
@@ -46,18 +40,10 @@ function changeProtocol(value: string | number) {
 }
 </script>
 <template>
-  <label class="admin-field-wide"
-    >渠道名称
-    <input
-      v-model="channel.name"
-      required
-      maxlength="100"
-      placeholder="例如 我的生图渠道"
-      autofocus
-    />
-  </label>
-  <div class="admin-form-field admin-field-wide">
-    <label for="admin-channel-protocol">接口协议</label>
+  <ElFormItem class="admin-field-wide" label="渠道名称" prop="name">
+    <ElInput v-model="channel.name" maxlength="100" placeholder="例如 我的生图渠道" autofocus />
+  </ElFormItem>
+  <ElFormItem class="admin-field-wide" label="接口协议" prop="protocol">
     <StudioSelect
       id="admin-channel-protocol"
       :model-value="channel.protocol"
@@ -66,34 +52,30 @@ function changeProtocol(value: string | number) {
       :disabled="busy"
       @update:model-value="changeProtocol"
     />
-  </div>
-  <label class="admin-field-wide"
-    >API 地址
-    <input
+  </ElFormItem>
+  <ElFormItem class="admin-field-wide" label="API 地址" prop="base_url">
+    <ElInput
       v-model="channel.base_url"
       type="url"
-      required
       maxlength="500"
       placeholder="https://api.example.com/v1"
     />
-  </label>
-  <div class="admin-form-field admin-field-wide">
-    <label :for="apiKeyId">API Key</label>
+  </ElFormItem>
+  <ElFormItem class="admin-field-wide" label="API Key" prop="api_key" :for="apiKeyId">
     <div class="channel-secret-input">
-      <input
+      <ElInput
         :id="apiKeyId"
         v-model="channel.api_key"
         :type="showApiKey ? 'text' : 'password'"
-        :required="keyRequired"
         maxlength="4096"
         autocomplete="new-password"
         autocapitalize="none"
         :spellcheck="false"
         :placeholder="item?.has_api_key && !keyRequired ? '留空保留已保存的密钥' : '输入渠道密钥'"
       />
-      <button
+      <ElButton
+        link
         class="channel-secret-toggle"
-        type="button"
         :aria-label="showApiKey ? '隐藏 API Key' : '显示 API Key'"
         :aria-controls="apiKeyId"
         :aria-pressed="showApiKey"
@@ -101,35 +83,31 @@ function changeProtocol(value: string | number) {
         @click="showApiKey = !showApiKey"
       >
         <component :is="showApiKey ? IconEyeOff : IconEye" aria-hidden="true" />
-      </button>
+      </ElButton>
     </div>
-  </div>
-  <details class="channel-advanced admin-field-wide">
-    <summary>高级设置</summary>
-    <label
-      >路由优先级
-      <input
-        v-model.number="channel.priority"
-        type="number"
-        min="-2147483648"
-        max="2147483647"
-        step="1"
-        required
-      />
-    </label>
-  </details>
-  <div class="admin-checks admin-field-wide">
+  </ElFormItem>
+  <ElFormItem class="channel-priority-field" label="路由优先级" prop="priority">
+    <ElInput
+      v-model.number="channel.priority"
+      type="number"
+      min="-2147483648"
+      max="2147483647"
+      step="1"
+    />
+    <small>数值越大，越优先使用此渠道。</small>
+  </ElFormItem>
+  <ElFormItem class="admin-checks admin-field-wide" prop="enabled">
     <StudioToggle v-model="channel.enabled" :disabled="busy">启用渠道</StudioToggle>
-  </div>
+  </ElFormItem>
 </template>
 <style scoped>
 .channel-secret-input {
   position: relative;
   min-width: 0;
 }
-.admin-form-field .channel-secret-input > input[id] {
+.channel-secret-input :deep(.el-input__inner) {
   width: 100%;
-  padding-right: 48px;
+  padding-right: 38px;
 }
 .channel-secret-toggle {
   position: absolute;
