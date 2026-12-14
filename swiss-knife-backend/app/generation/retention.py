@@ -15,7 +15,7 @@ from sqlalchemy import and_, delete, or_, select
 from app.core.logging import log_event
 from app.core.timeouts import DEFAULT_JOB_TIMEOUT_SECONDS, DEFAULT_QUEUE_TIMEOUT_SECONDS
 from app.generation.constants import RETENTION
-from app.generation.quota import settle_quota
+from app.generation.quota import prepare_settlements, settle_quota
 from app.media.files import job_directory
 from app.persistence.models import Job
 
@@ -76,6 +76,7 @@ def clean_stale_jobs(
                 .with_for_update(skip_locked=True)
             )
         )
+        prepare_settlements(db, jobs)
         for job in jobs:
             previous_status = job.status
             settle_quota(db, job, 0)

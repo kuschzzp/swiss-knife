@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 用户资料与账户安全只针对当前会话；成功后同步全站头像，失败保留表单。 */
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useStudio } from '../studio'
 import { api } from '../api'
 import type { Session } from '../domain/types'
@@ -10,12 +10,23 @@ import PasswordInput from '../components/PasswordInput.vue'
 import { fieldRule } from '../shared/form'
 import type { StudioFormHandle } from '../shared/form'
 import UserAvatar from '../components/UserAvatar.vue'
+import ProfileCredits from '../features/redemption/components/ProfileCredits.vue'
+import '../styles/profile.css'
 const studio = useStudio(),
   { session, ready } = studio
 const input = ref<HTMLInputElement>(),
   busy = ref(false),
   passwordBusy = ref(false)
 const passwords = reactive({ current: '', next: '', confirm: '' })
+const tab = ref('credits')
+watch(
+  () => [session.value.user?.username, session.value.user?.must_change_password],
+  () => {
+    tab.value = session.value.user?.must_change_password ? 'settings' : 'credits'
+    passwords.current = passwords.next = passwords.confirm = ''
+  },
+  { immediate: true },
+)
 const passwordForm = ref<StudioFormHandle>()
 const passwordRules = {
   current: fieldRule((value) => (value ? '' : '请输入当前密码。')),
@@ -46,12 +57,14 @@ async function avatar(file: File | null) {
     if (file) data!.append('image', file)
     const value = await api<Session>('profile/avatar/', data, 'json', file ? 'POST' : 'DELETE')
     if (identity === studio.identityVersion()) {
-      session.value = value
+      studio.applySession(value)
       toastSuccess('头像已更新。')
     }
   } catch (cause) {
-    studio.handleUnauthorized(cause)
-    toastError((cause as Error).message)
+    if (identity === studio.identityVersion()) {
+      studio.handleUnauthorized(cause)
+      toastError((cause as Error).message)
+    }
   } finally {
     busy.value = false
     if (input.value) input.value.value = ''
@@ -70,142 +83,128 @@ async function password() {
       password_confirmation: passwords.confirm,
     })
     if (identity === studio.identityVersion()) {
-      session.value = value
+      const wasRequired = session.value.user?.must_change_password
+      studio.applySession(value)
       passwords.current = passwords.next = passwords.confirm = ''
       toastSuccess('密码已修改，其他设备需重新登录。')
+      if (wasRequired) void Promise.allSettled([studio.loadModels(), studio.loadRecent()])
     }
   } catch (cause) {
-    studio.handleUnauthorized(cause)
-    toastError((cause as Error).message)
+    if (identity === studio.identityVersion()) {
+      studio.handleUnauthorized(cause)
+      toastError((cause as Error).message)
+    }
   } finally {
     passwordBusy.value = false
   }
 }
 </script>
 <template>
-  <section class="profile-page page-section" aria-label="个人中心">
-    <header class="profile-heading">
-      <h1>个人中心</h1>
-      <p>管理你的头像与账户安全。</p>
-    </header>
+  <section class="profile-page page-section" aria-labelledby="profile-title">
     <p v-if="!ready" role="status">正在读取账号…</p>
     <ElButton v-else-if="!session.user" type="primary" @click="studio.requireAccount">
       登录后管理个人资料
     </ElButton>
     <template v-else>
-      <section class="profile-panel">
-        <h2>个人资料</h2>
-        <div class="profile-avatar">
-          <UserAvatar :src="session.user.avatar_url" :size="88" />
-          <div>
-            <p>{{ session.user.username }}</p>
-            <div class="button-row">
-              <ElButton :loading="busy" @click="input?.click()">
-                {{ busy ? '正在更新…' : '上传头像' }}</ElButton><ElButton
-                v-if="session.user.avatar_url"
-                text
-                :disabled="busy"
-                @click="avatar(null)"
-              >
-                恢复默认
-              </ElButton>
-            </div>
-            <small>静态 JPEG / PNG / WebP，最大 5 MB</small>
+      <header class="profile-heading">
+        <UserAvatar :src="session.user.avatar_url" :size="64" />
+        <div class="profile-heading-copy">
+          <h1 id="profile-title">{{ session.user.username }}</h1>
+          <p>个人中心 <span>·</span> {{ session.user.is_superuser ? '超级管理员' : '创作者' }}</p>
+        </div>
+        <RouterLink
+          v-if="!session.user.must_change_password"
+          :to="{ name: 'workspace' }"
+          class="profile-return"
+          >返回创作 →</RouterLink
+        >
+      </header>
+      <ElAlert
+        v-if="session.user.must_change_password"
+        title="请先设置新密码"
+        description="管理员已重置密码，请使用临时密码完成修改后继续使用。"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
+      <ElTabs v-model="tab" class="profile-tabs" aria-label="个人中心分区">
+        <ElTabPane v-if="!session.user.must_change_password" label="额度与兑换" name="credits">
+          <ElAlert
+            v-if="session.user.is_superuser"
+            title="管理员生图不限额"
+            description="无需兑换额度，可直接前往创作台生成图片。"
+            type="info"
+            :closable="false"
+            show-icon
+          />
+          <ProfileCredits v-else :key="session.user.username" />
+        </ElTabPane>
+        <ElTabPane label="账号设置" name="settings">
+          <div class="profile-settings">
+            <section v-if="!session.user.must_change_password" class="profile-panel">
+              <h2>个人资料</h2>
+              <div class="profile-avatar">
+                <UserAvatar :src="session.user.avatar_url" :size="88" />
+                <div>
+                  <p>{{ session.user.username }}</p>
+                  <div class="button-row">
+                    <ElButton :loading="busy" @click="input?.click()">
+                      {{ busy ? '正在更新…' : '上传头像' }}</ElButton><ElButton
+                      v-if="session.user.avatar_url"
+                      text
+                      :disabled="busy"
+                      @click="avatar(null)"
+                    >
+                      恢复默认
+                    </ElButton>
+                  </div>
+                  <small>静态 JPEG / PNG / WebP，最大 5 MB</small>
+                </div>
+              </div>
+              <input
+                ref="input"
+                class="file-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="选择头像"
+                @change="selectAvatar"
+              />
+            </section>
+            <StudioForm
+              ref="passwordForm"
+              class="profile-panel"
+              :model="passwords"
+              :rules="passwordRules"
+              @submit="password"
+            >
+              <h2>{{ session.user.must_change_password ? '设置新密码' : '修改密码' }}</h2>
+              <ElFormItem prop="current"
+                ><PasswordInput
+                  v-model="passwords.current"
+                  :label="session.user.must_change_password ? '管理员提供的临时密码' : '当前密码'"
+                  autocomplete="current-password"
+                  :disabled="passwordBusy" /></ElFormItem
+              ><ElFormItem prop="next"
+                ><PasswordInput
+                  v-model="passwords.next"
+                  label="新密码"
+                  :disabled="passwordBusy" /></ElFormItem
+              ><ElFormItem prop="confirm"
+                ><PasswordInput
+                  v-model="passwords.confirm"
+                  label="确认新密码"
+                  :disabled="passwordBusy"
+              /></ElFormItem>
+              <div class="button-row">
+                <ElButton type="primary" native-type="submit" :loading="passwordBusy">
+                  {{ passwordBusy ? '正在修改…' : '修改密码' }}</ElButton><span class="muted"
+                  >修改后其他设备需重新登录</span
+                >
+              </div>
+            </StudioForm>
           </div>
-        </div>
-        <input
-          ref="input"
-          class="file-input"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-label="选择头像"
-          @change="selectAvatar"
-        />
-      </section>
-      <StudioForm
-        ref="passwordForm"
-        class="profile-panel"
-        :model="passwords"
-        :rules="passwordRules"
-        @submit="password"
-      >
-        <h2>修改密码</h2>
-        <ElFormItem prop="current"
-          ><PasswordInput
-            v-model="passwords.current"
-            label="当前密码"
-            autocomplete="current-password"
-            :disabled="passwordBusy" /></ElFormItem
-        ><ElFormItem prop="next"
-          ><PasswordInput
-            v-model="passwords.next"
-            label="新密码"
-            :disabled="passwordBusy" /></ElFormItem
-        ><ElFormItem prop="confirm"
-          ><PasswordInput v-model="passwords.confirm" label="确认新密码" :disabled="passwordBusy"
-        /></ElFormItem>
-        <div class="button-row">
-          <ElButton type="primary" native-type="submit" :loading="passwordBusy">
-            {{ passwordBusy ? '正在修改…' : '修改密码' }}</ElButton><span class="muted"
-            >修改后其他设备需重新登录</span
-          >
-        </div>
-      </StudioForm>
+        </ElTabPane>
+      </ElTabs>
     </template>
   </section>
 </template>
-<style scoped>
-.profile-page {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  max-width: 1100px;
-}
-.profile-panel {
-  align-self: start;
-  display: grid;
-  gap: 22px;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #fff;
-}
-.profile-heading {
-  grid-column: 1 / -1;
-}
-.profile-heading p {
-  margin-top: 8px;
-  color: var(--muted);
-}
-.profile-panel h2 {
-  font-size: 17px;
-}
-.profile-avatar {
-  display: flex;
-  gap: 22px;
-  align-items: center;
-}
-.profile-avatar p {
-  margin-bottom: 12px;
-  font-weight: 600;
-}
-.profile-avatar small {
-  display: block;
-  margin-top: 12px;
-  color: var(--muted);
-}
-.profile-panel .button-row > span {
-  font-size: 12px;
-}
-@media (max-width: 900px) {
-  .profile-page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .profile-panel {
-    padding: 20px;
-  }
-  .profile-avatar {
-    gap: 14px;
-  }
-}
-</style>

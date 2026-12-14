@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.generation.contracts import JobInput, JobRejected
-from app.generation.quota import quota_today, reserve_quota
+from app.generation.quota import lock_generation_user, quota_today, reserve_quota
 from app.generation.routing import route_model
 from app.media.files import (
     MAX_REFERENCE_BYTES,
@@ -92,6 +92,7 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
         raise JobRejected(f"最多添加 {MAX_REFERENCES} 张参考图。")
     if sum(len(image.data) for image in references) > MAX_REFERENCE_BYTES:
         raise JobRejected("参考图总大小不能超过 100 MB。")
+    user = lock_generation_user(db, user)
     previous = existing_request(db, user, submitted)
     if previous:
         return previous, False
@@ -101,10 +102,12 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
         model = route_model(db, submitted)
 
         quota_date = quota_today()
+        job_id = uuid4()
+        credits = 0
         if not user.is_superuser:
-            reserve_quota(db, user, quota_date, submitted.count)
+            credits = reserve_quota(db, user, quota_date, submitted.count, job_id)
         job = Job(
-            id=uuid4(),
+            id=job_id,
             user_id=user.id,
             channel_id=model.channel_id,
             channel_name=model.channel.name,
@@ -133,6 +136,7 @@ def _submit_job(db: Session, user: User, submitted: JobInput, media_root: Path) 
             markup_digest=submitted.markup.digest if submitted.markup is not None else "",
             quota_date=quota_date,
             quota_exempt=user.is_superuser,
+            credit_reserved=credits,
         )
         db.add(job)
         db.flush()

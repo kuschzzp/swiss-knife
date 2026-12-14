@@ -202,7 +202,7 @@ const ratioOptions = computed(() =>
 const limitHint = computed(() =>
   props.remaining === null
     ? '每次最多生成 10 张'
-    : `每次最多生成 10 张 · 今日剩余 ${props.remaining} 张`,
+    : `每次最多生成 10 张 · 当前可用 ${props.remaining} 张`,
 )
 const summary = computed(
   () =>
@@ -350,7 +350,12 @@ useErrorToast(() => (props.remaining === 0 ? '今日额度已用完，请明天�
             <StudioSelect
               v-model="draft.model"
               label="生图模型"
-              :options="models.map((model) => ({ value: String(model.id), label: model.name }))"
+              :options="
+                models.map((model) => ({
+                  value: String(model.id),
+                  label: `${model.name}〔${model.channel_display_name || '默认'}〕`,
+                }))
+              "
               placeholder="请选择模型"
             />
           </ElFormItem>

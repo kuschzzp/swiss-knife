@@ -37,6 +37,7 @@ from app.media import routes as image_ops
 from app.media import template_assets
 from app.persistence.database import build_engine, build_session_factory
 from app.persistence.schema import bootstrap_database
+from app.redemption.routes import router as redemption_router
 
 LOGGER = logging.getLogger("app.web")
 
@@ -153,6 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(template_assets.router)
     app.include_router(image_ops.router)
     app.include_router(admin.router)
+    app.include_router(redemption_router)
     app.include_router(library_router)
     app.include_router(library_admin_router)
     return app

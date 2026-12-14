@@ -88,6 +88,7 @@ function modelPayload(row: CatalogModel) {
 export function useChannelEditor(item: AdminChannel | null, onSaved: () => void) {
   const draft = ref<ChannelInput>({
     name: item?.name ?? '',
+    display_name: item?.display_name ?? '',
     protocol: item?.protocol ?? 'openai',
     base_url: item?.base_url ?? '',
     api_key: '',

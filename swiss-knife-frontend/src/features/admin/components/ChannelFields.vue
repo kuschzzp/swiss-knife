@@ -43,6 +43,10 @@ function changeProtocol(value: string | number) {
   <ElFormItem class="admin-field-wide" label="渠道名称" prop="name">
     <ElInput v-model="channel.name" maxlength="100" placeholder="例如 我的生图渠道" autofocus />
   </ElFormItem>
+  <ElFormItem class="admin-field-wide" label="渠道展示名称" prop="display_name">
+    <ElInput v-model="channel.display_name" maxlength="100" placeholder="留空时显示默认序号" />
+    <small>在画图设置的模型列表中标识来源渠道；留空按渠道排序显示“默认1”“默认2”…。</small>
+  </ElFormItem>
   <ElFormItem class="admin-field-wide" label="接口协议" prop="protocol">
     <StudioSelect
       id="admin-channel-protocol"

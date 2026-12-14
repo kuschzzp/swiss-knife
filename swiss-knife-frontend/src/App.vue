@@ -105,6 +105,14 @@ watch(
     if (route.meta.admin) authMode.value = null
   },
 )
+watch(
+  () => [ready.value, session.value.user?.must_change_password, route.fullPath],
+  () => {
+    if (ready.value && session.value.user?.must_change_password && route.name !== 'profile')
+      void router.replace({ name: 'profile' })
+  },
+  { immediate: true },
+)
 // 所有旧入口仍可设置 authMode；由壳层统一进入完整认证页并保留返回地址和草稿。
 watch(authMode, async (mode) => {
   if (!mode) return
@@ -159,12 +167,32 @@ useErrorToast(sessionError)
           </div>
           <div class="topbar-account">
             <template v-if="session.user">
-              <span v-if="quota" class="quota"
+              <span
+                v-if="quota"
+                class="quota"
+                :title="
+                  quota.limit === null
+                    ? '管理员生图不限额'
+                    : `今日免费剩余 ${quota.free_remaining ?? quota.remaining} 张，永久可用余额 ${quota.credit_available ?? 0} 张`
+                "
                 ><IconSparkles aria-hidden="true" /><template v-if="quota.limit === null"
                   ><span class="quota-label">今日额度</span><strong>不限</strong></template
                 ><template v-else
-                  ><span class="quota-label">今日剩余</span><strong>{{ quota.remaining }}</strong
-                  ><span>/ {{ quota.limit }}</span></template
+                  ><span class="quota-label">免费</span
+                  ><strong>{{
+                    (quota.free_remaining ?? quota.remaining ?? 0).toLocaleString('zh-CN', {
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                    })
+                  }}</strong
+                  ><span class="quota-daily-limit">/ {{ quota.limit }}</span
+                  ><span class="quota-label">余额</span
+                  ><strong>{{
+                    (quota.credit_available ?? 0).toLocaleString('zh-CN', {
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                    })
+                  }}</strong></template
                 ></span
               >
               <AccountMenu />

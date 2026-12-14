@@ -15,10 +15,19 @@ from app.library.models import LIBRARY_TABLES
 from app.library.sources import seed_sources
 from app.library.templates import sync_existing_templates
 from app.persistence.database import Base, build_engine
-from app.persistence.models import StudioPolicy, User
+from app.persistence.models import (
+    AdminEvent,
+    CreditBalance,
+    CreditEntry,
+    RedemptionBatch,
+    RedemptionCode,
+    StudioPolicy,
+    User,
+    UserQuotaOverride,
+)
 from app.persistence.rebuild import discard_previous_catalog, discard_retired_content
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 13
 SCHEMA_LOCK = 828_623_134_625
 schema_revision = Table(
     "studio_schema_revision",
@@ -70,7 +79,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
         )
         if revision is None:
             Base.metadata.create_all(connection)
-        elif revision not in (1, 2, 3, 4, 5, 6, 7, 8, 9, SCHEMA_VERSION):
+        elif revision not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SCHEMA_VERSION):
             raise RuntimeError(
                 f"Unsupported studio schema revision {revision}; expected {SCHEMA_VERSION}."
             )
@@ -193,6 +202,57 @@ def bootstrap_database(engine, settings: Settings) -> None:
             for name, definition in job_additions.items():
                 if name not in job_columns:
                     connection.exec_driver_sql(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+        # 版本11增量增加账号管理、个人额度与管理记录，保留既有账号和用量。
+        if revision is not None and revision < 11:
+            additions = {
+                "users": {
+                    "last_login_at": "TIMESTAMP WITH TIME ZONE",
+                    "must_change_password": "BOOLEAN NOT NULL DEFAULT FALSE",
+                    "ban_reason": "VARCHAR(500) NOT NULL DEFAULT ''",
+                    "management_version": "INTEGER NOT NULL DEFAULT 1",
+                },
+                "studio_policy": {"version": "INTEGER NOT NULL DEFAULT 1"},
+            }
+            for table, fields in additions.items():
+                columns = {column["name"] for column in inspect(connection).get_columns(table)}
+                for name, definition in fields.items():
+                    if name not in columns:
+                        connection.exec_driver_sql(
+                            f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                        )
+            UserQuotaOverride.__table__.create(connection, checkfirst=True)
+            AdminEvent.__table__.create(connection, checkfirst=True)
+        # 版本12增加永久余额和一次性兑换码；旧在途任务仍按免费额度结算。
+        if revision is not None and revision < 12:
+            additions = {
+                "daily_usage": {
+                    "credit_used": "INTEGER NOT NULL DEFAULT 0 CHECK (credit_used BETWEEN 0 AND used)",
+                    "credit_reserved": "INTEGER NOT NULL DEFAULT 0 CHECK (credit_reserved BETWEEN 0 AND reserved)",
+                },
+                "jobs": {
+                    "credit_reserved": "SMALLINT NOT NULL DEFAULT 0 CHECK (credit_reserved BETWEEN 0 AND count)",
+                    "quota_settled": "BOOLEAN NOT NULL DEFAULT FALSE",
+                },
+            }
+            for table, fields in additions.items():
+                columns = {column["name"] for column in inspect(connection).get_columns(table)}
+                for name, definition in fields.items():
+                    if name not in columns:
+                        connection.exec_driver_sql(
+                            f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                        )
+            connection.exec_driver_sql(
+                "UPDATE jobs SET quota_settled = TRUE WHERE status IN ('succeeded', 'failed')"
+            )
+            for model in (RedemptionBatch, RedemptionCode, CreditBalance, CreditEntry):
+                model.__table__.create(connection, checkfirst=True)
+        # 版本13增加渠道展示名；空值由前台目录按稳定渠道顺序显示默认编号。
+        if revision is not None and revision < 13:
+            columns = {column["name"] for column in inspect(connection).get_columns("channels")}
+            if "display_name" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE channels ADD COLUMN display_name VARCHAR(100) NOT NULL DEFAULT ''"
+                )
         if revision is not None and revision != SCHEMA_VERSION:
             connection.execute(
                 update(schema_revision)

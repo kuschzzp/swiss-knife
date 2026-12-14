@@ -56,7 +56,7 @@ export function useGenerationSubmission(
       return '当前模型不支持参考图，请切换模型或移除参考图。'
     const remaining = session.value.quota?.remaining
     if (remaining !== null && remaining !== undefined && draft.count > remaining) {
-      return '今日剩余额度不足，请在画图设置中减少生成数量。'
+      return '可用额度不足，请减少生成数量或前往个人中心兑换。'
     }
     if (!available(selectedModel.value, draft, draft.references.length))
       return '请检查生成数量、画图设置或参考图数量。'

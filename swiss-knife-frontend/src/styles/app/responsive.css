@@ -99,7 +99,7 @@
     padding: 7px;
     font-size: 11px;
   }
-  .quota-label {
+  .quota-daily-limit {
     display: none;
   }
   .quota svg {

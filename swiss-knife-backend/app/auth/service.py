@@ -14,7 +14,9 @@ from app.persistence.database import upsert_insert, utc_now
 from app.persistence.models import AuthAttempt, User
 
 
-def allow_auth_attempt(request: Request, db: Session, action: str, limit: int) -> None:
+def allow_auth_attempt(
+    request: Request, db: Session, action: str, limit: int, *, subject: str | None = None
+) -> None:
     """按动作和来源地址限制十分钟尝试次数。
 
     地址经 HMAC 后持久化，避免直接记录 IP；计数行加锁并立即提交，确保
@@ -24,7 +26,9 @@ def allow_auth_attempt(request: Request, db: Session, action: str, limit: int) -
     if settings.trust_proxy:
         address = request.headers.get("X-Real-IP") or address
     key = hmac.new(
-        settings.secret_key.encode(), f"auth:{action}:{address}".encode(), hashlib.sha256
+        settings.secret_key.encode(),
+        f"auth:{action}:{subject if subject is not None else address}".encode(),
+        hashlib.sha256,
     ).hexdigest()
     now = utc_now()
 
@@ -53,8 +57,14 @@ def authenticate_user(credentials: Credentials, request: Request, db: Session) -
         username = normalize_username(credentials.username).casefold()
     except ValueError as exc:
         raise HTTPException(401, "用户名或密码不正确。") from exc
-    user = db.scalar(select(User).where(User.username_key == username))
+    user = db.scalar(
+        select(User)
+        .where(User.username_key == username)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     matches = password_matches(user.password_hash if user else DUMMY_HASH, credentials.password)
     if user is None or not matches or not user.is_active:
         raise HTTPException(401, "用户名或密码不正确。")
+    user.last_login_at = utc_now()
     return user

@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.generation.contracts import JobInput, JobRejected
-from app.generation.queries import available_models, visible_jobs
-from app.generation.quota import settle_quota
+from app.generation.queries import visible_jobs
+from app.generation.quota import lock_generation_user, settle_quota
 from app.generation.submission import submit_job
 from app.media.files import (
     MAX_REFERENCES,
@@ -29,6 +29,7 @@ def _fingerprint(job: Job) -> tuple:
     """模型 ID 可随渠道重建改变，重试幂等比较实际上游模型和完整输入快照。"""
     return (
         job.upstream_model,
+        job.channel_id,
         job.prompt,
         job.size,
         job.count,
@@ -95,6 +96,7 @@ def retry_job(
     db: Session, user: User, job_id: UUID, request_id: UUID, media_root: Path
 ) -> tuple[Job, bool]:
     """权限、原任务终态、幂等与额度均在服务端校验；不覆盖失败记录或自动重发。"""
+    user = lock_generation_user(db, user)
     source = db.scalar(visible_jobs(user).where(Job.id == job_id).with_for_update())
     if source is None:
         raise JobRejected("生成记录不存在或已过期。", 404)
@@ -117,15 +119,13 @@ def retry_job(
         return previous, False
 
     requested = db.get(ImageModel, source.model_id)
-    if requested is None or requested.upstream_model != source.upstream_model:
-        requested = db.scalar(
-            available_models()
-            .where(ImageModel.upstream_model == source.upstream_model)
-            .order_by(ImageModel.id)
-            .limit(1)
-        )
-    if requested is None:
-        raise JobRejected("原模型目前不可用，请选择模型后重新生成。")
+    if (
+        requested is None
+        or requested.upstream_model != source.upstream_model
+        or source.channel_id is None
+        or requested.channel_id != source.channel_id
+    ):
+        raise JobRejected("原渠道模型目前不可用，请在画图设置中选择可用渠道后重新生成。")
     references = _references(media_root, source)
     mask, markup = _extras(media_root, source)
     if source.status == Job.Status.UNCERTAIN:

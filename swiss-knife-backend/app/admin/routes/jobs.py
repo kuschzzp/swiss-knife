@@ -21,6 +21,7 @@ def list_jobs(
     status: JOB_STATUS | None = None,
     q: Annotated[str, Query(max_length=200)] = "",
     channel_id: Annotated[int | None, Query(ge=1)] = None,
+    user_id: Annotated[int | None, Query(ge=1)] = None,
     created_from: date | None = None,
     created_to: date | None = None,
 ):
@@ -31,6 +32,7 @@ def list_jobs(
         status=status,
         q=q,
         channel_id=channel_id,
+        user_id=user_id,
         created_from=created_from,
         created_to=created_to,
     )

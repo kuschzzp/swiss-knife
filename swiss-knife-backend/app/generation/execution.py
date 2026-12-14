@@ -39,7 +39,7 @@ from app.media.files import (
     write_private_file,
 )
 from app.persistence.database import utc_now
-from app.persistence.models import AuthAttempt, AuthSession, GeneratedAsset, Job
+from app.persistence.models import AuthAttempt, AuthSession, GeneratedAsset, Job, User
 from app.providers import ProviderError, ProviderUncertain, ReferenceImage, generate_images
 
 LOGGER = logging.getLogger(__name__)
@@ -232,6 +232,9 @@ def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -
 
     上游返回成功仍可能写盘失败，因此只用成功落盘的图片结算。超时、异常
     或没有可读取图片均结束为失败；仅用户点击重新生成时创建新请求。"""
+    # 领取后的 ORM 对象不跟随其他事务更新，调用上游前必须重新读取账号状态。
+    with factory() as db:
+        job.user.is_active = bool(db.scalar(select(User.is_active).where(User.id == job.user_id)))
     assets = []
     succeeded = False
 

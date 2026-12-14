@@ -4,3 +4,4 @@ from pathlib import Path
 
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIRECTORY.parent
+MODELS_DIRECTORY = PROJECT_ROOT / ".models"

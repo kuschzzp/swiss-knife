@@ -66,8 +66,5 @@ onUnmounted(() => {
         </dl>
       </section>
     </div>
-    <template #footer>
-      <ElButton type="primary" @click="handleClose">知道了</ElButton>
-    </template>
   </StudioDialog>
 </template>

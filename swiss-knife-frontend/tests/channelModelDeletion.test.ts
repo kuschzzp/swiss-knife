@@ -8,6 +8,7 @@ import { clearToasts, toastMessages } from '../src/shared/toasts.ts'
 const channel: AdminChannel = {
   id: 1,
   name: '测试渠道',
+  display_name: '',
   protocol: 'openai',
   base_url: 'https://gateway.example/v1',
   reference_field: 'image',

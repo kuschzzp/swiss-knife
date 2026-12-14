@@ -45,15 +45,21 @@ def change_password(
 ) -> User:
     """验证当前密码，原子更新哈希并撤销全部旧会话，成功后轮换当前Cookie。"""
     user = locked_user(db, user.id)
+    if not user.is_active:
+        raise HTTPException(401, "请先登录。")
     if not password_matches(user.password_hash, body.current_password):
         raise HTTPException(400, "当前密码不正确。")
     if not hmac.compare_digest(body.new_password.encode(), body.password_confirmation.encode()):
         raise HTTPException(400, "两次输入的新密码不一致。")
+    if hmac.compare_digest(body.current_password.encode(), body.new_password.encode()):
+        raise HTTPException(400, "新密码不能与当前密码相同。")
     try:
         new_hash = hash_password(body.new_password)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     user.password_hash = new_hash
+    user.must_change_password = False
+    user.management_version += 1
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     start_session(request, response, db, user)
     return user

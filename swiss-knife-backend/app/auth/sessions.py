@@ -84,10 +84,17 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User | None
     )
 
 
-def require_user(user: User | None = Depends(current_user)) -> User:
+def require_password_user(user: User | None = Depends(current_user)) -> User:
     """将可选身份提升为必须登录的依赖，未登录统一返回 401。"""
     if user is None:
         raise HTTPException(401, "请先登录。")
+    return user
+
+
+def require_user(user: User = Depends(require_password_user)) -> User:
+    """强制改密状态在服务端限制全部登录业务，改密和退出单独放行。"""
+    if user.must_change_password:
+        raise HTTPException(403, "请先修改临时密码。")
     return user
 
 
@@ -137,6 +144,7 @@ def session_payload(db: Session, user: User | None) -> dict:
         "user": {
             "username": user.username,
             "is_superuser": user.is_superuser,
+            **({"must_change_password": True} if user.must_change_password else {}),
             **(
                 {"avatar_url": f"/api/profile/avatar/{user.avatar_image}/"}
                 if user.avatar_image

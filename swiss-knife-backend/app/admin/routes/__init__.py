@@ -2,11 +2,11 @@
 
 from fastapi import APIRouter, Depends
 
-from app.admin.routes import channels, dashboard, jobs, models, policy, templates
+from app.admin.routes import channels, dashboard, jobs, models, policy, templates, users
 from app.auth.sessions import require_admin
 from app.providers.protocols import list_protocols
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)], tags=["admin"])
 router.add_api_route("/channel-protocols/", list_protocols, methods=["GET"])
-for module in (channels, models, templates, policy, dashboard, jobs):
+for module in (channels, models, templates, policy, dashboard, jobs, users):
     router.include_router(module.router)

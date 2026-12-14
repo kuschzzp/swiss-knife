@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -45,6 +46,10 @@ class User(Base):
     is_superuser: Mapped[bool] = mapped_column(default=False)
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    ban_reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    management_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class AuthSession(Base):
@@ -74,6 +79,7 @@ class Channel(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100), default="", server_default="")
     protocol: Mapped[str] = mapped_column(String(32), default="openai")
     base_url: Mapped[str] = mapped_column(String(500))
     api_key_ciphertext: Mapped[str] = mapped_column(Text, default="")
@@ -148,6 +154,36 @@ class StudioPolicy(Base):
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
     daily_user_limit: Mapped[int] = mapped_column(default=50)
     daily_site_limit: Mapped[int] = mapped_column(default=1000)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class UserQuotaOverride(Base):
+    """个人每日免费份额覆盖；零无免费份额，仍可使用永久余额。"""
+
+    __tablename__ = "user_quota_overrides"
+    __table_args__ = (CheckConstraint("daily_limit >= 0", name="nonnegative_user_override"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    daily_limit: Mapped[int] = mapped_column(Integer)
+
+
+class AdminEvent(Base):
+    """仅保留必要管理变更，不保存密码、会话或用户生成输入。"""
+
+    __tablename__ = "admin_events"
+    __table_args__ = (Index("admin_event_target_idx", "target_type", "target_id", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    target_type: Mapped[str] = mapped_column(String(20))
+    target_id: Mapped[int] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(40))
+    before: Mapped[dict] = mapped_column(JSON, default=dict)
+    after: Mapped[dict] = mapped_column(JSON, default=dict)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
 class DailyUsage(Base):
@@ -157,6 +193,10 @@ class DailyUsage(Base):
     __table_args__ = (
         UniqueConstraint("date", "scope", name="unique_daily_usage_scope"),
         CheckConstraint("used >= 0 AND reserved >= 0", name="nonnegative_daily_usage"),
+        CheckConstraint(
+            "credit_used BETWEEN 0 AND used AND credit_reserved BETWEEN 0 AND reserved",
+            name="daily_credit_within_total",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -164,6 +204,96 @@ class DailyUsage(Base):
     scope: Mapped[str] = mapped_column(String(60))
     used: Mapped[int] = mapped_column(default=0)
     reserved: Mapped[int] = mapped_column(default=0)
+    credit_used: Mapped[int] = mapped_column(default=0, server_default="0")
+    credit_reserved: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class RedemptionBatch(Base):
+    """管理员一次生成请求；请求编号确保网络重试不会重复发码。"""
+
+    __tablename__ = "redemption_batches"
+    __table_args__ = (UniqueConstraint("actor_id", "request_id", name="unique_code_batch_request"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    request_id: Mapped[UUID] = mapped_column(Uuid)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(String(200), default="")
+    count: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
+class RedemptionCode(Base):
+    """一次性兑换凭据；普通查询仅显示掩码，管理员显式取回时解密。"""
+
+    __tablename__ = "redemption_codes"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="positive_redemption_amount"),
+        CheckConstraint(
+            "(redeemed_by IS NULL AND redeemed_at IS NULL) OR "
+            "(redeemed_by IS NOT NULL AND redeemed_at IS NOT NULL)",
+            name="complete_redemption_owner",
+        ),
+        CheckConstraint(
+            "(revoked_by IS NULL AND revoked_at IS NULL) OR "
+            "(revoked_by IS NOT NULL AND revoked_at IS NOT NULL)",
+            name="complete_revocation_actor",
+        ),
+        CheckConstraint("redeemed_at IS NULL OR revoked_at IS NULL", name="single_code_outcome"),
+        Index("redemption_code_batch_idx", "batch_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    batch_id: Mapped[UUID] = mapped_column(ForeignKey("redemption_batches.id", ondelete="RESTRICT"))
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    ciphertext: Mapped[str] = mapped_column(Text)
+    masked_code: Mapped[str] = mapped_column(String(40))
+    amount: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    redeemed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    redeemed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
+class CreditBalance(Base):
+    """永久未消费余额及任务预留；可用数量为 balance 减 reserved。"""
+
+    __tablename__ = "credit_balances"
+    __table_args__ = (
+        CheckConstraint(
+            "balance >= 0 AND reserved BETWEEN 0 AND balance", name="valid_credit_balance"
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True
+    )
+    balance: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    reserved: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+
+
+class CreditEntry(Base):
+    """永久余额流水；业务引用不依赖短期任务行，清理任务后仍保留账目。"""
+
+    __tablename__ = "credit_entries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "reference", name="unique_credit_business_event"),
+        Index("credit_entry_user_idx", "user_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    kind: Mapped[str] = mapped_column(String(20))
+    reference: Mapped[str] = mapped_column(String(36))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    reserved_change: Mapped[int] = mapped_column(BigInteger, default=0)
+    balance_after: Mapped[int] = mapped_column(BigInteger)
+    reserved_after: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
 class Job(Base):
@@ -177,6 +307,7 @@ class Job(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="unique_user_job_request"),
         CheckConstraint("count BETWEEN 1 AND 10", name="job_count_range"),
+        CheckConstraint("credit_reserved BETWEEN 0 AND count", name="job_credit_range"),
         CheckConstraint(
             "status IN ('queued', 'running', 'succeeded', 'failed', 'uncertain')",
             name="valid_job_status",
@@ -225,6 +356,10 @@ class Job(Base):
     actual: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     quota_date: Mapped[CalendarDate] = mapped_column(Date)
     quota_exempt: Mapped[bool] = mapped_column(Boolean, default=False)
+    credit_reserved: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    quota_settled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     status: Mapped[str] = mapped_column(String(12), default=Status.QUEUED)
     error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)

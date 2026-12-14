@@ -22,6 +22,7 @@ export function createStudio() {
   const sessionError = ref('')
   const toolDrafts = createToolDrafts()
   let sessionVersion = 0
+  let sessionReadVersion = 0
   let lastQuotaRefresh = 0
   const { models, modelsError, modelsLoading, modelsLoaded, loadModels } = useCatalog(
     () => sessionVersion,
@@ -59,20 +60,32 @@ export function createStudio() {
     toolDrafts.clear()
   }
 
+  /** 写操作返回新会话时使旧读取失效，避免兑换到账后被较早的余额响应覆盖。 */
+  function applySession(value: Session) {
+    sessionReadVersion++
+    session.value = value
+    lastQuotaRefresh = Date.now()
+  }
+
   /** 读取会话并检测身份变化；版本号变动后，所有旧身份的异步结果均失效。 */
   async function refreshSession() {
     const version = sessionVersion
+    const readVersion = ++sessionReadVersion
     const next = await api<Session>('session/')
-    if (version !== sessionVersion) return
+    if (version !== sessionVersion || readVersion !== sessionReadVersion) return
     const previous = session.value.user
-    const changed = previous && previous.username !== next.user?.username
+    const changed =
+      previous &&
+      (previous.username !== next.user?.username ||
+        (!previous.must_change_password && next.user?.must_change_password))
     if (changed) {
       sessionVersion += 1
       clearPrivateState()
     }
     session.value = next
     lastQuotaRefresh = Date.now()
-    if (changed && next.user) void Promise.allSettled([loadModels(), loadRecent()])
+    if (changed && next.user && !next.user.must_change_password)
+      void Promise.allSettled([loadModels(), loadRecent()])
   }
 
   /** 会话确认与目录/历史加载分离，后台鉴权不必等待生图目录的网络延迟。 */
@@ -87,7 +100,7 @@ export function createStudio() {
       ready.value = true
     }
     // 身份已明确后再后台加载业务目录，避免模型或历史请求拖慢登录边界。
-    if (!sessionError.value && session.value.user)
+    if (!sessionError.value && session.value.user && !session.value.user.must_change_password)
       void Promise.allSettled([loadModels(), loadRecent()])
   }
 
@@ -113,7 +126,8 @@ export function createStudio() {
     if (previous && previous !== session.value.user?.username) clearPrivateState()
     lastQuotaRefresh = Date.now()
     authMode.value = null
-    void Promise.allSettled([loadModels(), loadRecent()])
+    if (!session.value.user?.must_change_password)
+      void Promise.allSettled([loadModels(), loadRecent()])
   }
 
   /** 服务端注销成功后再清空客户端；注销请求失败时保留可重试状态。 */
@@ -133,6 +147,17 @@ export function createStudio() {
 
   /** 统一处理401；其他业务或网络错误由各功能显示，不误清空会话。 */
   function handleUnauthorized(error: unknown, openDialog = true) {
+    if (
+      error instanceof ApiError &&
+      error.status === 403 &&
+      error.message === '请先修改临时密码。' &&
+      session.value.user
+    ) {
+      sessionVersion += 1
+      clearPrivateState()
+      session.value.user.must_change_password = true
+      return
+    }
     if (error instanceof ApiError && error.status === 401) {
       sessionVersion += 1
       session.value = { user: null, quota: null }
@@ -171,6 +196,7 @@ export function createStudio() {
     loadRecent,
     loadModels,
     refreshSession,
+    applySession,
     pollJobs,
     ...libraryBindings,
   }

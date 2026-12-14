@@ -1,0 +1,529 @@
+/* 用户与配额沿用管理台组件和颜色，以表格和额度规则为主要内容。 */
+.admin-users-module,
+.admin-quota-module {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.admin-module-heading,
+.admin-event-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.admin-module-heading h2 {
+  font-size: 23px;
+}
+.admin-module-heading p,
+.admin-help,
+.admin-user-heading p {
+  color: var(--admin-muted, var(--muted));
+  font-size: 13px;
+  line-height: 1.7;
+}
+.admin-module-heading p {
+  margin-top: 7px;
+}
+.admin-user-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-user-filters > .el-input {
+  flex: 1 1 230px;
+  min-width: 180px;
+}
+.admin-user-filters > .studio-select {
+  width: 148px;
+}
+.admin-filter-buttons,
+.admin-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-row-actions {
+  gap: 14px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.admin-row-actions .el-button.is-link {
+  min-height: 32px;
+  padding-inline: 0;
+}
+.admin-user-ban-action {
+  color: var(--el-color-danger);
+}
+.admin-user-table small {
+  display: block;
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.admin-user-table {
+  width: 100%;
+  min-width: 930px;
+}
+.admin-user-table .el-table__cell {
+  padding: 14px 10px;
+}
+.admin-user-table .cell {
+  overflow-wrap: anywhere;
+}
+.admin-user-table .el-table__fixed-right {
+  box-shadow: -8px 0 10px -12px #111719;
+}
+.admin-user-link {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.admin-user-form {
+  display: grid;
+  gap: 18px;
+}
+.admin-user-form p {
+  margin: 0;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.admin-user-form .studio-form {
+  display: grid;
+  gap: 18px;
+}
+.admin-user-form .el-form-item {
+  margin-bottom: 0;
+}
+.admin-user-detail {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px;
+}
+.admin-user-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.admin-user-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.admin-user-heading h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.admin-user-initial {
+  flex-shrink: 0;
+  border-radius: var(--control-radius);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+}
+.admin-user-detail h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.admin-user-quota-summary {
+  border-color: transparent;
+  background: var(--panel);
+  border-radius: 10px;
+}
+.admin-user-quota-summary > .el-card__body {
+  padding: 20px;
+}
+.admin-user-quota-summary-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+}
+.admin-user-quota-summary-content > div {
+  min-width: 0;
+}
+.admin-user-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.admin-user-summary-note {
+  margin: 7px 0 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.admin-user-quota-summary .el-statistic {
+  flex-shrink: 0;
+  text-align: right;
+}
+.admin-user-quota-summary .el-statistic__content {
+  font-size: 36px;
+  line-height: 1.2;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.admin-user-quota-summary .el-statistic__suffix {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.admin-user-tabs {
+  min-width: 0;
+  --el-tabs-header-height: 44px;
+}
+.admin-user-tabs > .el-tabs__header {
+  margin-bottom: 20px;
+}
+.admin-user-tabs .el-tabs__item {
+  font-size: 14px;
+}
+.admin-user-overview {
+  display: grid;
+  gap: 18px;
+}
+.admin-user-detail-card {
+  min-width: 0;
+  border-radius: 10px;
+}
+.admin-user-detail-card > .el-card__header {
+  padding: 14px 18px;
+}
+.admin-user-detail-card > .el-card__body {
+  padding: 18px;
+}
+.admin-user-detail-card .el-descriptions__label {
+  width: 98px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.admin-user-detail-card .el-descriptions__content {
+  overflow-wrap: anywhere;
+}
+.admin-user-section-heading,
+.admin-user-job-heading,
+.admin-user-job-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.admin-user-section-heading > span,
+.admin-user-task-summary > span:last-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-user-section-heading a {
+  font-size: 13px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.admin-user-section-heading a:hover {
+  text-decoration: underline;
+}
+.admin-user-quota-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.admin-user-quota-stats .el-statistic__head {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.admin-user-quota-stats .el-statistic__content {
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.admin-user-quota-note {
+  margin: 14px 0 0;
+}
+.admin-user-quota-note + .el-alert {
+  margin-top: 14px;
+}
+.admin-user-task-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.admin-user-task-summary > span:last-child {
+  margin-left: auto;
+}
+.admin-user-jobs {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.admin-user-jobs li {
+  display: grid;
+  gap: 10px;
+  padding: 18px 0;
+}
+.admin-user-jobs li + li {
+  border-top: 1px solid var(--line);
+}
+.admin-user-job-heading strong {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.admin-user-job-heading .el-tag {
+  flex: none;
+}
+.admin-user-job-meta {
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.admin-user-job-meta time {
+  margin-left: auto;
+}
+.admin-user-detail-card .admin-event-list li:first-child {
+  padding-top: 0;
+}
+.admin-user-detail-card .admin-event-list li:last-child {
+  padding-bottom: 0;
+}
+.admin-user-detail .el-alert__description {
+  overflow-wrap: anywhere;
+}
+.admin-quota-usage,
+.admin-quota-rules,
+.admin-quota-events {
+  padding: 24px;
+}
+.admin-quota-usage h3,
+.admin-quota-rules h3,
+.admin-quota-events h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.admin-quota-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  margin: 24px 0;
+}
+.admin-quota-usage > .admin-panel-header {
+  flex-wrap: wrap;
+}
+.admin-quota-usage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-left: auto;
+}
+.admin-quota-usage-actions .el-button {
+  min-height: 32px;
+}
+.admin-quota-numbers > div {
+  display: grid;
+  gap: 10px;
+}
+.admin-quota-numbers span {
+  font-size: 12px;
+  color: var(--admin-muted, var(--muted));
+}
+.admin-quota-numbers strong {
+  font-size: 30px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.admin-quota-numbers small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.admin-quota-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.admin-quota-meter {
+  display: flex;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #edf1f2;
+  margin-bottom: 18px;
+}
+.admin-quota-meter .used,
+.admin-quota-dot.used {
+  background: #275565;
+}
+.admin-quota-meter .reserved,
+.admin-quota-dot.reserved {
+  background: #a6bdc5;
+}
+.admin-quota-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--admin-muted);
+  margin-top: 14px;
+}
+.admin-quota-rules > .admin-help {
+  margin: 12px 0 22px;
+}
+.admin-quota-rule-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.admin-quota-rule-fields .el-form-item__content {
+  display: block;
+}
+.admin-quota-rule-fields .admin-help {
+  margin-top: 8px;
+}
+.admin-quota-rule-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--admin-line);
+  padding-top: 18px;
+}
+.admin-quota-rule-footer > div {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.admin-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.admin-event-list li {
+  padding: 16px 0;
+}
+.admin-event-list li + li {
+  border-top: 1px solid var(--admin-line, var(--line));
+}
+.admin-event-heading {
+  align-items: baseline;
+  font-size: 13px;
+}
+.admin-event-heading time {
+  color: var(--admin-muted, var(--muted));
+  font-size: 12px;
+  text-align: right;
+}
+.admin-event-list p {
+  margin: 8px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.admin-event-list small {
+  color: var(--admin-muted, var(--muted));
+  font-size: 12px;
+}
+.admin-event-reason {
+  color: #855057;
+}
+.admin-inline-empty {
+  padding: 20px 0;
+  color: var(--admin-muted, var(--muted));
+  font-size: 13px;
+}
+.admin-quota-preview {
+  padding: 12px;
+  background: #eaf0f0;
+  border-radius: 8px;
+  color: #275565;
+}
+@media (max-width: 760px) {
+  .admin-module-heading {
+    align-items: flex-start;
+  }
+  .admin-user-filters {
+    gap: 10px;
+    padding: 16px;
+  }
+  .admin-user-filters > .el-input {
+    flex-basis: 100%;
+  }
+  .admin-user-filters > .studio-select {
+    flex: 1 1 130px;
+  }
+  .admin-quota-rule-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .admin-quota-rule-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .admin-quota-rule-footer > div {
+    justify-content: flex-end;
+  }
+  .admin-quota-numbers {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+  }
+  .admin-quota-usage,
+  .admin-quota-rules,
+  .admin-quota-events {
+    padding: 18px;
+  }
+  .admin-user-detail {
+    padding: 16px;
+  }
+  .admin-user-detail-card > .el-card__body {
+    padding: 14px;
+  }
+  .admin-user-quota-summary > .el-card__body {
+    padding: 16px;
+  }
+  .admin-user-quota-summary-content {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .admin-user-quota-summary .el-statistic__content {
+    font-size: 30px;
+  }
+  .admin-user-section-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .admin-user-quota-stats {
+    gap: 10px;
+  }
+  .admin-user-quota-stats .el-statistic__content {
+    font-size: 22px;
+  }
+  .admin-user-table .el-table-fixed-column--left,
+  .admin-user-table .el-table-fixed-column--right {
+    position: static !important;
+  }
+  .admin-user-table .el-table-fixed-column--left::before,
+  .admin-user-table .el-table-fixed-column--right::before {
+    display: none;
+  }
+  .admin-event-heading {
+    align-items: flex-start;
+  }
+}

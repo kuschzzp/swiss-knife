@@ -39,6 +39,7 @@ export interface AdminOverview {
 /** 密钥仅用于写入；编辑时留空代表保留后端已加密的凭据。 */
 export interface ChannelInput {
   name: string
+  display_name: string
   protocol: 'openai' | 'gemini'
   base_url: string
   reference_field: 'image' | 'image[]'
@@ -108,6 +109,80 @@ export interface AdminTemplate extends TemplateInput {
 export interface AdminPolicy {
   daily_user_limit: number
   daily_site_limit: number
+}
+
+export interface AdminUser {
+  id: number
+  username: string
+  is_superuser: boolean
+  is_active: boolean
+  created_at: string
+  last_login_at: string | null
+  must_change_password: boolean
+  ban_reason: string
+  version: number
+  quota: {
+    limit: number | null
+    daily_limit: number | null
+    default_limit: number
+    source: 'default' | 'custom' | 'exempt'
+    used: number
+    reserved: number
+    remaining: number | null
+    credit_balance?: number
+    credit_reserved?: number
+    credit_available?: number
+    policy_version: number
+  }
+}
+export interface AdminEvent {
+  id: number
+  actor: string
+  target_type: 'user' | 'policy' | 'redemption'
+  target_id: number
+  action: string
+  before: Record<string, unknown>
+  after: Record<string, unknown>
+  reason: string
+  created_at: string
+}
+export interface AdminUserPage {
+  items: AdminUser[]
+  total: number
+  page: number
+  page_size: number
+  next_page: number | null
+  stats: { total: number; active: number; banned: number; custom: number }
+  date: string
+}
+export interface AdminUserDetail {
+  user: AdminUser
+  jobs: AdminJob[]
+  tasks: { queued: number; running: number }
+  events: AdminEvent[]
+}
+export interface AdminSiteUsage {
+  date: string
+  used: number
+  reserved: number
+  remaining: number
+  updated_at: string
+  reset_at: string
+}
+export interface AdminQuotaOverview {
+  policy: AdminPolicy & { version: number }
+  usage: AdminSiteUsage
+  following_users: number
+  custom_users: number
+  events: AdminEvent[]
+}
+export interface AdminPolicyPreview {
+  before: AdminPolicy & { version: number }
+  after: AdminPolicy
+  following_users: number
+  custom_users: number
+  usage: AdminSiteUsage
+  preview_token: string
 }
 /** 管理员任务响应补充归属与路由快照，不影响前台任务的公开契约。 */
 export interface AdminJob extends Job {

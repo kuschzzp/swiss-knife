@@ -21,6 +21,7 @@ def list_jobs(
     status: str | None = None,
     q: str = "",
     channel_id: int | None = None,
+    user_id: int | None = None,
     created_from: date | None = None,
     created_to: date | None = None,
 ):
@@ -36,6 +37,8 @@ def list_jobs(
         query = query.where(Job.status == status)
     if channel_id is not None:
         query = query.where(Job.channel_id == channel_id)
+    if user_id is not None:
+        query = query.where(Job.user_id == user_id)
     if created_from and created_to and created_from > created_to:
         raise HTTPException(422, "开始日期不能晚于结束日期。")
     if created_from:

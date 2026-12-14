@@ -49,9 +49,18 @@ export function useRecipeSave(
         moderation: draft.moderation,
         input_fidelity: draft.input_fidelity,
       }
-    const matched = models.value.find(
-      (model) => model.upstream_model === job.upstream_model || model.name === job.model_name,
-    )
+    const matched =
+      models.value.find(
+        (model) =>
+          model.channel_id === job.channel_id &&
+          model.upstream_model === job.upstream_model &&
+          job.channel_id != null,
+      ) ??
+      (!job.channel_id
+        ? models.value.find(
+            (model) => model.upstream_model === job.upstream_model || model.name === job.model_name,
+          )
+        : undefined)
     return {
       model: matched ? String(matched.id) : `unavailable:${job.upstream_model || job.model_name}`,
       size: job.size,

@@ -77,6 +77,7 @@ class ChannelInput(ChannelConnection):
     """渠道完整写入契约；编辑留空密钥仅在原协议和来源保持时复用。"""
 
     name: str = Field(min_length=1, max_length=100)
+    display_name: str = Field(default="", max_length=100)
     reference_field: Literal["image", "image[]"] = "image"
     enabled: bool = True
     priority: int = Field(default=0, ge=-MAX_LIMIT, le=MAX_LIMIT)
@@ -189,7 +190,27 @@ class TemplateInput(SettingsInput):
 
 
 class PolicyInput(SettingsInput):
-    """站点每日额度契约；零表示不允许新预留，而非无限制。"""
+    """零个人额度无免费份额，零全站额度暂停普通用户生成，均不表示无限制。"""
 
     daily_user_limit: int = Field(ge=0, le=MAX_LIMIT)
     daily_site_limit: int = Field(ge=0, le=MAX_LIMIT)
+
+
+class PolicySaveInput(PolicyInput):
+    """保存必须引用本次影响预览，防止以过期规则覆盖并发变更。"""
+
+    preview_token: str = Field(min_length=1, max_length=128)
+
+
+class UserVersionInput(SettingsInput):
+    expected_version: int = Field(ge=1, le=MAX_LIMIT)
+
+
+class UserStatusInput(UserVersionInput):
+    is_active: bool
+    reason: str = Field(default="", max_length=500)
+
+
+class UserQuotaInput(UserVersionInput):
+    daily_limit: int | None = Field(ge=0, le=MAX_LIMIT)
+    expected_policy_version: int = Field(ge=1, le=MAX_LIMIT)

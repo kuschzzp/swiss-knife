@@ -1,10 +1,8 @@
-"""按真实协议、参考图约束与优先级选择同名上游模型渠道。
+"""验证所选渠道的真实协议与参考图约束，不在同名模型渠道间自动切换。
 
 数量、尺寸、质量、背景和新增的 OpenAI 参数都属于全站画图输入，旧模型目录中的
 选项不再限制用户。真实协议不能表达的参数仍明确报错，不能静默改值或拆成多次
 付费请求。"""
-
-import re
 
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,18 +14,8 @@ from app.providers.capabilities import validate_generation_options
 from app.providers.types import ProviderError
 
 
-def channel_order(model: ImageModel) -> tuple:
-    """按优先级降序、渠道名自然序和稳定 ID 排序，避免名称中的 10 排在 2 之前。"""
-    channel = model.channel
-    natural_name = tuple(
-        (1, int(part)) if part.isdigit() else (0, part)
-        for part in re.split(r"([0-9]+)", channel.name.casefold())
-    )
-    return -channel.priority, natural_name, channel.id, model.id
-
-
 def route_model(db: Session, submitted: JobInput) -> ImageModel:
-    """保留用户原参数，验证公共输入后按真实协议及模型能力选路。"""
+    """保留用户选择的渠道模型 ID，只验证该渠道的协议及能力，不自动切换同名渠道。"""
     try:
         validate_generation_options(
             size=submitted.size,
@@ -42,22 +30,14 @@ def route_model(db: Session, submitted: JobInput) -> ImageModel:
         )
     except ProviderError as exc:
         raise JobRejected(exc.message) from None
-    requested = db.get(ImageModel, submitted.model_id)
+    requested = db.scalar(
+        available_models()
+        .where(ImageModel.id == submitted.model_id)
+        .options(selectinload(ImageModel.channel))
+    )
     if requested is None:
         raise JobRejected("所选模型目前不可用。")
-    candidates = list(
-        db.scalars(
-            available_models()
-            .where(ImageModel.upstream_model == requested.upstream_model)
-            .options(selectinload(ImageModel.channel))
-        )
-    )
-    if not candidates:
-        raise JobRejected("所选模型目前不可用。")
-    error = None
-    for model in sorted(candidates, key=channel_order):
-        message = model_accepts(model, submitted)
-        if not message:
-            return model
-        error = message
-    raise JobRejected(error or "所选模型的渠道暂不支持当前画图参数。")
+    message = model_accepts(requested, submitted)
+    if message:
+        raise JobRejected(message)
+    return requested

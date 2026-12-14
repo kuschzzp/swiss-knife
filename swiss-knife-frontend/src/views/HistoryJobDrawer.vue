@@ -264,7 +264,6 @@ function handleClose() {
           <IconTrash aria-hidden="true" />删除这条记录
         </ElButton>
         <div>
-          <ElButton @click="handleClose">关闭</ElButton>
           <ElButton type="primary" :disabled="editBusy" @click="$emit('reuse', job)">
             <IconCopy aria-hidden="true" />复用提示词
           </ElButton>

@@ -1,0 +1,244 @@
+/* 个人中心沿用共享主题，额度和兑换优先，账号设置保持原有功能。 */
+.profile-page {
+  width: 100%;
+  max-width: 1560px;
+  display: grid;
+  gap: 22px;
+}
+.profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-block: 6px 4px;
+}
+.profile-heading-copy {
+  min-width: 0;
+  flex: 1;
+}
+.profile-heading h1 {
+  font-size: 25px;
+  overflow-wrap: anywhere;
+}
+.profile-heading p {
+  color: var(--muted);
+  margin-top: 5px;
+}
+.profile-heading p span {
+  margin-inline: 6px;
+}
+.profile-return {
+  flex: none;
+  font-weight: 550;
+  color: var(--accent);
+}
+.profile-tabs {
+  min-width: 0;
+}
+.profile-tabs > .el-tabs__header {
+  margin-bottom: 24px;
+}
+.profile-credit-content {
+  display: grid;
+  gap: 20px;
+}
+.profile-balance-panel,
+.profile-redeem-panel,
+.profile-ledger,
+.profile-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  padding: 28px;
+  min-width: 0;
+}
+.profile-balance-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  padding: 30px 32px 24px;
+}
+.profile-balance-item + .profile-balance-item {
+  border-left: 1px solid var(--line);
+  padding-left: 36px;
+}
+.profile-balance-item > span {
+  font-weight: 550;
+}
+.profile-balance-item .el-statistic {
+  margin-block: 8px;
+  --el-statistic-content-font-size: 38px;
+}
+.profile-balance-item .el-statistic__number {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.profile-balance-item .el-statistic__suffix {
+  font-size: 14px;
+  color: var(--muted);
+  margin-left: 8px;
+}
+.profile-balance-item p,
+.profile-balance-rule,
+.profile-help {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.profile-balance-rule {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.profile-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.profile-section-heading > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.profile-redeem-panel .studio-form {
+  display: grid;
+  gap: 12px;
+  max-width: 1120px;
+}
+.profile-redeem-input {
+  display: flex;
+  gap: 12px;
+}
+.profile-redeem-input .el-input {
+  flex: 1;
+  min-width: 0;
+}
+.profile-redeem-input .el-input__inner {
+  font-family: ui-monospace, monospace;
+}
+.profile-redeem-input .el-button {
+  min-width: 88px;
+}
+.profile-ledger-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.profile-ledger-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.profile-ledger-list li > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.profile-ledger-list li time,
+.profile-ledger-value > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.profile-ledger-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.profile-ledger-value .credit-positive {
+  color: var(--success);
+}
+.profile-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.profile-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.profile-panel {
+  display: grid;
+  gap: 22px;
+  align-self: start;
+}
+.profile-panel h2 {
+  font-size: 17px;
+}
+.profile-avatar {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+}
+.profile-avatar p {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.profile-avatar small {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+}
+.profile-panel .button-row > span {
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .profile-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .profile-page,
+  .profile-credit-content {
+    gap: 18px;
+  }
+  .profile-heading {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .profile-heading h1 {
+    font-size: 22px;
+  }
+  .profile-return {
+    font-size: 13px;
+  }
+  .profile-balance-panel,
+  .profile-redeem-panel,
+  .profile-ledger,
+  .profile-panel {
+    padding: 20px;
+  }
+  .profile-balance-panel {
+    padding: 20px;
+  }
+  .profile-balance-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .profile-balance-item + .profile-balance-item {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
+  }
+  .profile-balance-item .el-statistic {
+    --el-statistic-content-font-size: 32px;
+  }
+  .profile-redeem-input {
+    flex-wrap: wrap;
+  }
+  .profile-redeem-input .el-input {
+    flex-basis: 100%;
+  }
+  .profile-redeem-input .el-button {
+    width: 100%;
+    margin-left: 0;
+  }
+  .profile-avatar {
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+}

@@ -91,7 +91,7 @@ watch(
   },
 )
 watch(
-  () => [draft.value.name, draft.value.priority],
+  () => [draft.value.name, draft.value.display_name, draft.value.priority],
   () => {
     error.value = ''
   },

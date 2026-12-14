@@ -48,7 +48,13 @@ export function useJobs(
   let polling = false
   /** 合并进行中任务的刷新结果；终态、失效任务与额度到期时触发会话刷新。 */
   async function pollJobs() {
-    if (polling || !session.value.user || document.hidden) return
+    if (
+      polling ||
+      !session.value.user ||
+      session.value.user.must_change_password ||
+      document.hidden
+    )
+      return
     const now = Date.now()
     if (jobs.value.some((job) => job.expires_at && Date.parse(job.expires_at) <= now)) {
       jobs.value = jobs.value.filter((job) => !job.expires_at || Date.parse(job.expires_at) > now)
@@ -77,7 +83,8 @@ export function useJobs(
         (result) =>
           result.status === 'rejected' &&
           result.reason instanceof ApiError &&
-          result.reason.status === 401,
+          (result.reason.status === 401 ||
+            (result.reason.status === 403 && result.reason.message === '请先修改临时密码。')),
       )
       if (settled || refreshQuota || invalidSession) {
         await refreshSession().catch(() => undefined)

@@ -22,7 +22,7 @@ def test_options_are_preserved_despite_model_metadata_and_preserve_retry_identit
 ):
     login_admin(client)
     settings = client.app.state.settings
-    (_, model_id), (_, two_model), (premium, premium_model) = configure_routes(client, settings)
+    (channel_id, model_id), (_, two_model), (_, premium_model) = configure_routes(client, settings)
     with client.app.state.session_factory.begin() as db:
         db.get(ImageModel, model_id).quality_options = ["low"]
         db.get(ImageModel, model_id).background_options = ["transparent"]
@@ -31,11 +31,12 @@ def test_options_are_preserved_despite_model_metadata_and_preserve_retry_identit
         db.get(ImageModel, premium_model).quality_options = ["high"]
         db.get(ImageModel, premium_model).background_options = ["opaque"]
 
-    model = client.get("/api/models/").json()[0]
-    assert set(model["quality_options"]) == {"low", "high"}
-    assert set(model["background_options"]) == {"transparent", "opaque"}
-    assert len(model["variants"]) == 3
-    assert all("channel_id" not in variant for variant in model["variants"])
+    catalog = client.get("/api/models/").json()
+    model = next(row for row in catalog if row["id"] == model_id)
+    assert model["quality_options"] == ["low"]
+    assert model["background_options"] == ["transparent"]
+    assert len(model["variants"]) == 1
+    assert model["channel_id"] == channel_id
 
     fields = {
         "request_id": str(uuid.uuid4()),
@@ -51,7 +52,7 @@ def test_options_are_preserved_despite_model_metadata_and_preserve_retry_identit
     created = response.json()
     assert created["quality"] == "high" and created["background"] == "transparent"
     with client.app.state.session_factory() as db:
-        assert db.get(Job, uuid.UUID(created["id"])).channel_id == premium
+        assert db.get(Job, uuid.UUID(created["id"])).channel_id == channel_id
     retry = client.post("/api/jobs/", data=fields, headers=csrf(client))
     assert retry.status_code == 200 and retry.json()["id"] == created["id"]
     for changed in [{"quality": "auto"}, {"background": "auto"}]:
@@ -72,6 +73,7 @@ def test_options_are_preserved_despite_model_metadata_and_preserve_retry_identit
     assert process_next_job(client.app.state.session_factory, settings)
     assert len(calls) == 1
     assert calls[0]["quality"] == "high" and calls[0]["background"] == "transparent"
+    assert calls[0]["base_url"] == "https://ten.example/v1"
     detail = client.get(f"{ADMIN_API}/jobs/{created['id']}/").json()
     assert detail["quality"] == "high" and detail["background"] == "transparent"
     assert detail["actual_count"] == 1

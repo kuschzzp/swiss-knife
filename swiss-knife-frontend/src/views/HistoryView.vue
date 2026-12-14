@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   IconClockHour4,
+  IconChevronDown,
   IconCopy,
   IconDownload,
   IconEdit,
@@ -89,6 +90,7 @@ const imageEditError = ref('')
 const detailJobId = ref<string | null>(null)
 const detailJob = computed(() => jobs.value.find((job) => job.id === detailJobId.value) || null)
 let detailTrigger: HTMLElement | null = null
+let moreDeleteId: string | null = null
 let loadVersion = 0
 let requestedPage = 1
 
@@ -221,12 +223,32 @@ function view(job: Job, image: JobImage, imageOnly = false) {
 const { selectedDelete, deleting, deleteError, confirmDelete, remove } = useJobDeletion(
   studio,
   (job) => {
+    moreDeleteId = null
     if (detailJobId.value === job.id) detailJobId.value = null
     if (job.images.some((image) => image.id === preview.value?.id)) preview.value = null
     void loadPage(requestedPage)
     void nextTick(() => toolbar.value?.focus())
   },
 )
+
+function rowCommand(job: Job, command: string) {
+  if (command === 'reuse') void reuse(job)
+  else if (command === 'delete') {
+    moreDeleteId = job.id
+    confirmDelete(job)
+  }
+}
+async function cancelDelete() {
+  if (deleting.value) return
+  selectedDelete.value = null
+  const id = moreDeleteId
+  moreDeleteId = null
+  if (!id) return
+  await nextTick()
+  document
+    .querySelector<HTMLElement>(`[data-history-actions="${id}"] .history-more-trigger`)
+    ?.focus({ preventScroll: true })
+}
 
 useErrorToast(imageEditError)
 </script>
@@ -393,7 +415,7 @@ useErrorToast(imageEditError)
             <!-- @vue-generic {Job} -->
             <ElTableColumn label="操作" min-width="215">
               <template #default="{ row: item }: { row: Job }">
-                <div class="history-row-actions">
+                <div class="history-row-actions" :data-history-actions="item.id">
                   <ElButton size="small" aria-haspopup="dialog" @click="openDetail(item, $event)">
                     详情
                   </ElButton>
@@ -419,6 +441,7 @@ useErrorToast(imageEditError)
                   /></a>
                   <ElButton
                     link
+                    v-if="item.images.length !== 1"
                     class="studio-action history-quick-action"
                     :aria-label="
                       item.status === 'failed' || item.status === 'uncertain'
@@ -440,6 +463,7 @@ useErrorToast(imageEditError)
                   </ElButton>
                   <ElButton
                     link
+                    v-if="!item.images.length"
                     class="studio-action history-quick-action history-danger-action"
                     :disabled="deleting || item.status === 'running'"
                     aria-label="删除生成记录"
@@ -448,6 +472,34 @@ useErrorToast(imageEditError)
                   >
                     <IconTrash aria-hidden="true" />
                   </ElButton>
+                  <ElDropdown
+                    v-if="item.images.length"
+                    trigger="click"
+                    @command="(command: string) => rowCommand(item, command)"
+                  >
+                    <ElButton
+                      link
+                      class="history-more-trigger"
+                      :aria-label="`任务 ${item.id.slice(0, 8)} 的更多操作`"
+                      >更多<IconChevronDown :size="14" aria-hidden="true"
+                    /></ElButton>
+                    <template #dropdown>
+                      <ElDropdownMenu>
+                        <ElDropdownItem v-if="item.images.length === 1" command="reuse">{{
+                          item.status === 'failed' || item.status === 'uncertain'
+                            ? '重新创作'
+                            : '复用提示词'
+                        }}</ElDropdownItem>
+                        <ElDropdownItem
+                          command="delete"
+                          :divided="item.images.length === 1"
+                          :disabled="deleting || item.status === 'running'"
+                          class="history-danger-action"
+                          >删除生成记录</ElDropdownItem
+                        >
+                      </ElDropdownMenu>
+                    </template>
+                  </ElDropdown>
                 </div>
               </template>
             </ElTableColumn>
@@ -491,9 +543,6 @@ useErrorToast(imageEditError)
           }}
         </p>
       </div>
-      <template #footer>
-        <ElButton @click="failureJob = null">关闭</ElButton>
-      </template>
     </LibraryDialog>
     <ImageEditConfirm
       v-if="pendingEdit && session.user"
@@ -512,7 +561,7 @@ useErrorToast(imageEditError)
       "
       :busy="deleting"
       :error="deleteError"
-      @close="!deleting && (selectedDelete = null)"
+      @close="cancelDelete"
       @confirm="remove"
     />
     <ImageViewer

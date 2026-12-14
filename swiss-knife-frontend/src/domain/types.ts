@@ -7,12 +7,20 @@ export interface Account {
   username: string
   is_superuser: boolean
   avatar_url?: string
+  must_change_password?: boolean
 }
 
 /** 会话与每日额度；未登录时user/quota为空，管理员的limit/remaining为空表示不限额。 */
 export interface Session {
   user: Account | null
-  quota: { limit: number | null; remaining: number | null } | null
+  quota: {
+    limit: number | null
+    remaining: number | null
+    free_remaining?: number | null
+    credit_balance?: number
+    credit_reserved?: number
+    credit_available?: number
+  } | null
 }
 
 export type ImageQuality = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -57,6 +65,8 @@ export interface ModelVariant {
 export interface Model {
   id: number | string
   name: string
+  channel_id?: number | null
+  channel_display_name?: string
   /** 上游真实模型名，仅用于识别历史配方或模型映射，不是请求路由的唯一依据。 */
   upstream_model?: string
   supports_reference: boolean
@@ -98,6 +108,7 @@ export interface JobImage {
 /** 任务响应快照，图片地址经服务端身份验证读取；保留期限由服务端终态决定。 */
 export interface Job {
   id: string
+  channel_id?: number | null
   prompt: string
   model_name: string
   size: string

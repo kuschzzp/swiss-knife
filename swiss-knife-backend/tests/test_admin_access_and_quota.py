@@ -22,6 +22,17 @@ from app.persistence.models import DailyUsage, Job, User
 from app.persistence.schema import initialize_admin
 
 
+def quota_payload(limit, remaining):
+    return {
+        "limit": limit,
+        "remaining": remaining,
+        "free_remaining": remaining,
+        "credit_balance": 0,
+        "credit_reserved": 0,
+        "credit_available": 0,
+    }
+
+
 @pytest.mark.parametrize("signed_in", [False, True])
 def test_every_admin_business_endpoint_rejects_anonymous_and_regular_accounts(client, signed_in):
     client.get("/api/session/")
@@ -60,7 +71,7 @@ def test_only_bootstrap_creates_admin_and_registration_cannot_claim_privileges(c
     response = client.post("/api/register/", headers=csrf(client), json=payload)
     assert response.status_code == 201, response.text
     assert response.json()["user"] == {"username": "forged-admin", "is_superuser": False}
-    assert response.json()["quota"] == {"limit": 50, "remaining": 50}
+    assert response.json()["quota"] == quota_payload(50, 50)
     with client.app.state.session_factory() as db:
         member = db.scalar(select(User).where(User.username_key == "forged-admin"))
         assert not member.is_superuser
@@ -75,7 +86,7 @@ def test_only_bootstrap_creates_admin_and_registration_cannot_claim_privileges(c
 
 def test_fiftieth_image_is_allowed_fifty_first_blocked_and_next_day_resets(client, monkeypatch):
     login_admin(client)
-    assert client.get("/api/session/").json()["quota"] == {"limit": None, "remaining": None}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(None, None)
     channel = create_channel(client)
     model = client.post(
         f"{ADMIN_API}/models/",
@@ -85,7 +96,7 @@ def test_fiftieth_image_is_allowed_fifty_first_blocked_and_next_day_resets(clien
     assert model.status_code == 201, model.text
     registered = register_member(client, "quota-member")
     assert registered.status_code == 201
-    assert registered.json()["quota"] == {"limit": 50, "remaining": 50}
+    assert registered.json()["quota"] == quota_payload(50, 50)
     today = quota_today()
     with client.app.state.session_factory.begin() as db:
         member = db.scalar(select(User).where(User.username_key == "quota-member"))
@@ -109,15 +120,15 @@ def test_fiftieth_image_is_allowed_fifty_first_blocked_and_next_day_resets(clien
         )
 
     assert create(2).status_code == 429
-    assert client.get("/api/session/").json()["quota"] == {"limit": 50, "remaining": 1}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(50, 1)
     request_id = str(uuid4())
     fiftieth = create(1, request_id)
     assert fiftieth.status_code == 202, fiftieth.text
     repeated = create(1, request_id)
     assert repeated.status_code == 200 and repeated.json()["id"] == fiftieth.json()["id"]
-    assert client.get("/api/session/").json()["quota"] == {"limit": 50, "remaining": 0}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(50, 0)
     blocked = create(1)
-    assert blocked.status_code == 429 and "个人生图额度不足" in blocked.json()["error"]
+    assert blocked.status_code == 429 and "免费额度和永久余额不足" in blocked.json()["error"]
     with client.app.state.session_factory() as db:
         tasks = list(db.scalars(select(Job).where(Job.user_id == member_id)))
         assert len(tasks) == 1 and not tasks[0].quota_exempt
@@ -126,12 +137,12 @@ def test_fiftieth_image_is_allowed_fifty_first_blocked_and_next_day_resets(clien
 
     tomorrow = utc_now() + timedelta(days=1)
     monkeypatch.setattr("app.generation.quota.utc_now", lambda: tomorrow)
-    assert client.get("/api/session/").json()["quota"] == {"limit": 50, "remaining": 50}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(50, 50)
     assert create(2).status_code == 202
-    assert client.get("/api/session/").json()["quota"] == {"limit": 50, "remaining": 48}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(50, 48)
 
     login_admin(client)
-    assert client.get("/api/session/").json()["quota"] == {"limit": None, "remaining": None}
+    assert client.get("/api/session/").json()["quota"] == quota_payload(None, None)
     admin_job = create(1)
     assert admin_job.status_code == 202
     with client.app.state.session_factory() as db:

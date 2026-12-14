@@ -25,10 +25,11 @@ import { useAdminConsole } from '../features/admin/useAdminConsole'
 import ChannelsSection from '../features/admin/components/ChannelsSection.vue'
 import TemplatesSection from '../features/admin/components/TemplatesSection.vue'
 import AdminLibrarySection from '../features/admin/components/AdminLibrarySection.vue'
+import AdminUsersSection from '../features/admin/components/AdminUsersSection.vue'
+import AdminQuotaSection from '../features/admin/components/AdminQuotaSection.vue'
+import AdminRedemptionsSection from '../features/admin/components/AdminRedemptionsSection.vue'
 import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
 import '../admin.css'
-import { fieldRule, integerError } from '../shared/form'
-import type { StudioFormHandle } from '../shared/form'
 const {
   libraryRefresh,
   sections,
@@ -40,7 +41,6 @@ const {
   templates,
   policy,
   jobs,
-  policyDraft,
   editor,
   detailId,
   status,
@@ -60,13 +60,11 @@ const {
   saveBusy,
   statusOptions,
   channelOptions,
-  policyChanged,
   link,
   manageError,
   load,
   applyFilters,
   clearFilters,
-  savePolicy,
   toggleChannel,
   saved,
 } = useAdminConsole()
@@ -75,15 +73,6 @@ const channelEditorTitle = computed(() => {
   if (!canManage.value || selection?.section !== 'channels' || selection.removing) return ''
   return selection.item ? '编辑渠道' : '新增渠道'
 })
-const policyForm = ref<StudioFormHandle>()
-const policyRules = {
-  daily_user_limit: fieldRule((value) => integerError(value, '每人每日额度', 0, 2147483647)),
-  daily_site_limit: fieldRule((value) => integerError(value, '全站每日额度', 0, 2147483647)),
-}
-async function submitPolicy() {
-  if (saveBusy.value || !policyChanged.value || !(await policyForm.value?.validate())) return
-  await savePolicy()
-}
 /** 删除后的焦点返回工具栏，避免原行销毁后焦点丢失。 */
 const headerActions = ref<HTMLElement>()
 let deleteTrigger: HTMLElement | null = null
@@ -216,62 +205,9 @@ useErrorToast(error)
             @edit="(item, removing) => (editor = { section: 'templates', item, removing })"
           />
 
-          <section
-            v-else-if="section.id === 'policy' && policy"
-            class="admin-panel admin-panel-inset admin-policy"
-          >
-            <header class="admin-panel-header">
-              <h2>每日生成上限</h2>
-              <span class="admin-context-label">北京时间每日重置</span>
-            </header>
-            <p class="admin-policy-summary">
-              额度按成功生成的图片张数结算，预占额度会在任务结束后自动释放或结算。
-            </p>
-            <StudioForm
-              ref="policyForm"
-              :model="policyDraft"
-              :rules="policyRules"
-              :disabled="saveBusy"
-              @submit="submitPolicy"
-            >
-              <div class="admin-form-fields">
-                <ElFormItem label="每人每天" prop="daily_user_limit">
-                  <div class="admin-unit-field">
-                    <ElInput
-                      v-model.number="policyDraft.daily_user_limit"
-                      type="number"
-                      min="0"
-                      max="2147483647"
-                      step="1"
-                      required
-                    /><span>张 / 人</span>
-                  </div></ElFormItem
-                ><ElFormItem label="全站普通用户" prop="daily_site_limit">
-                  <div class="admin-unit-field">
-                    <ElInput
-                      v-model.number="policyDraft.daily_site_limit"
-                      type="number"
-                      min="0"
-                      max="2147483647"
-                      step="1"
-                      required
-                    /><span>张 / 日</span>
-                  </div></ElFormItem
-                >
-              </div>
-              <div class="admin-policy-actions">
-                <p>管理员不受额度限制，普通用户按成功生成张数结算。</p>
-                <ElButton
-                  type="primary"
-                  :disabled="!policyChanged"
-                  :loading="saveBusy"
-                  native-type="submit"
-                >
-                  {{ saveBusy ? '正在保存…' : '保存配额' }}
-                </ElButton>
-              </div>
-            </StudioForm>
-          </section>
+          <AdminUsersSection v-else-if="section.id === 'users'" />
+          <AdminQuotaSection v-else-if="section.id === 'policy'" />
+          <AdminRedemptionsSection v-else-if="section.id === 'redemptions'" />
 
           <section v-else-if="section.id === 'jobs'" class="admin-panel admin-jobs-panel">
             <StudioForm class="admin-job-filters" @submit="applyFilters">

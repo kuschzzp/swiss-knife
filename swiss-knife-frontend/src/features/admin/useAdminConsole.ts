@@ -1,6 +1,6 @@
 /** 后台页面协调器：按当前功能加载数据，维护筛选、编辑状态和权限变化，具体表单仍在独立模块。 */
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   IconDashboard,
   IconServer2,
@@ -8,6 +8,8 @@ import {
   IconSettings,
   IconHistory,
   IconSparkles,
+  IconUsers,
+  IconTicket,
 } from '@tabler/icons-vue'
 import { ApiError, statusFilterOptions } from '../../api'
 import type { JobStatus } from '../../api'
@@ -30,11 +32,14 @@ export function useAdminConsole() {
     { id: 'channels', name: '渠道与模型', icon: IconServer2 },
     { id: 'templates', name: '提示词模板', icon: IconBooks },
     { id: 'library', name: '素材与来源', icon: IconSparkles },
-    { id: 'policy', name: '站点配额', icon: IconSettings },
+    { id: 'users', name: '用户管理', icon: IconUsers },
+    { id: 'policy', name: '配额管理', icon: IconSettings },
+    { id: 'redemptions', name: '兑换码管理', icon: IconTicket },
     { id: 'jobs', name: '任务记录', icon: IconHistory },
   ] as const
   type Section = (typeof sections)[number]['id']
   const route = useRoute()
+  const router = useRouter()
   const { session, ready, handleUnauthorized, signOut, loadModels } = useStudio()
   const canManage = computed(() => Boolean(session.value.user?.is_superuser))
   const section = computed(
@@ -50,15 +55,14 @@ export function useAdminConsole() {
   const templates = ref<AdminTemplate[]>([])
   const policy = ref<AdminPolicy | null>(null)
   const jobs = ref<AdminJobPage | null>(null)
-  const policyDraft = ref<AdminPolicy>({
-    daily_user_limit: 50,
-    daily_site_limit: 1000,
-  })
   const editor = ref<AdminEditorSelection | null>(null)
   const detailId = ref<string | null>(null)
   const status = ref<JobStatus | ''>('')
-  const searchDraft = ref('')
-  const search = ref('')
+  const taskSearchQuery = computed(() =>
+    section.value.id === 'jobs' && typeof route.query.q === 'string' ? route.query.q.trim() : '',
+  )
+  const searchDraft = ref(taskSearchQuery.value)
+  const search = ref(taskSearchQuery.value)
   const dateFrom = ref('')
   const dateTo = ref('')
   const activeFrom = ref('')
@@ -76,12 +80,6 @@ export function useAdminConsole() {
     { value: '', label: '全部渠道' },
     ...channels.value.map((row) => ({ value: row.id, label: row.name })),
   ])
-  const policyChanged = computed(
-    () =>
-      policy.value &&
-      (policy.value.daily_user_limit !== policyDraft.value.daily_user_limit ||
-        policy.value.daily_site_limit !== policyDraft.value.daily_site_limit),
-  )
   const today = computed(() =>
     new Intl.DateTimeFormat('zh-CN', {
       month: 'long',
@@ -130,12 +128,9 @@ export function useAdminConsole() {
       } else if (tab === 'templates') {
         const list = await adminApi<AdminTemplate[]>('templates/')
         if (version === loadVersion) templates.value = list
-      } else if (tab === 'policy') {
-        const limits = await adminApi<AdminPolicy>('policy/')
-        if (version === loadVersion) {
-          policy.value = limits
-          policyDraft.value = { ...limits }
-        }
+      } else if (tab === 'policy' || tab === 'users' || tab === 'redemptions') {
+        // 账号与配额分别由其页面模块加载，避免查询和保存状态相互耦合。
+        return
       } else {
         const query = new URLSearchParams({ page: String(page.value) })
         if (status.value) query.set('status', status.value)
@@ -164,12 +159,18 @@ export function useAdminConsole() {
     detailId.value = null
     status.value = ''
     channelFilter.value = ''
-    searchDraft.value = ''
-    search.value = ''
+    searchDraft.value = taskSearchQuery.value
+    search.value = taskSearchQuery.value
     dateFrom.value = ''
     dateTo.value = ''
     activeFrom.value = ''
     activeTo.value = ''
+    page.value = 1
+  })
+  // 详情跳转和直接访问任务地址均复用普通关键词筛选，输入框与实际查询保持一致。
+  watch(taskSearchQuery, (value) => {
+    searchDraft.value = value
+    search.value = value
     page.value = 1
   })
   watch(
@@ -191,7 +192,7 @@ export function useAdminConsole() {
     },
     { immediate: true },
   )
-  /** 运营概览每 10 秒静默轮询；页面不可见时跳过本轮，切换功能或退出登录即停止。 */
+  /** 运营概览每 30 秒静默轮询全部统计；页面不可见时跳过本轮，切换功能或退出登录即停止。 */
   let pollTimer: ReturnType<typeof setInterval> | undefined
   watch(
     [ready, canManage, () => section.value.id],
@@ -201,11 +202,16 @@ export function useAdminConsole() {
       if (!ready.value || !canManage.value || section.value.id !== 'dashboard') return
       pollTimer = setInterval(() => {
         if (document.visibilityState === 'visible') void load({ silent: true })
-      }, 10_000)
+      }, 30_000)
     },
     { immediate: true },
   )
   onUnmounted(() => clearInterval(pollTimer))
+  function syncSearchQuery(value: string) {
+    void router.replace({
+      query: { ...route.query, q: value || undefined, user_id: undefined, return_to: undefined },
+    })
+  }
   /** 输入草稿与已提交筛选分开，避免在日期或关键词输入一半时请求后台。 */
   function applyFilters() {
     error.value = ''
@@ -219,11 +225,18 @@ export function useAdminConsole() {
       error.value = '开始日期不能晚于结束日期。'
       return
     }
-    search.value = searchDraft.value.trim()
+    const nextSearch = searchDraft.value.trim()
+    const unchanged =
+      search.value === nextSearch &&
+      activeFrom.value === dateFrom.value &&
+      activeTo.value === dateTo.value &&
+      page.value === 1
+    search.value = nextSearch
     activeFrom.value = dateFrom.value
     activeTo.value = dateTo.value
     page.value = 1
-    void load()
+    syncSearchQuery(nextSearch)
+    if (unchanged) void load()
   }
   function clearFilters() {
     searchDraft.value = ''
@@ -235,22 +248,7 @@ export function useAdminConsole() {
     status.value = ''
     channelFilter.value = ''
     page.value = 1
-  }
-  /** 页面通过 Element Plus 校验后提交，以服务端更新结果替换本地草稿。 */
-  async function savePolicy() {
-    if (!policyChanged.value || saveBusy.value) return
-    saveBusy.value = true
-    error.value = ''
-    try {
-      const updated = await adminApi<AdminPolicy>('policy/', 'PUT', policyDraft.value)
-      policy.value = updated
-      policyDraft.value = { ...updated }
-      toastSuccess('已更新每日额度。')
-    } catch (cause) {
-      error.value = manageError(cause)
-    } finally {
-      saveBusy.value = false
-    }
+    syncSearchQuery('')
   }
   /** 渠道开关成功后同步前台模型目录，保留已加密密钥而不读取其原文。 */
   async function toggleChannel(item: AdminChannel) {
@@ -260,6 +258,7 @@ export function useAdminConsole() {
     try {
       await adminApi(`channels/${item.id}/`, 'PUT', {
         name: item.name,
+        display_name: item.display_name,
         protocol: item.protocol,
         base_url: item.base_url,
         priority: item.priority,
@@ -311,7 +310,6 @@ export function useAdminConsole() {
     templates,
     policy,
     jobs,
-    policyDraft,
     editor,
     detailId,
     status,
@@ -332,14 +330,12 @@ export function useAdminConsole() {
     logoutBusy,
     statusOptions,
     channelOptions,
-    policyChanged,
     today,
     link,
     manageError,
     load,
     applyFilters,
     clearFilters,
-    savePolicy,
     toggleChannel,
     leave,
     saved,

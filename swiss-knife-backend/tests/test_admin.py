@@ -66,14 +66,23 @@ def test_channel_key_is_write_only_and_blank_edit_preserves_it(client):
 
     channel = create_channel(client)
     assert channel["base_url"] == CHANNEL_DATA["base_url"].rstrip("/")
+    assert channel["display_name"] == ""
     assert channel["has_api_key"]
     assert "api_key" not in channel and "api_key_ciphertext" not in channel
     channel_path = f"{ADMIN_API}/channels/{channel['id']}/"
     response = client.put(
-        channel_path, json={**CHANNEL_DATA, "api_key": "", "enabled": False}, headers=csrf(client)
+        channel_path,
+        json={
+            **CHANNEL_DATA,
+            "display_name": "活动渠道",
+            "api_key": "",
+            "enabled": False,
+        },
+        headers=csrf(client),
     )
     assert response.status_code == 200, response.text
     assert response.json()["has_api_key"] and not response.json()["enabled"]
+    assert response.json()["display_name"] == "活动渠道"
 
     with client.app.state.session_factory() as db:
         stored = db.get(Channel, channel["id"]).api_key_ciphertext
@@ -145,8 +154,14 @@ def test_template_admin_updates_public_catalog(client):
 def test_policy_and_job_dashboard_use_current_database_state(client):
     login_admin(client)
     policy = {"daily_user_limit": 7, "daily_site_limit": 75}
-    response = client.put(f"{ADMIN_API}/policy/", json=policy, headers=csrf(client))
-    assert response.status_code == 200 and response.json() == policy
+    preview = client.post(f"{ADMIN_API}/policy/preview/", json=policy, headers=csrf(client)).json()
+    response = client.put(
+        f"{ADMIN_API}/policy/",
+        json={**policy, "preview_token": preview["preview_token"]},
+        headers=csrf(client),
+    )
+    assert response.status_code == 200
+    assert {key: response.json()["policy"][key] for key in policy} == policy
     assert client.get(f"{ADMIN_API}/policy/").json() == policy
 
     now = utc_now()
@@ -199,6 +214,8 @@ def test_reference_job_reserves_quota_and_serves_private_images_until_expiration
     )
     assert response.status_code == 201, response.text
     model_id = response.json()["id"]
+    limits = {"daily_user_limit": 2, "daily_site_limit": 2}
+    preview = client.post(f"{ADMIN_API}/policy/preview/", json=limits, headers=csrf(client)).json()
     assert (
         client.put(
             f"{ADMIN_API}/policy/",
@@ -206,6 +223,7 @@ def test_reference_job_reserves_quota_and_serves_private_images_until_expiration
             json={
                 "daily_user_limit": 2,
                 "daily_site_limit": 2,
+                "preview_token": preview["preview_token"],
             },
         ).status_code
         == 200

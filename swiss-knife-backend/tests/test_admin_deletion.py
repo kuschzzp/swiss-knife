@@ -98,21 +98,21 @@ def test_channel_with_active_tasks_cannot_delete_any_configuration(client, state
         assert db.get(Job, UUID(result["id"])).channel_id == channel["id"]
 
 
-def test_model_delete_protects_actual_routed_channel_not_input_model_id(client):
-    """同名模型跨渠道路由后，保护实际执行配置，不误拦截另外两条渠道的同名模型。"""
+def test_model_delete_protects_the_selected_channel_configuration(client):
+    """任务固定使用所选渠道模型，只保护对应配置，不拦截其他渠道的同名模型。"""
     login_admin(client)
     routes = configure_routes(client, client.app.state.settings)
     result, _ = submit(client, routes[0][1])
     with client.app.state.session_factory() as db:
         task = db.get(Job, UUID(result["id"]))
-        assert task.channel_id == routes[2][0] and task.model_id == routes[0][1]
-    assert delete(client, "models", routes[0][1]).status_code == 204
+        assert task.channel_id == routes[0][0] and task.model_id == routes[0][1]
+    assert delete(client, "models", routes[0][1]).status_code == 409
     assert delete(client, "models", routes[1][1]).status_code == 204
-    assert delete(client, "models", routes[2][1]).status_code == 409
+    assert delete(client, "models", routes[2][1]).status_code == 204
     with client.app.state.session_factory.begin() as db:
         task = db.get(Job, UUID(result["id"]))
         task.status, task.finished_at = "failed", utc_now()
-    assert delete(client, "models", routes[2][1]).status_code == 204
+    assert delete(client, "models", routes[0][1]).status_code == 204
     history = client.get(f"/api/jobs/{result['id']}/").json()
     assert history["model_name"] == "Common image" and history["status"] == "failed"
 

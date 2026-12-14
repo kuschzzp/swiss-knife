@@ -5,6 +5,7 @@
 
 import io
 import logging
+import os
 from functools import lru_cache
 from threading import BoundedSemaphore
 from typing import Annotated
@@ -13,6 +14,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 
 from app.auth.sessions import require_csrf, require_user
+from app.core.paths import MODELS_DIRECTORY
 
 router = APIRouter(prefix="/api/tools")
 logger = logging.getLogger(__name__)
@@ -20,6 +22,9 @@ MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 MAX_INPUT_PIXELS = 12_000_000
 MAX_OUTPUT_PIXELS = 20_000_000
 background_slot = BoundedSemaphore(1)
+
+# 在 rembg 延迟导入前固定缓存根目录，避免模型散落到当前用户的 home 目录。
+os.environ["U2NET_HOME"] = str(MODELS_DIRECTORY)
 
 
 @lru_cache(maxsize=1)

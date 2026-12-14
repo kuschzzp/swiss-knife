@@ -189,6 +189,32 @@ function mockDocument(context: import('node:test').TestContext) {
   })
 }
 
+test('兑换到账后旧会话读取不能覆盖新余额，并发刷新只采用最后发出的读取', async (context) => {
+  mockDocument(context)
+  const responses = [deferred<Response>(), deferred<Response>(), deferred<Response>()]
+  let request = 0
+  context.mock.method(globalThis, 'fetch', async () => responses[request++].promise)
+  const studio = createStudio()
+  const session = (credits: number) => ({
+    user: { username: 'alice', is_superuser: false },
+    quota: { limit: 50, remaining: 50 + credits, free_remaining: 50, credit_available: credits },
+  })
+  studio.session.value = session(0)
+  const stale = studio.refreshSession()
+  studio.applySession(session(100))
+  responses[0].resolve(json(session(0)))
+  await stale
+  assert.equal(studio.session.value.quota?.credit_available, 100)
+  const earlier = studio.refreshSession()
+  const later = studio.refreshSession()
+  responses[2].resolve(json(session(98)))
+  await later
+  responses[1].resolve(json(session(99)))
+  await earlier
+  assert.equal(studio.session.value.quota?.credit_available, 98)
+  assert.equal(studio.session.value.quota?.remaining, 148)
+})
+
 function submissionHarness() {
   const studio = createStudio()
   studio.session.value = { user: { username: 'alice', is_superuser: true }, quota: null }

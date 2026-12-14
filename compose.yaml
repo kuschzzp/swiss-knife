@@ -30,6 +30,8 @@ x-app: &app
   volumes:
     # 两个后端进程挂载相同媒体卷；容器重建不会删除生成图和私人素材。
     - media:/app/media
+    # 本地模型缓存位于仓库根目录，独立于可备份的用户媒体卷。
+    - ./.models:/app/.models
   restart: unless-stopped
 
 services:

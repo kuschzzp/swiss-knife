@@ -32,6 +32,7 @@ dist/
 /swiss-knife-backend/media/
 /backups/
 /.local/
+/.models/
 
 # 本机IDE和浏览器调试状态；启动步骤统一维护在各模块的start.md
 /.idea/

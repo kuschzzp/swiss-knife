@@ -18,6 +18,7 @@ from app.auth.sessions import (
     SESSION_COOKIE,
     current_user,
     require_csrf,
+    require_password_user,
     require_user,
     revoke_session,
     session_payload,
@@ -73,7 +74,7 @@ def change_password(
     body: PasswordChange,
     request: Request,
     response: Response,
-    user: User = Depends(require_user),
+    user: User = Depends(require_password_user),
     db: Session = Depends(get_db),
 ):
     """当前密码校验后更新密码并轮换会话，其他设备需重新登录。"""
@@ -138,6 +139,11 @@ def register(
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
+    # 与规则影响预览/保存串行化，防止预览人数在提交时无声变化。
+    from app.generation.quota import lock_policy
+
+    policy = lock_policy(db)
+    policy.version += 1
     user = User(username=username, username_key=username_key, password_hash=password_hash)
     db.add(user)
     try:

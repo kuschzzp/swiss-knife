@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 传统提示词模板列表及当前列表搜索；编辑和示例图上传交给独立编辑弹窗。 */
 import { computed, ref } from 'vue'
-import { IconSearch, IconBooks, IconPlus, IconPhoto, IconArrowRight } from '@tabler/icons-vue'
+import { IconSearch, IconBooks, IconPhoto, IconArrowRight } from '@tabler/icons-vue'
 import type { AdminTemplate } from '../types'
 const props = defineProps<{ templates: AdminTemplate[] }>()
 const emit = defineEmits<{ edit: [item: AdminTemplate | null, removing?: boolean] }>()
@@ -30,7 +30,6 @@ const shownTemplates = computed(() =>
     <span class="admin-symbol"><IconBooks /></span>
     <h2>创建第一个提示词模板</h2>
     <p>保存提示词和示例图，帮助用户更快开始创作。</p>
-    <ElButton type="primary" @click="emit('edit', null)"> <IconPlus /> 新增模板 </ElButton>
   </div>
   <div v-else class="admin-template-gallery">
     <article

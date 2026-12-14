@@ -14,32 +14,34 @@ from app.persistence.schema import SCHEMA_VERSION, bootstrap_database, schema_re
 from app.providers import GeneratedImage
 
 
-def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves_retry(
-    client, monkeypatch
-):
+def test_same_model_is_listed_per_channel_and_submission_uses_selected_channel(client, monkeypatch):
     login_admin(client)
     settings = client.app.state.settings
-    (ten, model_id), (two, _), (premium, _) = configure_routes(client, settings)
+    (ten, model_id), (two, two_model), (premium, _) = configure_routes(client, settings)
+    with client.app.state.session_factory.begin() as db:
+        db.get(Channel, premium).display_name = "主力渠道"
     catalog = client.get("/api/models/").json()
-    assert len(catalog) == 1 and catalog[0]["id"] == model_id
+    assert len(catalog) == 3
+    by_channel = {row["channel_id"]: row for row in catalog}
+    assert by_channel[ten]["channel_display_name"] == "默认2"
+    assert by_channel[two]["channel_display_name"] == "默认1"
+    assert by_channel[premium]["channel_display_name"] == "主力渠道"
 
     first, fields = submit(client, model_id)
     with client.app.state.session_factory.begin() as db:
         stored = db.get(Job, uuid.UUID(first["id"]))
         assert (stored.model_id, stored.channel_id, stored.channel_name) == (
             model_id,
-            premium,
-            "premium",
+            ten,
+            "channel10",
         )
-        db.get(Channel, premium).enabled = False
 
     retry = client.post("/api/jobs/", data=fields, headers=csrf(client))
     assert retry.status_code == 200 and retry.json()["id"] == first["id"]
-    second, _ = submit(client, model_id)
+    second, _ = submit(client, two_model)
     with client.app.state.session_factory.begin() as db:
         stored = db.get(Job, uuid.UUID(second["id"]))
         assert stored.channel_id == two and stored.channel_name == "channel2"
-        db.get(Channel, ten).priority = 12
         # Complete the earlier jobs so the real worker claims only the next one.
         db.query(Job).update({Job.status: "failed"})
     third, _ = submit(client, model_id)
@@ -60,34 +62,50 @@ def test_shared_model_routes_by_priority_then_natural_channel_name_and_preserves
     assert finished["started_at"] and finished["finished_at"]
 
 
-def test_routing_ignores_stale_drawing_metadata_and_old_disabled_model_ids_continue_working(client):
+def test_disabled_selected_channel_does_not_fallback_to_same_upstream_model(client):
     login_admin(client)
     settings = client.app.state.settings
     (ten, model_id), (two, two_model), (premium, premium_model) = configure_routes(client, settings)
     with client.app.state.session_factory.begin() as db:
         db.get(ImageModel, model_id).enabled = False
-        db.get(ImageModel, premium_model).sizes = ["1536x1024"]
-        db.get(ImageModel, two_model).max_images = 1
-    created, _ = submit(client, model_id)
+    created, _ = submit(client, premium_model)
     with client.app.state.session_factory() as db:
         assert db.get(Job, uuid.UUID(created["id"])).channel_id == premium
+    with client.app.state.session_factory.begin() as db:
+        db.get(Channel, premium).enabled = False
     assert (
         client.post(
             "/api/jobs/",
             data={
                 "request_id": str(uuid.uuid4()),
-                "model": model_id,
+                "model": premium_model,
                 "prompt": "测试",
                 "size": "1024x1024",
-                "count": 2,
+                "count": 1,
             },
             headers=csrf(client),
         ).status_code
-        == 202
+        == 400
     )
     catalog = client.get("/api/models/").json()
     assert len(catalog) == 1
-    assert set(catalog[0]["sizes"]) == {"1024x1024", "1536x1024"}
+    assert catalog[0]["channel_id"] == two
+    assert catalog[0]["id"] == two_model
+
+
+def test_version_twelve_migration_adds_blank_channel_display_name(client):
+    login_admin(client)
+    channel = configure_routes(client, client.app.state.settings)[0][0]
+    factory = client.app.state.session_factory
+    with factory() as db:
+        engine = db.get_bind()
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE channels DROP COLUMN display_name")
+        connection.exec_driver_sql("UPDATE studio_schema_revision SET version = 12 WHERE id = 1")
+    bootstrap_database(engine, client.app.state.settings)
+    with factory() as db:
+        assert db.get(Channel, channel).display_name == ""
+        assert db.scalar(select(schema_revision.c.version)) == 13
 
 
 @pytest.mark.parametrize("revision", [1, 2])

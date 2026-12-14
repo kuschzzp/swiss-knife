@@ -3,6 +3,7 @@
 这里负责请求解析、权限依赖和响应表示；选路、幂等与额度事务交给 generation
 应用模块。列表与详情统一使用七日可见范围，图片请求还会再次检查归属。"""
 
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
@@ -61,6 +62,7 @@ def serialize_job(job: Job) -> dict:
         "prompt": job.prompt,
         "model_name": job.model_name,
         "upstream_model": job.upstream_model,
+        "channel_id": job.channel_id,
         "size": job.size,
         "count": job.count,
         "quality": job.quality,
@@ -114,68 +116,50 @@ def _variant_payload(model) -> dict:
 
 @router.get("/models/", dependencies=[Depends(require_user)])
 def list_models(db: Session = Depends(get_db)):
-    """把同一上游模型的可用渠道合并展示，同时保留 variants 表示各渠道真实能力组合。"""
-    groups: dict[str, list[ImageModel]] = {}
-    for model in db.scalars(available_models().order_by(ImageModel.id)):
-        groups.setdefault(model.upstream_model, []).append(model)
+    """同名上游模型按渠道分别返回，标签与任务实际使用的渠道保持一致。"""
+    models = list(
+        db.scalars(
+            available_models().options(selectinload(ImageModel.channel)).order_by(ImageModel.id)
+        )
+    )
+
+    def channel_key(channel):
+        natural_name = tuple(
+            (1, int(part)) if part.isdigit() else (0, part)
+            for part in re.split(r"([0-9]+)", channel.name.casefold())
+        )
+        return -channel.priority, natural_name, channel.id
+
+    channels = sorted({model.channel for model in models}, key=channel_key)
+    channel_labels = {}
+    unnamed_index = 0
+    for channel in channels:
+        if channel.display_name.strip():
+            channel_labels[channel.id] = channel.display_name.strip()
+        else:
+            unnamed_index += 1
+            channel_labels[channel.id] = f"默认{unnamed_index}"
+
     ordered = sorted(
-        groups.values(),
-        key=lambda group: (
-            not any(model.is_default for model in group),
-            group[0].name.casefold(),
-            group[0].id,
+        models,
+        key=lambda model: (
+            not model.is_default,
+            model.name.casefold(),
+            channel_key(model.channel),
+            model.id,
         ),
     )
     return [
         {
-            "id": group[0].id,
-            "name": group[0].name,
-            "upstream_model": group[0].upstream_model,
-            "supports_reference": any(model.supports_reference for model in group),
-            "max_references": max(model_reference_limit(model) for model in group),
-            "sizes": list(dict.fromkeys(size for model in group for size in model.sizes)),
-            "max_images": max(model.max_images for model in group),
-            "quality_options": list(
-                dict.fromkeys(value for model in group for value in model.quality_options)
-            ),
-            "background_options": list(
-                dict.fromkeys(value for model in group for value in model.background_options)
-            ),
-            "output_formats": list(
-                dict.fromkeys(
-                    value
-                    for model in group
-                    for value in model_capabilities(model)["output_formats"]
-                )
-            ),
-            "supports_output_compression": any(
-                model_capabilities(model)["output_compression"] for model in group
-            ),
-            "complexity_options": list(
-                dict.fromkeys(
-                    value
-                    for model in group
-                    for value in model_capabilities(model)["complexity_options"]
-                )
-            ),
-            "moderation_options": list(
-                dict.fromkeys(
-                    value
-                    for model in group
-                    for value in model_capabilities(model)["moderation_options"]
-                )
-            ),
-            "supports_input_fidelity": any(
-                model_capabilities(model)["input_fidelity"] for model in group
-            ),
-            "supports_mask": any(model_capabilities(model)["mask"] for model in group),
-            "supports_markup": any(model_capabilities(model)["markup"] for model in group),
-            "supports_custom_size": any(
-                model_capabilities(model)["custom_size"] for model in group
-            ),
-            "variants": [_variant_payload(model) for model in group],
+            "id": model.id,
+            "name": model.name,
+            "upstream_model": model.upstream_model,
+            "channel_id": model.channel_id,
+            "channel_display_name": channel_labels[model.channel_id],
+            **_variant_payload(model),
+            "variants": [_variant_payload(model)],
         }
-        for group in ordered
+        for model in ordered
     ]
 
 

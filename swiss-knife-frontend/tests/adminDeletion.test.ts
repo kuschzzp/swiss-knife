@@ -8,6 +8,7 @@ import type { AdminEditorSelection } from '../src/features/admin/types.ts'
 const channel = {
   id: 7,
   name: '待删除渠道',
+  display_name: '',
   protocol: 'openai',
   base_url: 'https://gateway.test/v1',
   reference_field: 'image',

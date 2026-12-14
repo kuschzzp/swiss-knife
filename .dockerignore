@@ -3,6 +3,7 @@
 .codex
 .idea
 .local
+.models
 .env
 .env.*
 backups

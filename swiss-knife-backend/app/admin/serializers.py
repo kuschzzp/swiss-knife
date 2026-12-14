@@ -11,6 +11,7 @@ def serialize_channel(channel: Channel) -> dict:
     return {
         "id": channel.id,
         "name": channel.name,
+        "display_name": channel.display_name,
         "protocol": channel.protocol,
         "base_url": channel.base_url,
         "reference_field": channel.reference_field,
