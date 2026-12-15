@@ -22,5 +22,5 @@ AGENTS.md
 **/*.sqlite3-*
 **/.DS_Store
 **/.media
-**/media
+/swiss-knife-backend/media
 **/staticfiles
