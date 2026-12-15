@@ -174,7 +174,7 @@ def discover_channel_draft(body: ChannelDiscoveryInput, settings: Settings, db: 
                 "name": row["upstream_model"][:100],
                 "upstream_model": row["upstream_model"],
                 "sizes": suggested_model_sizes(body.protocol, row["upstream_model"]),
-                "max_images": 1,
+                "max_images": 2,
                 "supports_reference": suggested_model_sizes(body.protocol, row["upstream_model"])
                 != ["1024x1024"],
                 "quality_options": [],

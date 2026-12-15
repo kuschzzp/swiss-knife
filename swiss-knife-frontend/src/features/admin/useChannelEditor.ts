@@ -276,7 +276,7 @@ export function useChannelEditor(item: AdminChannel | null, onSaved: () => void)
         upstream_model: id,
         name: id.slice(0, 100),
         sizes: suggestedImageSizeProfile(id) ?? ['auto'],
-        max_images: 1,
+        max_images: 2,
         supports_reference: false,
         quality_options: [],
         background_options: [],

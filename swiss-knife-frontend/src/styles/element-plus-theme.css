@@ -223,10 +223,18 @@
   min-width: 0;
 }
 .el-checkbox.studio-check {
+  /* 多选框使用圆角方形与清晰边框，避免共享的大圆角 Token 把复选框渲染成圆形。 */
+  --el-checkbox-border-radius: 4px;
+  --el-checkbox-input-border: 1px solid var(--el-border-color-darker);
   height: auto;
   min-height: 40px;
   margin: 0;
   white-space: normal;
+}
+.studio-check .el-checkbox__inner {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
 }
 .studio-check .el-checkbox__label {
   line-height: 1.5;

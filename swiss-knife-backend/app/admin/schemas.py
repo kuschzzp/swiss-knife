@@ -95,7 +95,7 @@ class ModelSettings(SettingsInput):
     name: str = Field(min_length=1, max_length=100)
     upstream_model: str = Field(min_length=1, max_length=150)
     sizes: list[str] = Field(min_length=1, max_length=20)
-    max_images: int = Field(default=1, ge=1, le=10)
+    max_images: int = Field(default=2, ge=1, le=10)
     enabled: bool = True
     is_default: bool = False
     supports_reference: bool = False

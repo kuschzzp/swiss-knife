@@ -122,7 +122,7 @@ class ImageModel(Base):
     supports_markup: Mapped[bool] = mapped_column(default=False)
     supports_custom_size: Mapped[bool] = mapped_column(default=False)
     max_references: Mapped[int] = mapped_column(SmallInteger, default=8, server_default="8")
-    max_images: Mapped[int] = mapped_column(SmallInteger, default=1)
+    max_images: Mapped[int] = mapped_column(SmallInteger, default=2)
     enabled: Mapped[bool] = mapped_column(default=True)
     is_default: Mapped[bool] = mapped_column(default=False)
 
