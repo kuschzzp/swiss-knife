@@ -6,10 +6,10 @@ x-app: &app
     dockerfile: docker/backend.Dockerfile
   image: swiss-knife-backend:local
   environment:
-    # Compose 明确选择 PostgreSQL 并连接内部 db，独立于 .env 中供本地开发的类型和地址。
+    # 部署连接独立 PostgreSQL；数据库、账号与网络访问权限需提前准备。
     # :? 会在缺少配置时立即报错；上生产前先按 README 生成并填写根目录 .env。
     DATABASE_TYPE: postgresql
-    DATABASE_URL: postgresql+psycopg://studio:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/studio
+    DATABASE_URL: ${DATABASE_URL:?Set external PostgreSQL DATABASE_URL in .env}
     STUDIO_SECRET_KEY: ${STUDIO_SECRET_KEY:?Set STUDIO_SECRET_KEY in .env}
     STUDIO_CHANNEL_KEY: ${STUDIO_CHANNEL_KEY:?Set STUDIO_CHANNEL_KEY in .env}
     STUDIO_ADMIN_USERNAME: ${STUDIO_ADMIN_USERNAME:-studio-admin}
@@ -17,7 +17,7 @@ x-app: &app
     STUDIO_ALLOWED_HOSTS: ${STUDIO_ALLOWED_HOSTS:-localhost,127.0.0.1}
     STUDIO_SECURE_COOKIES: ${STUDIO_SECURE_COOKIES:-0}
     # 后端只通过内部 gateway 访问，由受信任的 Nginx 提供客户端转发信息。
-    STUDIO_TRUST_PROXY: '1'
+    STUDIO_TRUST_PROXY: "1"
     STUDIO_MEDIA_ROOT: /app/media
     # Web 与 Worker 控制台格式一致；日志写入stdout，可由docker compose logs收集。
     STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
@@ -35,31 +35,18 @@ x-app: &app
   restart: unless-stopped
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: studio
-      POSTGRES_USER: studio
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    volumes:
-      # 数据库命名卷保留账号、额度、渠道、任务和素材元数据。
-      - database:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
-      interval: 3s
-      timeout: 3s
-      retries: 15
-    restart: unless-stopped
-
   web:
     <<: *app
-    depends_on:
-      db:
-        condition: service_healthy
     command: ["python", "main.py", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
       # healthz 同时检查数据库连接，Worker 和网关等待 Web 初始化完成再启动。
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; response = urlopen('http://localhost:8000/healthz/', timeout=2); assert response.status == 200"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from urllib.request import urlopen; response = urlopen('http://localhost:8000/healthz/', timeout=2); assert response.status == 200",
+        ]
       interval: 5s
       timeout: 3s
       retries: 15
@@ -87,5 +74,4 @@ services:
 
 volumes:
   # 这里只声明卷；不要对有业务数据的环境执行 docker compose down -v。
-  database:
   media:

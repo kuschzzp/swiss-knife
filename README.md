@@ -14,13 +14,14 @@
 
 ## 开始使用
 
-| 场景                                  | 文档                                                        |
-| ------------------------------------- | ----------------------------------------------------------- |
-| 本地后端、PyCharm、数据库、日志和升级 | [后端启动说明](swiss-knife-backend/start.md)                |
-| 本地前端、页面入口、联调和构建        | [前端启动说明](swiss-knife-frontend/start.md)               |
-| Docker 部署、备份和恢复               | [部署说明](docker/README.md)                                |
-| 环境变量及默认值                      | [.env.example](.env.example)                                |
-| 品牌图片及生成提示词                  | [品牌素材说明](swiss-knife-frontend/public/brand/README.md) |
+| 场景                                   | 文档                                                        |
+| -------------------------------------- | ----------------------------------------------------------- |
+| 本地后端、PyCharm、数据库、日志和升级  | [后端启动说明](swiss-knife-backend/start.md)                |
+| 本地前端、页面入口、联调和构建         | [前端启动说明](swiss-knife-frontend/start.md)               |
+| Docker 部署、备份和恢复                | [部署说明](docker/README.md)                                |
+| 独立 PostgreSQL、pgvector 与多项目建库 | [数据库部署说明](docker/postgresql/README.md)               |
+| 环境变量及默认值                       | [.env.example](.env.example)                                |
+| 品牌图片及生成提示词                   | [品牌素材说明](swiss-knife-frontend/public/brand/README.md) |
 
 本地建议使用 Python **3.12**、uv、Node.js **≥22.16 且 <23** 和 npm。默认 SQLite，无需安装 PostgreSQL 或 Docker；依次启动 Web、Worker 和前端后，访问 <http://localhost:5173/create>，后台入口为 <http://localhost:5173/admin>。
 
@@ -30,7 +31,7 @@
 
 后台“兑换码管理”支持设置生成数量、每码张数和北京时间兑换截止时间，复制单码、复制整批、导出 CSV 及作废。每码全站仅可成功兑换一次；截止时间只限制兑换，到账余额永久有效。用户在个人中心“额度与兑换”提交兑换码并查看流水，头像和密码位于“账号设置”。
 
-正式部署按[Docker 部署说明](docker/README.md)完成配置初始化、HTTPS 代理、渠道设置和上线检查；更新前先配套备份数据库、媒体与 `.env`。开发环境的 SQLite 数据不会自动导入 Compose 使用的 PostgreSQL。
+Docker Compose 部署 Web、Worker 和 Nginx，数据库使用独立服务器上的 PostgreSQL，通过根目录 `.env` 的 `DATABASE_URL` 配置连接。运行 `bash deploy.sh start`，首次自动生成 `.env` 并提示填写；准备完成后再次运行，检查配置及数据库连接后启动。脚本还支持 `stop`、`restart`、`update`、`status` 和 `logs`，详见[Docker 部署说明](docker/README.md)。正式部署需完成 HTTPS 代理、渠道设置和上线检查；更新前先配套备份外部数据库、媒体与 `.env`。开发环境的 SQLite 数据不会自动导入 PostgreSQL。
 
 ## 工程约定
 

@@ -1,0 +1,27 @@
+# 由 deploy.sh 使用：复用基础服务和数据卷，增加公网 TLS 与来源访问规则。
+name: shared-postgresql
+services:
+  postgres:
+    extends:
+      file: compose.yaml
+      service: postgres
+    ports: !override
+      - "0.0.0.0:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      DEPLOY_PUBLIC_PORT: ${POSTGRES_PORT:-5432}
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    volumes:
+      - tls:/etc/postgresql/tls
+      - ./.public/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+volumes:
+  data:
+  tls:

@@ -1,0 +1,42 @@
+# 独立数据库部署；在本目录执行，与仓库根目录的应用 Compose 分开管理。
+# 固定项目名使目录移动后仍使用原数据卷；同机部署多个实例时用 -p 指定不同项目名。
+name: shared-postgresql
+
+services:
+  postgres:
+    # 固定 PostgreSQL 主版本与 pgvector 版本，升级主版本前必须迁移数据。
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database administrator password in .env}
+      # 初次初始化的远程连接使用密码认证，不允许 trust。
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      # 跨服务器连接时设置为数据库服务器的内网 IP，配套放行应用服务器的出口 IP。
+      - "${POSTGRES_BIND_HOST:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+      # 只在空数据目录首次初始化时执行；已有数据库需手动 CREATE EXTENSION。
+      - ./init/10-vector.sql:/docker-entrypoint-initdb.d/10-vector.sql:ro
+    # 向量索引构建可能需要更多共享内存，可按数据库服务器资源调整。
+    shm_size: ${POSTGRES_SHM_SIZE:-256mb}
+    healthcheck:
+      # 使用 TCP，避免首次初始化期间只监听 Unix socket 的临时实例被误判为就绪。
+      test:
+        - CMD-SHELL
+        - 'pg_isready --host=127.0.0.1 --username="$${POSTGRES_USER}" --dbname="$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data:

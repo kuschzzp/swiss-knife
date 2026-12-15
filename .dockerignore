@@ -7,6 +7,11 @@
 .env
 .env.*
 backups
+docker/postgresql/.env
+docker/postgresql/.env.*
+docker/postgresql/backups
+docker/postgresql/.public
+docker/postgresql/.deploy-lock
 AGENTS.md
 **/AGENTS.md
 **/.venv

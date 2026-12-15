@@ -31,6 +31,9 @@ dist/
 *.log
 /swiss-knife-backend/media/
 /backups/
+/docker/postgresql/backups/
+/docker/postgresql/.public/
+/docker/postgresql/.deploy-lock/
 /.local/
 /.models/
 
