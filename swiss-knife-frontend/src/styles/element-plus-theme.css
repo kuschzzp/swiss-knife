@@ -349,6 +349,7 @@
   --el-segmented-item-hover-color: var(--accent);
   --el-segmented-item-hover-bg-color: transparent;
   --el-segmented-item-active-bg-color: transparent;
+  --el-segmented-item-selected-disabled-bg-color: transparent;
   display: inline-flex;
   max-width: 100%;
   min-width: 0;
@@ -423,9 +424,11 @@
 .studio-segmented > a[aria-current='page']::after {
   background: var(--accent);
 }
-/* 下划线跟随选项本身，换行时不会出现选中指示错位。 */
-.el-segmented .el-segmented__item-selected {
-  display: none;
+/* 下划线跟随选项本身，换行时不会出现选中指示错位；保存禁用时也保持透明。 */
+.el-segmented .el-segmented__item-selected,
+.el-segmented .el-segmented__item-selected.is-disabled {
+  visibility: hidden;
+  background: transparent;
 }
 .el-segmented .el-segmented__item:has(.el-segmented__item-input:focus-visible),
 .studio-segmented > a:focus-visible {

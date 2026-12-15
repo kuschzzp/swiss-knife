@@ -190,9 +190,13 @@
   color: var(--admin-accent);
   font-size: 12px;
 }
-.channel-model-delete.el-button {
+.channel-model-delete.el-button,
+.channel-model-delete-placeholder {
   width: 34px;
   min-height: 34px;
+  flex: none;
+}
+.channel-model-delete.el-button {
   padding: 0;
   color: var(--admin-danger);
 }

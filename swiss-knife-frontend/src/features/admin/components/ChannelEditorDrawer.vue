@@ -344,6 +344,7 @@ useErrorToast(error)
                 >
                   <IconTrash aria-hidden="true" />
                 </ElButton>
+                <span v-else class="channel-model-delete-placeholder" aria-hidden="true" />
               </div>
             </article>
           </div>
