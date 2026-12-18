@@ -11,14 +11,17 @@ import {
   IconPhoto,
   IconPlus,
   IconSearch,
+  IconMenu2,
+  IconX,
 } from '@tabler/icons-vue'
 import { statusLabels } from '../api'
-import type { JobStatus } from '../api'
+import type { JobImage, JobStatus } from '../api'
 import AccountMenu from '../components/AccountMenu.vue'
 import BrandLogo from '../components/BrandLogo.vue'
 import AdminEditor from '../components/AdminEditor.vue'
 import AdminDashboard from '../components/AdminDashboard.vue'
 import AdminJobDetail from '../components/AdminJobDetail.vue'
+import ImageViewer from '../components/ImageViewer.vue'
 import StudioSelect from '../components/StudioSelect.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
 import { useAdminConsole } from '../features/admin/useAdminConsole'
@@ -28,8 +31,10 @@ import AdminLibrarySection from '../features/admin/components/AdminLibrarySectio
 import AdminUsersSection from '../features/admin/components/AdminUsersSection.vue'
 import AdminQuotaSection from '../features/admin/components/AdminQuotaSection.vue'
 import AdminRedemptionsSection from '../features/admin/components/AdminRedemptionsSection.vue'
+import AdminSystemSection from '../features/admin/components/AdminSystemSection.vue'
 import DeleteConfirmation from '../features/library/components/DeleteConfirmation.vue'
 import '../admin.css'
+import { useSideNavigation } from '../shared/useSideNavigation'
 const {
   libraryRefresh,
   sections,
@@ -95,14 +100,60 @@ function changeChannel(value: string | number) {
 }
 
 useErrorToast(error)
+const {
+  open: mobileMenuOpen,
+  collapsed: railCollapsed,
+  narrowScreen,
+  toggleNavigation,
+  focusMobileNavigation,
+  trapNavigation,
+} = useSideNavigation('admin-navigation', 900)
+const jobPreview = ref<{ images: JobImage[]; url: string } | null>(null)
+watch(
+  () => section.value.id,
+  () => {
+    mobileMenuOpen.value = false
+  },
+)
 </script>
 
 <template>
-  <div class="admin-console">
-    <aside class="admin-rail">
-      <RouterLink :to="link('dashboard')" class="admin-brand" aria-label="依墨管理台首页">
-        <BrandLogo /><span class="admin-brand-caption">管理台</span>
-      </RouterLink>
+  <div class="admin-console" :class="{ 'admin-nav-collapsed': railCollapsed && !narrowScreen }">
+    <button
+      v-if="mobileMenuOpen"
+      type="button"
+      class="admin-nav-scrim"
+      aria-label="关闭管理导航"
+      tabindex="-1"
+      @click="mobileMenuOpen = false"
+    ></button>
+    <aside
+      id="admin-navigation"
+      class="admin-rail"
+      :class="{ 'admin-menu-open': mobileMenuOpen }"
+      :role="mobileMenuOpen ? 'dialog' : undefined"
+      :aria-modal="mobileMenuOpen ? true : undefined"
+      aria-label="管理导航"
+      :inert="narrowScreen && !mobileMenuOpen"
+      @keydown.esc.prevent.stop="mobileMenuOpen = false"
+      @keydown="trapNavigation"
+      @transitionend.self="focusMobileNavigation"
+    >
+      <div class="admin-rail-heading">
+        <RouterLink :to="link('dashboard')" class="admin-brand" aria-label="依墨管理台首页">
+          <BrandLogo :compact="railCollapsed && !narrowScreen" /><span class="admin-brand-caption"
+            >管理台</span
+          >
+        </RouterLink>
+        <ElButton
+          ref="navClose"
+          text
+          class="admin-nav-close"
+          aria-label="关闭管理导航"
+          @click="mobileMenuOpen = false"
+          ><IconX
+        /></ElButton>
+      </div>
       <nav class="admin-nav" aria-label="管理功能">
         <span class="admin-nav-label">工作空间</span>
         <RouterLink
@@ -113,19 +164,38 @@ useErrorToast(error)
           custom
           ><a
             :href="href"
+            :aria-label="item.name"
+            :title="railCollapsed && !narrowScreen ? item.name : undefined"
             :aria-current="section.id === item.id ? 'page' : undefined"
             @click="navigate"
-            ><component :is="item.icon" />{{ item.name }}</a
+            ><component :is="item.icon" /><span class="admin-nav-copy">{{ item.name }}</span></a
           ></RouterLink
         >
       </nav>
       <div class="admin-rail-note"><span class="admin-live-dot"></span> 依墨图像工作室</div>
-      <RouterLink :to="{ name: 'workspace' }" class="admin-rail-return"
-        ><IconArrowLeft /> 返回创作台</RouterLink
+      <RouterLink
+        :to="{ name: 'workspace' }"
+        class="admin-rail-return"
+        aria-label="返回创作台"
+        :title="railCollapsed ? '返回创作台' : undefined"
+        ><IconArrowLeft /><span class="admin-nav-copy">返回创作台</span></RouterLink
       >
     </aside>
-    <div class="admin-main">
+    <div class="admin-main" :inert="mobileMenuOpen">
       <header class="admin-topbar">
+        <ElButton
+          id="admin-menu-toggle"
+          ref="navToggle"
+          text
+          class="admin-nav-toggle"
+          :aria-label="
+            narrowScreen ? '打开管理导航' : railCollapsed ? '展开管理导航' : '收起管理导航'
+          "
+          :aria-expanded="narrowScreen ? mobileMenuOpen : !railCollapsed"
+          aria-controls="admin-navigation"
+          @click="toggleNavigation"
+          ><IconMenu2
+        /></ElButton>
         <nav class="admin-location" aria-label="当前位置">
           <ol>
             <li v-if="channelEditorTitle">{{ section.name }}</li>
@@ -208,6 +278,7 @@ useErrorToast(error)
           <AdminUsersSection v-else-if="section.id === 'users'" />
           <AdminQuotaSection v-else-if="section.id === 'policy'" />
           <AdminRedemptionsSection v-else-if="section.id === 'redemptions'" />
+          <AdminSystemSection v-else-if="section.id === 'system'" />
 
           <section v-else-if="section.id === 'jobs'" class="admin-panel admin-jobs-panel">
             <StudioForm class="admin-job-filters" @submit="applyFilters">
@@ -269,11 +340,18 @@ useErrorToast(error)
                   <ElTableColumn label="生成任务" min-width="290">
                     <template #default="{ row: job }">
                       <div class="admin-job-identity">
-                        <img v-if="job.images[0]" :src="job.images[0].url" alt="" /><span
-                          v-else
-                          class="admin-job-placeholder"
-                          ><IconPhoto
-                        /></span>
+                        <ElButton
+                          v-if="job.images[0]"
+                          link
+                          class="studio-action admin-job-thumbnail"
+                          aria-haspopup="dialog"
+                          :aria-label="`放大查看任务 ${job.id.slice(0, 8)} 的结果图`"
+                          title="放大查看结果图"
+                          @click.stop="jobPreview = { images: job.images, url: job.images[0].url }"
+                        >
+                          <img :src="job.images[0].url" alt="" />
+                        </ElButton>
+                        <span v-else class="admin-job-placeholder"><IconPhoto /></span>
                         <div>
                           <span class="admin-job-title"
                             ><strong>{{ job.model_name }}</strong
@@ -345,8 +423,7 @@ useErrorToast(error)
                     <template #default="{ row: job }">
                       <ElButton
                         link
-                        type="primary"
-                        class="admin-task-detail-button"
+                        class="list-action"
                         aria-haspopup="dialog"
                         :aria-label="`查看任务 ${job.id.slice(0, 8)}`"
                         @click="detailId = job.id"
@@ -392,5 +469,15 @@ useErrorToast(error)
       @confirm="confirmRemoval"
     />
     <AdminJobDetail v-if="detailId && canManage" :id="detailId" @close="detailId = null" />
+    <ImageViewer
+      v-if="canManage"
+      :url="jobPreview?.url ?? null"
+      :urls="jobPreview?.images.map((image) => image.url)"
+      :download="jobPreview?.images.find((image) => image.url === jobPreview?.url)?.download_url"
+      label="任务生成结果"
+      open-in-new-tab
+      @switch="jobPreview && (jobPreview.url = $event)"
+      @close="jobPreview = null"
+    />
   </div>
 </template>

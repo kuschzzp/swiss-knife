@@ -4,15 +4,11 @@ import { useRouter } from 'vue-router'
 import {
   IconClockHour4,
   IconChevronDown,
-  IconCopy,
-  IconDownload,
-  IconEdit,
   IconHistory,
   IconLoader2,
   IconPhoto,
   IconRefresh,
   IconSearch,
-  IconTrash,
 } from '@tabler/icons-vue'
 import { api, statusFilterOptions, statusLabels } from '../api'
 import type { Job, JobImage, JobPage, JobStatus as Status } from '../api'
@@ -81,8 +77,7 @@ const loading = ref(false)
 const error = ref('')
 const toolbar = ref<HTMLElement>()
 const preview = ref<JobImage | null>(null)
-const previewTitle = ref('生成图片')
-const previewShowTitle = ref(true)
+const previewImages = ref<JobImage[]>([])
 const previewOpenInNewTab = ref(false)
 const previewActions = ref(true)
 const failureJob = ref<Job | null>(null)
@@ -146,6 +141,7 @@ watch(
     pageIds.value = []
     detailJobId.value = null
     preview.value = null
+    previewImages.value = []
     failureJob.value = null
     Object.assign(filters, emptyFilters)
     appliedFilters.value = { ...emptyFilters }
@@ -214,8 +210,7 @@ async function reuse(job: Job) {
 
 function view(job: Job, image: JobImage, imageOnly = false) {
   preview.value = image
-  previewTitle.value = imageOnly ? '生成图片' : job.prompt
-  previewShowTitle.value = !imageOnly
+  previewImages.value = job.images
   previewOpenInNewTab.value = imageOnly
   previewActions.value = !imageOnly
 }
@@ -264,7 +259,10 @@ useErrorToast(imageEditError)
         aria-label="生成记录操作"
         tabindex="-1"
       >
-        <span class="retention-chip"><IconClockHour4 aria-hidden="true" />保留 7 天</span>
+        <span class="retention-chip"
+          ><IconClockHour4 aria-hidden="true" />保留
+          {{ session.settings?.image_retention_days ?? 7 }} 天</span
+        >
         <ElButton :disabled="loading || !session.user" @click="loadPage(requestedPage)">
           <IconRefresh aria-hidden="true" />刷新
         </ElButton>
@@ -413,36 +411,41 @@ useErrorToast(imageEditError)
               </template>
             </ElTableColumn>
             <!-- @vue-generic {Job} -->
-            <ElTableColumn label="操作" min-width="215">
+            <ElTableColumn label="操作" min-width="260">
               <template #default="{ row: item }: { row: Job }">
                 <div class="history-row-actions" :data-history-actions="item.id">
-                  <ElButton size="small" aria-haspopup="dialog" @click="openDetail(item, $event)">
+                  <ElButton
+                    link
+                    class="list-action"
+                    aria-haspopup="dialog"
+                    @click="openDetail(item, $event)"
+                  >
                     详情
                   </ElButton>
                   <ElButton
                     link
                     v-if="item.images.length"
-                    class="studio-action history-quick-action"
+                    class="list-action"
                     :disabled="editBusy"
                     aria-label="编辑图片"
                     title="编辑图片"
                     @click="editImage(item.images[0])"
                   >
-                    <IconEdit aria-hidden="true" />
+                    编辑
                   </ElButton>
                   <a
                     v-if="item.images.length === 1"
-                    class="history-quick-action"
+                    class="el-button is-link list-action"
                     :href="item.images[0].download_url"
                     download
                     aria-label="下载原图"
                     title="下载原图"
-                    ><IconDownload aria-hidden="true"
-                  /></a>
+                    >下载</a
+                  >
                   <ElButton
                     link
                     v-if="item.images.length !== 1"
-                    class="studio-action history-quick-action"
+                    class="list-action"
                     :aria-label="
                       item.status === 'failed' || item.status === 'uncertain'
                         ? '重新创作'
@@ -455,22 +458,23 @@ useErrorToast(imageEditError)
                     "
                     @click="reuse(item)"
                   >
-                    <IconRefresh
-                      v-if="item.status === 'failed' || item.status === 'uncertain'"
-                      aria-hidden="true"
-                    />
-                    <IconCopy v-else aria-hidden="true" />
+                    {{
+                      item.status === 'failed' || item.status === 'uncertain'
+                        ? '重新创作'
+                        : '复用提示词'
+                    }}
                   </ElButton>
                   <ElButton
                     link
                     v-if="!item.images.length"
-                    class="studio-action history-quick-action history-danger-action"
+                    type="danger"
+                    class="list-action"
                     :disabled="deleting || item.status === 'running'"
                     aria-label="删除生成记录"
                     title="删除生成记录"
                     @click="confirmDelete(item)"
                   >
-                    <IconTrash aria-hidden="true" />
+                    删除
                   </ElButton>
                   <ElDropdown
                     v-if="item.images.length"
@@ -479,7 +483,7 @@ useErrorToast(imageEditError)
                   >
                     <ElButton
                       link
-                      class="history-more-trigger"
+                      class="list-action history-more-trigger"
                       :aria-label="`任务 ${item.id.slice(0, 8)} 的更多操作`"
                       >更多<IconChevronDown :size="14" aria-hidden="true"
                     /></ElButton>
@@ -566,12 +570,13 @@ useErrorToast(imageEditError)
     />
     <ImageViewer
       :url="preview?.url || null"
-      :label="previewTitle"
-      :show-title="previewShowTitle"
+      label="生成图片"
+      :urls="previewImages.map((image) => image.url)"
       :open-in-new-tab="previewOpenInNewTab"
       :download="previewActions ? preview?.download_url : undefined"
       :editable="previewActions && !!preview"
       :edit-busy="editBusy"
+      @switch="preview = previewImages.find((image) => image.url === $event) || null"
       @edit="previewActions && preview && editImage(preview)"
       @close="preview = null"
     />

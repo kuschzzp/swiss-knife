@@ -11,6 +11,7 @@ from app.admin.services.common import apply_fields, commit, get_record
 from app.core.settings import Settings
 from app.library.templates import remove_template, sync_template
 from app.media.template_assets import remove_example, store_example
+from app.media.template_files import remove_media
 from app.persistence.models import PromptTemplate
 
 
@@ -76,8 +77,10 @@ def delete_template(template_id: int, settings: Settings, db: Session):
     """删除模板记录成功后回收其示例文件；不会删除用户已生成的图片。"""
     template = get_record(db, PromptTemplate, template_id, lock=True)
     previous = template.example_image
+    images = [*(template.result_images or []), *(template.reference_images or [])]
     remove_template(db, template.id)
     db.delete(template)
     db.commit()
     remove_example(settings.media_root, previous)
+    remove_media(settings.media_root, images)
     return None

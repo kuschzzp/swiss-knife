@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
-from app.generation.constants import RETENTION
+from app.core.system_config import image_retention
 from app.generation.contracts import JobRejected
 from app.generation.quota import settle_quota
 from app.generation.retention import remove_directory
@@ -51,7 +51,7 @@ def delete_job(db: Session, user: User, job_id: UUID, media_root: Path) -> None:
             # 旧版待确认记录按失败口径保留，避免清理程序再次改写统计时间。
             job.status = Job.Status.FAILED
             job.finished_at = job.finished_at or now
-            job.expires_at = job.expires_at or job.finished_at + RETENTION
+            job.expires_at = job.expires_at or job.finished_at + image_retention(db)
         job.deleted_at = now
         # 重新生成使用独立请求编号；删除后旧编号不再参与幂等比较。
         job.request_id = uuid4()
@@ -67,7 +67,7 @@ def delete_job(db: Session, user: User, job_id: UUID, media_root: Path) -> None:
         job.usage = {}
         job.actual = {}
         job.error = ""
-        job.expires_at = job.expires_at or now + RETENTION
+        job.expires_at = job.expires_at or now + image_retention(db)
     db.commit()
     log_event(
         LOGGER,

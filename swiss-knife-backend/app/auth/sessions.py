@@ -135,12 +135,16 @@ def start_session(request: Request, response: Response, db: Session, user: User)
 
 def session_payload(db: Session, user: User | None) -> dict:
     """仅返回用户名、角色和额度摘要；密码哈希、会话摘要均不会进入响应。"""
+    from app.core.system_config import public_settings
+
+    settings = public_settings(db)
     if user is None:
-        return {"user": None, "quota": None}
+        return {"user": None, "quota": None, "settings": settings}
 
     from app.generation.quota import user_quota
 
     return {
+        "settings": settings,
         "user": {
             "username": user.username,
             "is_superuser": user.is_superuser,

@@ -140,6 +140,25 @@ class PromptTemplate(Base):
     enabled: Mapped[bool] = mapped_column(default=True)
     order: Mapped[int] = mapped_column(default=0)
     example_image: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    source_job_id: Mapped[str | None] = mapped_column(String(36), unique=True)
+    result_images: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+    reference_images: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+
+
+class SystemConfig(Base):
+    """动态系统配置，独立于每日配额规则，版本用于防止覆盖并发修改。"""
+
+    __tablename__ = "system_config"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_system_config"),
+        CheckConstraint("image_retention_days BETWEEN 1 AND 365", name="valid_image_retention"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    image_retention_days: Mapped[int] = mapped_column(default=7, server_default="7")
+    login_captcha_enabled: Mapped[bool] = mapped_column(default=True, server_default="true")
+    register_captcha_enabled: Mapped[bool] = mapped_column(default=True, server_default="true")
+    version: Mapped[int] = mapped_column(default=1, server_default="1")
 
 
 class StudioPolicy(Base):

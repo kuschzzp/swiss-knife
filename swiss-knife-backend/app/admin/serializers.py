@@ -2,6 +2,8 @@
 
 from dataclasses import asdict
 
+from app.media.files import reference_metadata
+from app.media.template_files import cover_url
 from app.persistence.models import Channel, ImageModel, Job, PromptTemplate, StudioPolicy
 from app.providers import CAPABILITIES
 
@@ -58,9 +60,10 @@ def serialize_template(template: PromptTemplate) -> dict:
         "requires_reference": template.requires_reference,
         "enabled": template.enabled,
         "order": template.order,
-        "example_image_url": f"/api/templates/{template.id}/example/"
-        if template.example_image
-        else None,
+        "example_image_url": cover_url(template) or None,
+        "source_job_id": template.source_job_id,
+        "result_count": len(template.result_images or []),
+        "reference_count": len(template.reference_images or []),
     }
 
 
@@ -106,7 +109,8 @@ def serialize_job(job: Job, username: str) -> dict:
             if job.started_at and job.finished_at
             else None
         ),
-        "has_reference": bool(job.reference_extension),
+        "has_reference": bool(reference_metadata(job)),
+        "reference_count": len(reference_metadata(job)),
         "actual_count": len(images),
         "quota_exempt": job.quota_exempt,
         "expires_at": job.expires_at.isoformat() if job.expires_at else None,

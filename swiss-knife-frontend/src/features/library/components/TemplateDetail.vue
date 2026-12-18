@@ -17,11 +17,18 @@ import { MAX_PROMPT_LENGTH } from '../../../domain/prompt'
 import { promptSegments, safeSourceUrl } from '../template'
 import type { ApplyMode, LibraryItem, TemplateValues } from '../types'
 import LibraryCoverPlaceholder from './LibraryCoverPlaceholder.vue'
+import ImageViewer from '../../../components/ImageViewer.vue'
 const props = withDefaults(defineProps<{ item: LibraryItem; busy?: boolean }>(), { busy: false })
 const emit = defineEmits<{ apply: [item: LibraryItem, values: TemplateValues, mode: ApplyMode] }>()
 const studio = useStudio()
 const referenceBusy = ref<number | null>(null)
 const imageFailed = ref(false)
+const preview = ref<string | null>(null)
+const previewUrls = ref<string[]>([])
+function viewImage(url: string, urls: string[]) {
+  preview.value = url
+  previewUrls.value = urls
+}
 const colorHelp = ref<HTMLDetailsElement>()
 const colorHelpPosition = ref({ left: '0px', top: '0px' })
 const error = ref(''),
@@ -38,6 +45,7 @@ watch(
     edited.value = null
     imageIndex.value = 0
     imageFailed.value = false
+    preview.value = null
     if (colorHelp.value) colorHelp.value.open = false
   },
   { immediate: true },
@@ -175,19 +183,23 @@ useInfoToast(notice)
 <template>
   <section class="library-detail">
     <aside class="library-detail-gallery">
-      <a
+      <ElButton
+        link
         v-if="(activeImage || item.cover_url) && !imageFailed"
-        class="library-main-image"
-        :href="activeImage?.url || item.cover_url || undefined"
-        target="_blank"
-        rel="noopener noreferrer"
+        class="studio-action library-main-image"
         aria-label="查看案例原图"
+        @click="
+          viewImage(
+            activeImage?.url || item.cover_url!,
+            images.length ? images.map((image) => image.url) : [item.cover_url!],
+          )
+        "
         ><img
           :src="activeImage?.url || item.cover_url || undefined"
           :alt="`${item.title}案例原图`"
           referrerpolicy="no-referrer"
           @error="imageFailed = true"
-      /></a>
+      /></ElButton>
       <div v-else class="library-image-unavailable">
         <LibraryCoverPlaceholder />
         <p>原来源图片不可用，完整提示词仍可使用。</p>
@@ -219,15 +231,25 @@ useInfoToast(notice)
             :key="image.url"
             class="library-reference-card"
           >
-            <a :href="image.url" target="_blank" rel="noopener noreferrer"
+            <ElButton
+              link
+              class="studio-action library-reference-preview"
+              aria-label="放大查看原案例参考图"
+              @click="
+                viewImage(
+                  image.url,
+                  originalReferences.map(({ image }) => image.url),
+                )
+              "
               ><img
                 :src="image.thumbnail_url || image.url"
                 alt="原案例参考图片"
                 loading="lazy"
                 referrerpolicy="no-referrer"
-            /></a>
+            /></ElButton>
             <ElButton
-              size="small"
+              link
+              class="list-action"
               :disabled="busy || referenceBusy !== null"
               @click="addReference(index)"
             >
@@ -321,6 +343,14 @@ useInfoToast(notice)
       </div>
     </div>
   </section>
+  <ImageViewer
+    :url="preview"
+    :urls="previewUrls"
+    label="案例图片"
+    open-in-new-tab
+    @switch="preview = $event"
+    @close="preview = null"
+  />
 </template>
 <style scoped>
 .library-detail {
@@ -344,6 +374,9 @@ useInfoToast(notice)
   border-radius: 12px;
   background: #f5f6f8;
   cursor: zoom-in;
+  width: 100%;
+  height: auto;
+  padding: 0;
 }
 .library-main-image img {
   display: block;
@@ -424,10 +457,13 @@ useInfoToast(notice)
   gap: 8px;
   width: 110px;
 }
-.library-reference-images a {
+.library-reference-preview {
   display: grid;
   gap: 6px;
   width: 110px;
+  height: auto;
+  padding: 0;
+  cursor: zoom-in;
 }
 .library-reference-images img {
   width: 110px;

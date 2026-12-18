@@ -13,10 +13,10 @@ class Credentials(BaseModel):
 
 
 class LoginCredentials(Credentials):
-    """所有登录请求必须携带服务端签发的一次性验证码。"""
+    """验证码字段按系统设置在服务端决定是否必需。"""
 
-    captcha_id: UUID
-    captcha_answer: str = Field(min_length=1, max_length=12)
+    captcha_id: UUID | None = None
+    captcha_answer: str = Field(default="", max_length=12)
 
 
 class RegistrationCredentials(LoginCredentials):

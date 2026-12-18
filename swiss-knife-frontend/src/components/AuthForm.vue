@@ -15,8 +15,13 @@ const props = withDefaults(defineProps<{ mode: CaptchaPurpose; active?: boolean 
   active: true,
 })
 const emit = defineEmits<{ success: []; busy: [value: boolean] }>()
-const { authenticate } = useStudio()
+const { authenticate, session, refreshSession } = useStudio()
 const isRegister = computed(() => props.mode === 'register')
+const captchaEnabled = computed(() =>
+  isRegister.value
+    ? session.value.settings?.register_captcha_enabled !== false
+    : session.value.settings?.login_captcha_enabled !== false,
+)
 const prefix = computed(() => (props.mode === 'admin/login' ? 'admin-auth' : 'account-auth'))
 const username = ref('')
 const password = ref('')
@@ -55,10 +60,12 @@ const rules = computed(() => ({
       ? (validateRegistrationPassword(password.value, confirmation.value)?.message ?? '')
       : '',
   ),
-  captcha: fieldRule((value) => textError(value, '图片中的五位验证码', 5)),
+  captcha: fieldRule((value) =>
+    captchaEnabled.value ? textError(value, '图片中的五位验证码', 5) : '',
+  ),
 }))
 const { captcha, captchaAnswer, captchaLoading, captchaError, refreshCaptcha } = useAuthCaptcha(
-  computed(() => (props.active ? props.mode : null)),
+  computed(() => (props.active && captchaEnabled.value ? props.mode : null)),
 )
 
 function clearFeedback() {
@@ -94,7 +101,10 @@ async function submit() {
   clearFeedback()
   if (!(await form.value?.validate())) return
   if (busy.value) return
-  if (!captcha.value || Date.parse(captcha.value.expires_at) <= Date.now()) {
+  if (
+    captchaEnabled.value &&
+    (!captcha.value || Date.parse(captcha.value.expires_at) <= Date.now())
+  ) {
     await refreshCaptcha()
     return fail('captcha', '验证码已失效，请填写刷新后的验证码。')
   }
@@ -102,8 +112,12 @@ async function submit() {
   busy.value = true
   try {
     await authenticate(mode, username.value.trim(), password.value, {
-      captcha_id: captcha.value.id,
-      captcha_answer: captchaAnswer.value.trim(),
+      ...(captchaEnabled.value && captcha.value
+        ? {
+            captcha_id: captcha.value.id,
+            captcha_answer: captchaAnswer.value.trim(),
+          }
+        : {}),
       ...(mode === 'register' ? { password_confirmation: confirmation.value } : {}),
     })
     password.value = ''
@@ -115,10 +129,18 @@ async function submit() {
     error.value = cause instanceof Error ? cause.message : '暂时无法登录，请重试。'
     // 服务端可能已消费挑战；保留凭据，仅刷新验证码，旧模式响应不应干扰新表单。
     if (props.active && props.mode === mode) {
-      await refreshCaptcha()
-      invalid.value = 'captcha'
-      await nextTick()
-      captchaInput.value?.focus()
+      // 管理员可能已切换开关；重新读取公开设置后再决定是否刷新挑战。
+      try {
+        await refreshSession()
+      } catch {
+        /* 保留原提交错误，允许重试。 */
+      }
+      if (captchaEnabled.value) {
+        await refreshCaptcha()
+        invalid.value = 'captcha'
+        await nextTick()
+        captchaInput.value?.focus()
+      }
     }
   } finally {
     busy.value = false
@@ -226,7 +248,7 @@ useErrorToast(error)
         </ElInput>
       </div>
     </ElFormItem>
-    <ElFormItem class="yimo-auth-field" prop="captcha">
+    <ElFormItem v-if="captchaEnabled" class="yimo-auth-field" prop="captcha">
       <label :for="`${prefix}-captcha`">图形验证码</label>
       <div class="yimo-auth-captcha-row">
         <div class="yimo-auth-input" :class="{ 'is-invalid': invalid === 'captcha' }">
@@ -281,7 +303,7 @@ useErrorToast(error)
       type="primary"
       native-type="submit"
       :loading="busy"
-      :disabled="busy || captchaLoading || !captcha || !active"
+      :disabled="busy || (captchaEnabled && (captchaLoading || !captcha)) || !active"
     >
       <span>{{
         busy

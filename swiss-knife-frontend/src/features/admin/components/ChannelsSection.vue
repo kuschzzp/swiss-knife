@@ -4,8 +4,7 @@ import { computed, ref } from 'vue'
 import {
   IconServer2,
   IconPlus,
-  IconArrowUpRight,
-  IconDots,
+  IconChevronDown,
   IconKey,
   IconSearch,
   IconStar,
@@ -171,12 +170,16 @@ function clearFilters() {
           :aria-label="`${item.enabled ? '停用' : '启用'}渠道 ${item.name}`"
           @change="emit('toggle', item)"
         />
-        <ElButton size="small" class="channel-card-configure" @click="emit('edit', item)"
-          >配置渠道<IconArrowUpRight
-        /></ElButton>
+        <ElButton link class="list-action channel-card-configure" @click="emit('edit', item)"
+          >配置渠道</ElButton
+        >
         <ElDropdown trigger="click" :disabled="saveBusy" @command="emit('edit', item, true)">
-          <ElButton size="small" text :disabled="saveBusy" :aria-label="`${item.name}的更多操作`"
-            ><IconDots
+          <ElButton
+            link
+            class="list-action"
+            :disabled="saveBusy"
+            :aria-label="`${item.name}的更多操作`"
+            >更多<IconChevronDown aria-hidden="true"
           /></ElButton>
           <template #dropdown
             ><ElDropdownMenu
@@ -453,7 +456,7 @@ function clearFilters() {
 .channel-card-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
   padding: 8px 16px;
   border-top: 1px solid var(--line);
   flex-shrink: 0;

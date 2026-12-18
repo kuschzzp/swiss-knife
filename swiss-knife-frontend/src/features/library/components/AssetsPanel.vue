@@ -1,187 +1,241 @@
 <script setup lang="ts">
-import { useErrorToast, useInfoToast } from '../../../shared/useErrorToast'
-
-/** 私人素材面板只展示表单和卡片；文件生命周期与服务请求由 useAssets 管理。 */
+/** 素材浏览优先；批量上传独立呈现，成功文件不随重试重复提交。 */
 import { ref } from 'vue'
-import {
-  IconArrowRight,
-  IconPhoto,
-  IconPhotoPlus,
-  IconRefresh,
-  IconTrash,
-  IconX,
-} from '@tabler/icons-vue'
+import { IconPhoto, IconPhotoPlus, IconRefresh, IconSearch } from '@tabler/icons-vue'
+import { useErrorToast, useInfoToast } from '../../../shared/useErrorToast'
 import StudioSelect from '../../../components/StudioSelect.vue'
+import StudioDialog from '../../../components/StudioDialog.vue'
+import ImageViewer from '../../../components/ImageViewer.vue'
 import { assetKinds, kindLabel } from '../constants'
 import { formatBytes } from '../formatters'
 import { useAssets } from '../useAssets'
 import type { AssetKind, LibraryAsset } from '../types'
 import DeleteConfirmation from './DeleteConfirmation.vue'
-import { fieldRule, textError } from '../../../shared/form'
-import type { StudioFormHandle } from '../../../shared/form'
+
 withDefaults(defineProps<{ compact?: boolean; busy?: boolean }>(), { compact: false, busy: false })
 const emit = defineEmits<{ select: [asset: LibraryAsset]; failed: [error: unknown] }>()
 const fileInput = ref<HTMLInputElement>()
-const form = ref<StudioFormHandle>()
-const rules = { name: fieldRule((value) => textError(value, '素材名称', 100)) }
+const uploadOpen = ref(false)
+const preview = ref<LibraryAsset | null>(null)
 const {
   data,
   loading,
   uploading,
   error,
   success,
-  file,
-  preview,
-  name,
+  queue,
+  pending,
+  completed,
   kind,
   filter,
+  query,
   selectedDelete,
   deleting,
   deleteError,
   shown,
   uploadAvailable,
   load,
-  clearFile,
+  removeQueued,
+  clearQueue,
   chooseFile,
   upload,
   remove,
 } = useAssets((cause) => emit('failed', cause))
-async function submit() {
-  if (uploading.value || !(await form.value?.validate())) return
-  await upload()
-}
-/** 打开删除确认时清除上次错误，避免旧反馈误导本次操作。 */
 function confirmDelete(asset: LibraryAsset) {
   selectedDelete.value = asset
   deleteError.value = ''
 }
-
+function beforeClose(done: () => void) {
+  if (!uploading.value) done()
+}
+function finishClose() {
+  // 完成项可释放预览；未完成项保留，避免关闭弹窗丢掉命名。
+  if (queue.value.length && queue.value.every((item) => item.status === 'done')) clearQueue()
+}
+function clearFilters() {
+  query.value = ''
+  filter.value = ''
+}
 useErrorToast(error)
 useInfoToast(success)
-useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除不再需要的图片。' : ''))
 </script>
+
 <template>
   <section class="library-assets" :class="{ compact }" aria-label="我的素材">
-    <div class="library-assets-intro">
-      <span v-if="data" class="library-storage"
-        >{{ data.usage.count }} / {{ data.usage.max_count }} 份 ·
-        {{ formatBytes(data.usage.bytes) }} / {{ formatBytes(data.usage.max_bytes) }}</span
+    <div class="assets-toolbar">
+      <ElInput
+        v-model="query"
+        :prefix-icon="IconSearch"
+        clearable
+        aria-label="搜索我的素材"
+        placeholder="搜索素材名称"
+      />
+      <StudioSelect
+        :model-value="filter"
+        :options="[{ label: '全部分类', value: '' }, ...assetKinds]"
+        label="筛选素材分类"
+        placeholder="全部分类"
+        @update:model-value="filter = String($event)"
+      />
+      <ElButton :disabled="loading || uploading" aria-label="刷新我的素材" @click="load"
+        ><IconRefresh
+      /></ElButton>
+      <ElButton
+        type="primary"
+        class="assets-upload-button"
+        :disabled="!uploadAvailable && !queue.length"
+        @click="uploadOpen = true"
+        ><IconPhotoPlus />上传素材</ElButton
       >
     </div>
-    <StudioForm ref="form" :model="{ name }" :rules="rules" class="library-upload" @submit="submit">
-      <ElButton
-        link
-        class="studio-action library-upload-target"
-        :disabled="uploading || !uploadAvailable"
-        @click="fileInput?.click()"
+    <div v-if="data" class="assets-storage" aria-label="素材空间用量">
+      <span>{{ data.usage.count }} / {{ data.usage.max_count }} 张</span
+      ><span>{{ formatBytes(data.usage.bytes) }} / {{ formatBytes(data.usage.max_bytes) }}</span
+      ><span v-if="!uploadAvailable" class="assets-storage-full">空间已满</span>
+    </div>
+    <ElAlert v-if="error && !uploadOpen" :title="error" type="error" :closable="false"
+      ><ElButton text @click="load">重新加载</ElButton></ElAlert
+    >
+    <p v-if="loading && !data" class="assets-empty" role="status">正在读取你的素材…</p>
+    <div v-else-if="!shown.length" class="assets-empty">
+      <IconPhoto />
+      <p>{{ query || filter ? '没有找到符合条件的素材' : '还没有保存素材' }}</p>
+      <ElButton v-if="query || filter" @click="clearFilters">清除筛选</ElButton
+      ><ElButton v-else :disabled="!uploadAvailable" @click="uploadOpen = true"
+        >上传第一组图片</ElButton
       >
-        <img v-if="preview" :src="preview" alt="待保存的素材预览" /><span v-else
-          ><IconPhotoPlus /><strong>选择一张图片</strong
-          ><small>PNG / JPEG / WebP · 10 MB 内</small></span
+    </div>
+    <div v-else class="assets-grid" :aria-busy="loading">
+      <article v-for="asset in shown" :key="asset.id" class="asset-card">
+        <button
+          class="asset-image"
+          type="button"
+          :aria-label="`预览素材 ${asset.name}`"
+          aria-haspopup="dialog"
+          @click="preview = asset"
         >
-      </ElButton>
-      <input
-        ref="fileInput"
-        class="file-input"
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        aria-label="上传个人素材"
-        @change="chooseFile"
-      />
-      <div class="library-upload-fields">
-        <ElFormItem label="素材名称" prop="name"
-          ><ElInput
-            v-model="name"
-            maxlength="100"
-            placeholder="例如 旅行照片、常用商品"
+          <img :src="asset.url" :alt="asset.name" loading="lazy" /><span>预览大图</span>
+        </button>
+        <div class="asset-info">
+          <strong :title="asset.name">{{ asset.name }}</strong><span
+            >{{ kindLabel(asset.kind) }} · {{ formatBytes(asset.size_bytes) }}</span
+          >
+        </div>
+        <footer>
+          <ElButton link class="list-action" :disabled="busy" @click="emit('select', asset)"
+            >用作参考</ElButton
+          ><ElButton
+            link
+            type="danger"
+            class="list-action"
             :disabled="uploading"
-            required
-        /></ElFormItem>
-        <ElFormItem label="素材类型" prop="kind"
+            :aria-label="`删除素材 ${asset.name}`"
+            @click="confirmDelete(asset)"
+            >删除</ElButton
+          >
+        </footer>
+      </article>
+    </div>
+    <StudioDialog
+      v-model="uploadOpen"
+      title="上传素材"
+      width="720px"
+      :before-close="beforeClose"
+      :close-on-press-escape="!uploading"
+      :show-close="!uploading"
+      class="asset-upload-dialog"
+      @closed="finishClose"
+    >
+      <div class="asset-upload-body">
+        <p class="asset-upload-help">
+          可一次选择多张图片，名称将自动填入。支持 PNG、JPEG、WebP，单张不超过 10 MB。
+        </p>
+        <div class="asset-upload-toolbar">
+          <ElButton :disabled="uploading || !uploadAvailable" @click="fileInput?.click()"
+            ><IconPhotoPlus />{{ queue.length ? '继续添加图片' : '选择图片' }}</ElButton
           ><StudioSelect
-            id="library-asset-kind"
+            id="batch-asset-kind"
             :model-value="kind"
             :options="[...assetKinds]"
-            label="素材类型"
+            label="本批素材分类"
             :disabled="uploading"
             @update:model-value="kind = String($event) as AssetKind"
           />
-        </ElFormItem>
-        <div class="library-upload-actions">
+        </div>
+        <input
+          ref="fileInput"
+          class="file-input"
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="选择多张个人素材"
+          @change="chooseFile"
+        />
+        <p v-if="!queue.length" class="asset-upload-placeholder">
+          <IconPhoto />选择图片后，可逐张修改素材名称
+        </p>
+        <div v-for="item in queue" :key="item.id" class="asset-upload-row">
+          <img v-if="item.preview" :src="item.preview" alt="待上传图片预览" /><IconPhoto
+            v-else
+            class="asset-upload-fallback"
+          />
+          <div class="asset-upload-field">
+            <label :for="`asset-name-${item.id}`">素材名称</label
+            ><ElInput
+              :id="`asset-name-${item.id}`"
+              v-model="item.name"
+              maxlength="100"
+              :disabled="uploading || item.status === 'done' || item.status === 'invalid'"
+              :aria-invalid="!!item.error"
+              :aria-describedby="`asset-status-${item.id}`"
+            /><span
+              :id="`asset-status-${item.id}`"
+              :class="{ 'asset-upload-error': !!item.error }"
+              >{{
+                item.status === 'done'
+                  ? '已保存'
+                  : item.status === 'uploading'
+                    ? '正在上传…'
+                    : item.error || formatBytes(item.file.size)
+              }}</span
+            >
+          </div>
           <ElButton
             link
-            v-if="file"
-            class="studio-action text-button"
+            class="list-action"
             :disabled="uploading"
-            @click="clearFile"
+            :aria-label="`从上传列表移除 ${item.name}`"
+            @click="removeQueued(item.id)"
+            >移除</ElButton
           >
-            <IconX />重新选择</ElButton
-          ><ElButton
-            type="primary"
-            native-type="submit"
-            :loading="uploading"
-            :disabled="!file || !uploadAvailable"
-          >
-            {{ uploading ? '正在保存…' : '保存到我的素材' }}
-          </ElButton>
         </div>
       </div>
-    </StudioForm>
-
-    <p v-if="error" class="feedback-actions">
-      <ElButton link class="studio-action text-button" @click="load">重新加载</ElButton>
-    </p>
-
-    <div class="library-assets-toolbar">
-      <ElSegmented
-        v-model="filter"
-        :options="[{ label: '全部', value: '' }, ...assetKinds]"
-        aria-label="素材分类"
-      />
-      <ElButton
-        link
-        class="studio-action icon-button"
-        aria-label="刷新我的素材"
-        :disabled="loading"
-        @click="load"
-      >
-        <IconRefresh />
-      </ElButton>
-    </div>
-    <div v-if="loading" class="library-panel-empty" role="status">正在读取你的素材…</div>
-    <div v-else-if="!shown.length" class="library-panel-empty">
-      <IconPhoto />
-      <p>
-        {{ data?.items.length ? '这个分类还没有素材。' : '把常用图片存下来，下次就不用再上传。' }}
-      </p>
-    </div>
-    <div v-else class="library-asset-grid">
-      <article v-for="asset in shown" :key="asset.id" class="library-asset-card">
-        <ElButton
-          link
-          class="studio-action library-asset-image"
-          :aria-label="`使用素材 ${asset.name}`"
-          :disabled="busy"
-          @click="emit('select', asset)"
-        >
-          <img :src="asset.url" :alt="asset.name" loading="lazy" /><span
-            >用作参考 <IconArrowRight
-          /></span>
-        </ElButton>
-        <div>
-          <strong>{{ asset.name }}</strong><span
-            >{{ kindLabel(asset.kind) }} · {{ formatBytes(asset.size_bytes) }}</span
+      <template #footer
+        ><div class="asset-upload-footer">
+          <span role="status"
+            >{{ completed }} / {{ queue.length }} 张已保存{{ uploading ? ' · 正在上传' : '' }}</span
+          ><ElButton :disabled="uploading" @click="uploadOpen = false">{{
+            pending.length ? '稍后继续' : '完成'
+          }}</ElButton
           ><ElButton
-            link
-            class="studio-action icon-button"
-            :aria-label="`删除素材 ${asset.name}`"
-            @click="confirmDelete(asset)"
+            type="primary"
+            :loading="uploading"
+            :disabled="loading || deleting || !pending.length || !uploadAvailable"
+            @click="upload"
+            >{{ completed ? '上传剩余' : '开始上传'
+            }}{{ pending.length ? `（${pending.length}）` : '' }}</ElButton
           >
-            <IconTrash />
-          </ElButton>
-        </div>
-      </article>
-    </div>
+        </div></template
+      >
+    </StudioDialog>
+    <ImageViewer
+      :url="preview?.url || null"
+      :urls="shown.map((asset) => asset.url)"
+      :label="preview?.name"
+      :download="preview?.url"
+      @switch="(url) => (preview = shown.find((asset) => asset.url === url) || null)"
+      @close="preview = null"
+    />
     <DeleteConfirmation
       v-if="selectedDelete"
       :name="selectedDelete.name"
@@ -193,295 +247,237 @@ useErrorToast(() => (!uploadAvailable.value ? '素材数量已满，请先删除
     />
   </section>
 </template>
+
 <style scoped>
 .library-assets {
   display: grid;
-  gap: 22px;
+  gap: 18px;
 }
-.library-assets-intro {
+.assets-storage {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 20px;
-}
-.library-assets-intro h2 {
-  font-size: 20px;
-  font-weight: 600;
-}
-.library-assets-intro p {
-  max-width: 590px;
-  margin-top: 7px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.8;
-}
-.library-storage {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: -6px;
   color: var(--muted);
   font-size: 12px;
-  white-space: nowrap;
 }
-.library-upload {
+.assets-storage-full {
+  color: var(--el-color-danger);
+}
+.assets-toolbar {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 28px;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-}
-.library-upload-target {
-  min-height: 160px;
-  overflow: hidden;
-  padding: 0;
-  border: 1px dashed #cad4d5;
-  border-radius: 12px;
-  background: #f7f8f8;
-  color: var(--blue);
-}
-.library-upload-target :deep(> span > span) {
-  display: flex;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr) 150px auto auto;
+  gap: 10px;
   align-items: center;
-  gap: 8px;
-  padding: 18px;
 }
-.library-upload-target strong {
-  font-size: 14px;
-  font-weight: 550;
+.assets-toolbar > .el-button {
+  margin: 0;
 }
-.library-upload-target small {
-  font-size: 11px;
-  color: var(--muted);
+.compact .assets-toolbar {
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
-.library-upload-target svg {
-  width: 25px;
-  height: 25px;
+.compact .assets-toolbar > .el-input {
+  grid-column: 1 / -1;
 }
-.library-upload-target img {
-  width: 100%;
-  height: 150px;
-  object-fit: contain;
-}
-.library-upload-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.5fr);
-  gap: 15px;
-  align-content: center;
-}
-.library-upload-fields :is(label, .library-upload-fields > div) {
-  min-width: 0;
-}
-.library-upload-fields label {
-  display: grid;
-  gap: 8px;
-  color: #556367;
-  font-size: 14px;
-}
-.library-upload-fields > div > label {
-  margin-bottom: 8px;
-}
-.library-upload-fields input {
-  min-width: 0;
-  width: 100%;
-  min-height: 40px;
-  padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: #fff;
-  font: inherit;
-  font-size: 13px;
-}
-.library-upload-actions {
-  grid-column: 1/-1;
+.assets-empty {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-}
-.library-upload-actions .text-button {
-  font-size: 13px;
-}
-.library-panel-message {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 11px 14px;
-  border-radius: 9px;
-  color: #7a6c47;
-  background: #fffbef;
-  font-size: 14px;
-}
-.library-panel-message.error {
-  color: #b03c53;
-  background: #fff2f5;
-}
-.library-panel-message.success {
-  color: #28786a;
-  background: #edf9f5;
-}
-.library-assets-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.library-kind-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.library-kind-chips button {
-  padding: 6px 11px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--muted);
-  background: none;
-  font-size: 13px;
-}
-.library-kind-chips button[aria-pressed='true'] {
-  color: var(--blue);
-  border-color: #dbe5e5;
-  background: var(--blue-tint);
-}
-.library-panel-empty {
-  display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 13px;
-  min-height: 210px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 260px;
   color: var(--muted);
-  text-align: center;
   font-size: 14px;
+  text-align: center;
 }
-.library-panel-empty svg {
-  width: 27px;
-  height: 27px;
+.assets-empty > svg {
+  width: 36px;
+  height: 36px;
 }
-.library-asset-grid {
+.assets-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
 }
-.library-asset-card {
+.asset-card {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
-.library-asset-image {
+.asset-image {
   position: relative;
   display: block;
   width: 100%;
-  height: 210px;
-  padding: 0;
-  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  padding: 12px;
   border: 0;
-  background: repeating-conic-gradient(#f2f4f6 0 25%, #fff 0 50%) 0 / 16px 16px;
+  border-bottom: 1px solid var(--line);
+  cursor: zoom-in;
+  background: #f3f5f5;
 }
-.library-asset-image img {
+.asset-image img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-.library-asset-image :deep(> span > span) {
+.asset-image span {
   position: absolute;
-  bottom: 8px;
   right: 8px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  color: #275565;
+  bottom: 8px;
+  padding: 4px 7px;
+  border-radius: 5px;
   background: #fffffff0;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 11px;
 }
-.library-asset-image :deep(> span > span svg) {
-  width: 12px;
-  height: 12px;
-}
-.library-asset-card > div {
-  position: relative;
+.asset-info {
   display: grid;
-  gap: 5px;
-  padding: 13px 40px 13px 13px;
+  gap: 7px;
+  padding: 14px 14px 8px;
 }
-.library-asset-card strong {
+.asset-info strong {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 14px;
+  font-weight: 550;
 }
-.library-asset-card > div > span {
+.asset-info > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.asset-card footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 14px 8px;
+}
+.asset-card footer .el-button {
+  margin: 0;
+}
+.compact .assets-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.asset-upload-body {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+}
+.asset-upload-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.asset-upload-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.asset-upload-toolbar > :last-child {
+  max-width: 180px;
+}
+.asset-upload-placeholder {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  min-height: 150px;
+  margin: 0;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.asset-upload-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.asset-upload-row > img,
+.asset-upload-fallback {
+  width: 68px;
+  height: 68px;
+  padding: 4px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f3f5f5;
+}
+.asset-upload-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.asset-upload-field label,
+.asset-upload-field > span {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.asset-upload-field > .asset-upload-error {
+  color: var(--el-color-danger);
+}
+.asset-upload-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.asset-upload-footer > span {
+  margin-right: auto;
   font-size: 12px;
   color: var(--muted);
 }
-.library-asset-card .icon-button {
-  position: absolute;
-  right: 5px;
-  top: 12px;
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
-  color: var(--muted);
-}
-.library-asset-card .icon-button svg {
-  width: 14px;
-  height: 14px;
-}
-.compact .library-asset-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.compact .library-assets-intro {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 8px;
-}
-.compact .library-upload {
-  grid-template-columns: 150px minmax(0, 1fr);
-  padding: 16px;
-  gap: 16px;
-}
-@media (max-width: 1000px) {
-  .library-asset-grid {
+@media (max-width: 1100px) {
+  .assets-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .library-assets-intro {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
   }
 }
 @media (max-width: 680px) {
-  .library-upload,
-  .compact .library-upload {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .library-upload-target {
-    min-height: 110px;
-  }
-  .library-upload-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .library-upload-fields input {
-    font-size: 16px;
-  }
-  .library-upload-actions {
-    justify-content: flex-start;
-  }
-  .library-asset-grid,
-  .compact .library-asset-grid {
+  .assets-grid,
+  .compact .assets-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 12px;
   }
-  .library-asset-image {
-    height: 140px;
+  .assets-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .assets-toolbar > .el-input {
+    grid-column: 1 / -1;
+  }
+  .asset-info {
+    padding: 12px 10px 8px;
+  }
+  .asset-card footer {
+    padding-inline: 10px;
+  }
+  .asset-upload-body {
+    padding: 16px;
+  }
+  .asset-upload-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .asset-upload-row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .asset-upload-row > img,
+  .asset-upload-fallback {
+    width: 48px;
+    height: 48px;
+  }
+  .asset-upload-footer > span {
+    width: 100%;
+    text-align: left;
   }
 }
 </style>

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
 from app.auth.sessions import current_user
 from app.library import catalog, media
@@ -61,12 +61,13 @@ def unfavorite(item_id: ItemId, db: Db, user: Account):
 @router.post("/items/{item_id}/references/{index}/", dependencies=mutation)
 def add_reference(
     item_id: ItemId,
-    index: Annotated[int, Path(ge=0, le=7)],
+    index: Annotated[int, Path(ge=0, le=15)],
+    request: Request,
     db: Db,
     user: Account,
 ):
     """按需返回经过校验的图片字节，前端转换为 File 后沿用正常上传流程。"""
-    image = media.reference_image(db, item_id, index)
+    image = media.reference_image(db, item_id, index, request.app.state.settings.media_root)
     return Response(
         content=image.data,
         media_type=image.content_type,

@@ -4,14 +4,29 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Request
 
-from app.admin.routes.dependencies import Db
+from app.admin.routes.dependencies import Db, mutation
+from app.admin.schemas import JobTemplateInput
 from app.admin.services import jobs as service
+from app.admin.services.job_templates import publish_job_template
+from app.auth.sessions import require_admin
+from app.persistence.models import User
 
 router = APIRouter()
 
 JOB_STATUS = Literal["queued", "running", "succeeded", "failed", "uncertain"]
+
+
+@router.post("/jobs/{job_id}/template/", dependencies=mutation)
+def save_job_template(
+    job_id: UUID,
+    body: JobTemplateInput,
+    request: Request,
+    db: Db,
+    actor: User = Depends(require_admin),
+):
+    return publish_job_template(job_id, body, db, request.app.state.settings.media_root, actor)
 
 
 @router.get("/jobs/")

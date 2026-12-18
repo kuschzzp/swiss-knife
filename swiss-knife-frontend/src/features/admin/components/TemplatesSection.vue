@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 传统提示词模板列表及当前列表搜索；编辑和示例图上传交给独立编辑弹窗。 */
 import { computed, ref } from 'vue'
-import { IconSearch, IconBooks, IconPhoto, IconArrowRight } from '@tabler/icons-vue'
+import { IconSearch, IconBooks, IconPhoto } from '@tabler/icons-vue'
 import type { AdminTemplate } from '../types'
 const props = defineProps<{ templates: AdminTemplate[] }>()
 const emit = defineEmits<{ edit: [item: AdminTemplate | null, removing?: boolean] }>()
@@ -61,14 +61,17 @@ const shownTemplates = computed(() =>
         </div>
         <p class="admin-template-excerpt">{{ item.prompt }}</p>
         <div class="admin-template-tags">
+          <span v-if="item.source_job_id">任务转存 · {{ item.result_count }} 张结果图</span>
+          <span v-if="item.reference_count">{{ item.reference_count }} 张原始参考图</span>
           <span>{{ item.requires_reference ? '需要参考图' : '文字生成' }}</span><span
             >排序 {{ item.order }}</span
           >
         </div>
         <footer>
-          <ElButton @click="emit('edit', item)"> 编辑模板 <IconArrowRight /></ElButton>
+          <ElButton link class="list-action" @click="emit('edit', item)">编辑模板</ElButton>
           <ElButton
-            text
+            link
+            class="list-action"
             type="danger"
             :aria-label="`删除模板 ${item.name}`"
             @click="emit('edit', item, true)"

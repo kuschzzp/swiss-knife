@@ -1,5 +1,6 @@
 /* 依墨管理台：与创作台共用墨黑主操作、湖灰选中态。后台以内容密度和清楚的分隔为先。 */
 .admin-console {
+  --admin-rail-width: var(--navigation-width);
   --admin-bg: #f7f8f8;
   --admin-surface: #fff;
   --admin-ink: #111719;
@@ -11,7 +12,7 @@
   --admin-danger: #a93842;
   --admin-radius: 10px;
   display: grid;
-  grid-template-columns: var(--navigation-width) minmax(0, 1fr);
+  grid-template-columns: var(--admin-rail-width) minmax(0, 1fr);
   min-height: 100dvh;
   color: var(--admin-ink);
   background: var(--admin-bg);
@@ -55,6 +56,41 @@
   padding: 22px var(--navigation-padding-inline) 16px;
   background: #fff;
   border-right: 1px solid var(--admin-line);
+  min-height: 0;
+  overflow-y: auto;
+}
+.admin-rail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+.admin-console .admin-nav-close,
+.admin-nav-scrim {
+  display: none;
+}
+.admin-nav-collapsed {
+  --admin-rail-width: 76px;
+}
+.admin-nav-collapsed
+  :is(.admin-brand-caption, .admin-nav-label, .admin-nav-copy, .admin-rail-note) {
+  display: none;
+}
+.admin-nav-collapsed .admin-rail-heading {
+  justify-content: center;
+}
+.admin-console.admin-nav-collapsed .admin-brand {
+  padding-inline: 0;
+}
+.admin-console.admin-nav-collapsed :is(.admin-nav a, .admin-rail-return) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.admin-console .admin-nav-toggle {
+  padding: 8px;
+  min-width: 36px;
+  margin: 0;
 }
 .admin-console .admin-brand {
   display: flex;
@@ -77,6 +113,12 @@
 .admin-nav {
   display: grid;
   gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+}
+.admin-console .admin-mobile-menu-button {
+  display: none;
 }
 .admin-nav-label {
   padding: 0 12px 9px;
@@ -128,6 +170,9 @@
 .admin-console .admin-rail-return {
   border-color: var(--admin-line);
   margin-top: -13px;
+}
+.admin-console.admin-nav-collapsed .admin-rail-return {
+  margin-top: auto;
 }
 .admin-main {
   min-width: 0;

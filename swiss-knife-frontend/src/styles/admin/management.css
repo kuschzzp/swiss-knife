@@ -601,13 +601,31 @@
   min-width: 200px;
   max-width: 320px;
 }
-.admin-job-identity > img,
+.admin-job-thumbnail img,
 .admin-job-placeholder {
   width: 36px;
   height: 36px;
   flex: 0 0 36px;
   border-radius: 5px;
   object-fit: cover;
+}
+.admin-job-identity > .admin-job-thumbnail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+.admin-job-thumbnail:hover {
+  background: var(--admin-tint);
+}
+.admin-job-thumbnail:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .admin-job-placeholder {
   display: grid;

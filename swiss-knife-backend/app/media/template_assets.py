@@ -1,6 +1,6 @@
 """旧提示词模板示例图的私有存储与受控读取。
 
-示例图与七日任务目录分离，替换时由后台服务协调数据库引用和文件补偿。
+示例图与定期清理的任务目录分离，替换时由后台服务协调数据库引用和文件补偿。
 这里只接受服务端生成的文件名，不允许管理员输入任意媒体路径。"""
 
 import io
@@ -19,12 +19,56 @@ from app.auth.sessions import require_user
 from app.library.models import CatalogItem
 from app.library.templates import TEMPLATE_PREFIX
 from app.media.files import read_reference, write_private_file
+from app.media.template_files import media_type, template_media_path
 from app.persistence.database import get_db
 from app.persistence.models import PromptTemplate, User
 
 router = APIRouter(prefix="/api/templates")
 logger = logging.getLogger(__name__)
 IMAGE_NAME = re.compile(r"[0-9a-f]{32}\.webp")
+
+
+def visible_template(db: Session, template_id: int, user: User) -> PromptTemplate:
+    template = db.get(PromptTemplate, template_id)
+    if template is None or (not template.enabled and not user.is_superuser):
+        raise HTTPException(404, "模板图片不存在。")
+    mirror = db.get(CatalogItem, f"{TEMPLATE_PREFIX}{template_id}")
+    if (
+        not user.is_superuser
+        and mirror is not None
+        and (mirror.status != "published" or not mirror.available)
+    ):
+        raise HTTPException(404, "模板图片不存在。")
+    return template
+
+
+@router.get("/{template_id}/media/{filename}/")
+def template_media(
+    template_id: int,
+    filename: str,
+    request: Request,
+    user: Annotated[User, Depends(require_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    template = visible_template(db, template_id, user)
+    filenames = {
+        image["filename"]
+        for image in [
+            *(template.result_images or []),
+            *(template.reference_images or []),
+        ]
+    }
+    path = template_media_path(request.app.state.settings.media_root, filename)
+    if filename not in filenames or path is None or not path.is_file():
+        raise HTTPException(404, "模板图片不存在。")
+    return FileResponse(
+        path,
+        media_type=media_type(filename),
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def example_path(media_root: Path, filename: str) -> Path | None:

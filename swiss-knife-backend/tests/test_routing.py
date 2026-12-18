@@ -105,7 +105,7 @@ def test_version_twelve_migration_adds_blank_channel_display_name(client):
     bootstrap_database(engine, client.app.state.settings)
     with factory() as db:
         assert db.get(Channel, channel).display_name == ""
-        assert db.scalar(select(schema_revision.c.version)) == 13
+        assert db.scalar(select(schema_revision.c.version)) == SCHEMA_VERSION
 
 
 @pytest.mark.parametrize("revision", [1, 2])

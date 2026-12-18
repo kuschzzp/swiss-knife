@@ -14,7 +14,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 def sweep_timeouts(factory, settings):
-    """只回收超时任务与其临时参考图，不执行较重的七日媒体目录扫描。"""
+    """只回收超时任务，不执行较重的到期媒体目录扫描。"""
     clean_stale_jobs(
         factory,
         settings.media_root,

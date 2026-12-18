@@ -5,9 +5,8 @@ import { useErrorToast } from './shared/useErrorToast'
  * 应用壳层：创建唯一的工作室上下文，协调前台导航、账号菜单与后台入口。
  * 响应式导航、定时轮询和全局事件只在此安装，并在卸载时成对释放。
  */
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import type { ButtonInstance } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import {
   IconArrowsDiagonal,
@@ -24,51 +23,22 @@ import AccountMenu from './components/AccountMenu.vue'
 import BrandLogo from './components/BrandLogo.vue'
 import ToastMessages from './components/ToastMessages.vue'
 import { createStudio, studioKey } from './studio'
+import { useSideNavigation } from './shared/useSideNavigation'
 
 const route = useRoute()
 const router = useRouter()
 const studio = createStudio()
 provide(studioKey, studio)
 const { session, sessionError, ready, authMode, initialize, pollJobs } = studio
-const mobileNav = ref(false)
-const railCollapsed = ref(false)
-const narrowScreen = ref(false)
-let mediaQuery: MediaQueryList | undefined
-function resizeNavigation() {
-  narrowScreen.value = Boolean(mediaQuery?.matches)
-  mobileNav.value = false
-}
-function toggleNavigation() {
-  if (narrowScreen.value) mobileNav.value = !mobileNav.value
-  else railCollapsed.value = !railCollapsed.value
-}
-/** 展开动画完成后补足焦点；用户已进入导航时不打断其键盘操作。 */
-function focusMobileNavigation(event: TransitionEvent) {
-  const navigation = event.currentTarget as HTMLElement
-  if (mobileNav.value && !navigation.contains(document.activeElement))
-    navClose.value?.ref?.focus({ preventScroll: true })
-}
-/** 手机导航打开时，将Tab焦点限制在导航内，关闭后恢复导航触发按钮。 */
-function trapNavigation(event: KeyboardEvent) {
-  if (!mobileNav.value || event.key !== 'Tab') return
-  const links = [
-    ...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
-      'a[href], button:not(:disabled)',
-    ),
-  ]
-  const first = links[0],
-    last = links[links.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
-}
+const {
+  open: mobileNav,
+  collapsed: railCollapsed,
+  narrowScreen,
+  toggleNavigation,
+  focusMobileNavigation,
+  trapNavigation,
+} = useSideNavigation('studio-navigation', 860)
 const mainContent = ref<HTMLElement | null>(null)
-const navToggle = ref<ButtonInstance>()
-const navClose = ref<ButtonInstance>()
 const quota = computed(() => session.value.quota)
 const studioNavigation = [
   { label: '图片生成', route: 'workspace', icon: IconPhoto },
@@ -84,16 +54,11 @@ const toolsNavigation = [
 // 全站只创建一个轮询时钟；各页面从同一任务缓存读取状态。
 let timer: number | undefined
 onMounted(() => {
-  mediaQuery = window.matchMedia('(max-width: 860px)')
-  resizeNavigation()
-  mediaQuery.addEventListener('change', resizeNavigation)
   void initialize()
   timer = window.setInterval(() => void pollJobs(), 3000)
   document.addEventListener('visibilitychange', pollJobs)
 })
 onUnmounted(() => {
-  mediaQuery?.removeEventListener('change', resizeNavigation)
-  document.body.style.overflow = ''
   window.clearInterval(timer)
   document.removeEventListener('visibilitychange', pollJobs)
 })
@@ -123,12 +88,6 @@ watch(authMode, async (mode) => {
     name: mode,
     query: { redirect: typeof redirect === 'string' ? redirect : '/create' },
   })
-})
-watch(mobileNav, async (open) => {
-  document.body.style.overflow = open ? 'hidden' : ''
-  await nextTick()
-  if (open) navClose.value?.ref?.focus()
-  else navToggle.value?.ref?.focus()
 })
 
 useErrorToast(sessionError)

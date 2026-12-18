@@ -10,18 +10,23 @@ import LibraryCoverPlaceholder from '../../library/components/LibraryCoverPlaceh
 import { toastError, toastSuccess } from '../../../shared/toasts'
 import type { AdminLibraryItem } from '../library/types'
 import StudioDrawer from '../../../components/StudioDrawer.vue'
+import ImageViewer from '../../../components/ImageViewer.vue'
 
 const props = defineProps<{ item: AdminLibraryItem; busy: boolean }>()
 const emit = defineEmits<{ close: []; toggle: [] }>()
 const visible = ref(false)
 const imageFailed = ref(false)
 const copying = ref(false)
+const preview = ref<string | null>(null)
 let live = true
 let opener: HTMLElement | null = null
 
 watch(
   () => props.item.cover_url,
-  () => (imageFailed.value = false),
+  () => {
+    imageFailed.value = false
+    preview.value = null
+  },
 )
 
 async function copyPrompt() {
@@ -55,8 +60,9 @@ onBeforeUnmount(() => {
   <StudioDrawer
     v-model="visible"
     append-to-body
+    class="material-detail-drawer"
     direction="rtl"
-    size="620px"
+    size="min(620px, 100vw)"
     :title="'素材详情'"
     @close="handleClose"
   >
@@ -85,13 +91,20 @@ onBeforeUnmount(() => {
           <span>示例图</span>
         </div>
         <div class="material-cover">
-          <img
+          <button
             v-if="item.cover_url && !imageFailed"
-            :src="item.cover_url"
-            :alt="`${item.title} 效果预览`"
-            referrerpolicy="no-referrer"
-            @error="imageFailed = true"
-          />
+            type="button"
+            class="material-cover-preview"
+            aria-label="放大查看素材效果图"
+            @click="preview = item.cover_url"
+          >
+            <img
+              :src="item.cover_url"
+              :alt="`${item.title} 效果预览`"
+              referrerpolicy="no-referrer"
+              @error="imageFailed = true"
+            />
+          </button>
           <div v-else class="material-cover-empty" role="status">
             <LibraryCoverPlaceholder />
             <span>{{ imageFailed ? '预览图暂时无法加载' : '该素材暂无预览图' }}</span>
@@ -158,20 +171,159 @@ onBeforeUnmount(() => {
       </div>
     </template>
   </StudioDrawer>
+  <ImageViewer :url="preview" label="素材效果图" open-in-new-tab @close="preview = null" />
 </template>
 
 <style scoped>
+:global(.material-detail-drawer) {
+  color: var(--ink);
+}
+:global(.material-detail-drawer > .el-drawer__header) {
+  margin: 0;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+:global(.material-detail-drawer > .el-drawer__body) {
+  padding: 0;
+}
+:global(.material-detail-drawer > .el-drawer__footer) {
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+}
+.material-cover-preview {
+  display: block;
+  width: 100%;
+  height: 240px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--canvas);
+  cursor: zoom-in;
+}
+.material-cover-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.material-cover {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.material-cover-empty {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 180px;
+  background: var(--canvas);
+}
+.material-cover-empty > span {
+  position: relative;
+  color: var(--muted);
+  font-size: 13px;
+}
 .material-drawer-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
+.material-drawer-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
 .material-drawer-body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 20px;
+  padding: 24px;
+}
+.material-identity {
+  min-width: 0;
+}
+.material-eyebrow {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.material-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.material-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.material-tags span {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.material-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.material-section + .material-section {
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.material-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.material-section-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.material-section-heading > span,
+.material-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.material-facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.material-facts > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+}
+.material-facts dt {
+  color: var(--muted);
+}
+.material-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.material-source-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+.material-source-link svg {
+  width: 15px;
+  height: 15px;
 }
 .material-drawer-footer {
   display: flex;
@@ -179,5 +331,18 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  :global(.material-detail-drawer > .el-drawer__header),
+  :global(.material-detail-drawer > .el-drawer__footer),
+  .material-drawer-body {
+    padding: 16px;
+  }
+  .material-cover-preview {
+    height: 200px;
+  }
+  .material-name {
+    font-size: 18px;
+  }
 }
 </style>

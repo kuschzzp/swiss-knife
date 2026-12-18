@@ -42,4 +42,4 @@ def reference_metadata(item: CatalogItem) -> tuple[bool, list[dict]]:
             continue
         references.append({**image, "role": "reference"})
         seen.add(url)
-    return True, references[:8]
+    return True, references[:16]

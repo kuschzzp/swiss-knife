@@ -13,8 +13,8 @@ from uuid import UUID
 from sqlalchemy import and_, delete, or_, select
 
 from app.core.logging import log_event
+from app.core.system_config import image_retention
 from app.core.timeouts import DEFAULT_JOB_TIMEOUT_SECONDS, DEFAULT_QUEUE_TIMEOUT_SECONDS
-from app.generation.constants import RETENTION
 from app.generation.quota import prepare_settlements, settle_quota
 from app.media.files import job_directory
 from app.persistence.models import Job
@@ -50,7 +50,7 @@ def clean_stale_jobs(
     """加锁回收排队和执行超时，Web 与 Worker 可并发调用且只结算一次。
 
     排队、执行超时以及旧版 uncertain 统一失败并归还预留额度；旧终态在同一
-    行锁内转换，重复检查不会二次退款。失败参考图保留至七日到期供用户重试。
+    行锁内转换，重复检查不会二次退款。失败参考图保留至任务到期供用户重试。
     """
     running_cutoff = now - timedelta(seconds=timeout_seconds)
     queue_cutoff = now - timedelta(seconds=queue_timeout_seconds)
@@ -87,11 +87,11 @@ def clean_stale_jobs(
             else:
                 job.error = "生成超时，未收到图片，已释放额度。请点击“重新生成”再次尝试。"
             job.status = Job.Status.FAILED
-            # 旧终态不重新延长七日保留期，新结束任务则从本次回收时间开始计算。
+            # 旧终态不重新延长保留期，新结束任务则从本次回收时间开始计算。
             job.finished_at = job.finished_at if previous_status == Job.Status.UNCERTAIN else now
             job.finished_at = job.finished_at or now
             job.expires_at = job.expires_at if previous_status == Job.Status.UNCERTAIN else None
-            job.expires_at = job.expires_at or job.finished_at + RETENTION
+            job.expires_at = job.expires_at or job.finished_at + image_retention(db)
 
     for job in jobs:
         log_event(
@@ -126,7 +126,11 @@ def remove_directory(path):
 
 def clean_expired_jobs(db, media_root, now):
     """分批删除到期任务，先确认媒体删除成功再删除元数据，避免遗留无人管理的文件。"""
-    expired = list(db.scalars(select(Job.id).where(Job.expires_at <= now).limit(500)))
+    expired = list(
+        db.scalars(
+            select(Job.id).where(Job.expires_at <= now).limit(500).with_for_update(skip_locked=True)
+        )
+    )
     removed = [job_id for job_id in expired if remove_directory(job_directory(media_root, job_id))]
     if removed:
         db.execute(delete(Job).where(Job.id.in_(removed), Job.expires_at <= now))

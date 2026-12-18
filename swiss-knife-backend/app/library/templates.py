@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.library.models import CatalogFavorite, CatalogItem
+from app.media.template_files import cover_url, image_metadata
 from app.persistence.models import PromptTemplate
 
 TEMPLATE_PREFIX = "admin-template:"
@@ -19,7 +20,12 @@ def sync_template(db: Session, template: PromptTemplate) -> CatalogItem:
     if item is None:
         item = CatalogItem(id=item_id, status="published")
         db.add(item)
-    cover = f"/api/templates/{template.id}/example/" if template.example_image else ""
+    cover = cover_url(template)
+    results = image_metadata(template.id, template.result_images or [])
+    if template.example_image:
+        results.insert(
+            0, {"url": cover, "thumbnail_url": cover, "role": "result", "width": 0, "height": 0}
+        )
     variables = list(dict.fromkeys(re.findall(r"\{\{\s*([\w.-]+)\s*\}\}", template.prompt)))
     fields = {
         "title": template.name,
@@ -34,12 +40,8 @@ def sync_template(db: Session, template: PromptTemplate) -> CatalogItem:
         "source_name": "管理员模板",
         "source_id": str(template.id),
         "available": template.enabled,
-        "images": [
-            {"url": cover, "thumbnail_url": cover, "role": "result", "width": 0, "height": 0}
-        ]
-        if cover
-        else [],
-        "reference_images": [],
+        "images": results,
+        "reference_images": image_metadata(template.id, template.reference_images or []),
         "search_text": f"{template.name} {template.category} 管理员模板",
     }
     for name, value in fields.items():

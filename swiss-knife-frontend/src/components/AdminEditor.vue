@@ -62,6 +62,7 @@ const exampleUrl = computed(
     localPreview.value ||
     (removeExample.value ? null : (savedRecord.value as AdminTemplate | null)?.example_image_url),
 )
+const canRemoveExample = computed(() => !!exampleUrl.value && !exampleUrl.value.includes('/media/'))
 
 /** 临时示例图只在本次编辑会话中预览，保存成功后由后端返回持久地址。 */
 function chooseFile(event: Event) {
@@ -254,9 +255,12 @@ useErrorToast(error)
                 accept="image/png,image/jpeg,image/webp"
                 aria-label="上传模板示例图"
                 @change="chooseFile"
-              /><ElButton v-if="exampleUrl" :disabled="busy" @click="clearImage">
+              /><ElButton v-if="canRemoveExample" :disabled="busy" @click="clearImage">
                 <IconTrash /> 移除示例图
               </ElButton>
+              <p v-if="templateItem?.source_job_id" class="admin-help">
+                任务转存的生成图与参考图长期保留；更换示例图只调整封面，移除自定义示例图后恢复原始封面。
+              </p>
             </aside>
           </div>
           <ElFormItem label="显示顺序" prop="order"

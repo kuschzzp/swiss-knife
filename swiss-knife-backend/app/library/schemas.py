@@ -100,7 +100,9 @@ class CatalogWrite(StrictInput):
     @classmethod
     def valid_cover(cls, value):
         """封面使用 HTTPS 或服务端生成的模板示例入口，不接受任意本地路径。"""
-        if re.fullmatch(r"/api/templates/[1-9][0-9]*/example/", value):
+        if re.fullmatch(
+            r"/api/templates/[1-9][0-9]*/(?:example|media/[0-9a-f]{32}\.(?:png|jpg|webp))/", value
+        ):
             return value
         return validate_web_url(value)
 
@@ -162,8 +164,13 @@ class RecipeOptions(StrictInput):
         min_length=1, max_length=24, pattern=r"^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$"
     )
     count: int = Field(default=1, ge=1, le=10)
-    quality: Literal["auto", "low", "medium", "high"] = "auto"
+    quality: Literal["auto", "low", "medium", "high", "xhigh", "max"] = "auto"
     background: Literal["auto", "opaque", "transparent"] = "auto"
+    output_format: Literal["png", "webp", "jpeg"] = "png"
+    output_compression: int | None = Field(default=None, ge=0, le=100)
+    complexity: Literal["low", "medium", "high"] | None = None
+    moderation: Literal["auto", "low"] = "auto"
+    input_fidelity: Literal["high", "low"] | None = None
 
 
 class RecipeInput(StrictInput):
@@ -173,9 +180,9 @@ class RecipeInput(StrictInput):
     prompt: str = Field(min_length=1, max_length=32000)
     options: RecipeOptions
     reference_asset_id: UUID | None = None
-    reference_asset_ids: list[UUID] | None = Field(default=None, max_length=8)
-    reference_descriptions: list[str] = Field(default_factory=list, max_length=8)
-    required_reference_count: int | None = Field(default=None, ge=0, le=8)
+    reference_asset_ids: list[UUID] | None = Field(default=None, max_length=16)
+    reference_descriptions: list[str] = Field(default_factory=list, max_length=16)
+    required_reference_count: int | None = Field(default=None, ge=0, le=16)
     requires_reference: bool = False
     template_id: str | None = Field(default=None, max_length=120)
     values: dict[str, str] = Field(default_factory=dict)

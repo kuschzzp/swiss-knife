@@ -3,7 +3,7 @@ import { useErrorToast } from '../../../shared/useErrorToast'
 
 /** 配方列表与删除确认视图；不在组件内构造 API 路径或修改工作台草稿。 */
 import { toastInfo } from '../../../shared/toasts'
-import { IconBookmark, IconArrowRight, IconTrash } from '@tabler/icons-vue'
+import { IconBookmark } from '@tabler/icons-vue'
 import { useRecipes } from '../useRecipes'
 import type { LibraryRecipe } from '../types'
 import DeleteConfirmation from './DeleteConfirmation.vue'
@@ -34,11 +34,12 @@ useErrorToast(error)
           <h3>{{ item.name }}</h3>
           <ElButton
             link
-            class="studio-action icon-button"
+            type="danger"
+            class="list-action"
             :aria-label="`删除配方 ${item.name}`"
             @click="removing = item"
           >
-            <IconTrash />
+            删除
           </ElButton>
         </div>
         <p class="recipe-excerpt">{{ item.prompt }}</p>
@@ -57,8 +58,13 @@ useErrorToast(error)
         >
           参考图说明
         </ElButton>
-        <ElButton class="recipe-apply" :disabled="props.busy" @click="emit('apply', item)">
-          套用配方<IconArrowRight />
+        <ElButton
+          link
+          class="list-action recipe-apply"
+          :disabled="props.busy"
+          @click="emit('apply', item)"
+        >
+          套用配方
         </ElButton>
       </article>
     </div>
@@ -127,15 +133,6 @@ useErrorToast(error)
   overflow-wrap: anywhere;
   flex: 1;
 }
-.recipe-heading > .icon-button {
-  width: 30px;
-  min-height: 30px;
-  color: var(--muted);
-}
-.recipe-heading > .icon-button svg {
-  width: 14px;
-  height: 14px;
-}
 .recipe-excerpt {
   font-size: 14px;
   line-height: 1.8;
@@ -159,7 +156,7 @@ useErrorToast(error)
 }
 .recipe-grid article > .recipe-apply {
   margin-top: auto;
-  justify-content: space-between;
+  align-self: flex-start;
 }
 .recipe-warning {
   font-size: 13px;

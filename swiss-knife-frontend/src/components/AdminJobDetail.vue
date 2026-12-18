@@ -11,6 +11,8 @@ import { statusLabels } from '../api'
 import { usageSummary } from '../domain/usage'
 import MarkdownContent from './MarkdownContent.vue'
 import JobFailureReason from './JobFailureReason.vue'
+import ImageViewer from './ImageViewer.vue'
+import SaveJobTemplateDialog from '../features/admin/components/SaveJobTemplateDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -19,6 +21,9 @@ const record = ref<AdminJob | null>(null)
 const loading = ref(true)
 const error = ref('')
 const copied = ref(false)
+const preview = ref<string | null>(null)
+const templateOpen = ref(false)
+const savedTemplate = ref(false)
 let live = true
 let opener: HTMLElement | null = null
 /** 任务详情只读；live 标记避免关闭弹窗后迟到响应更新已销毁页面。 */
@@ -52,6 +57,10 @@ onMounted(() => {
 function handleClose() {
   visible.value = false
   emit('close')
+}
+function handleTemplateSaved() {
+  templateOpen.value = false
+  savedTemplate.value = true
 }
 onUnmounted(() => {
   live = false
@@ -90,13 +99,13 @@ useErrorToast(error)
         </div>
         <div v-if="record.images.length" class="admin-task-images">
           <figure v-for="(image, index) in record.images" :key="image.id">
-            <a
-              :href="image.url"
-              target="_blank"
-              rel="noopener"
-              :aria-label="`打开结果图 ${index + 1}`"
+            <ElButton
+              link
+              class="studio-action admin-result-preview"
+              :aria-label="`放大查看结果图 ${index + 1}`"
+              @click="preview = image.url"
               ><img :src="image.url" :alt="`生成结果 ${index + 1}`"
-            /></a>
+            /></ElButton>
             <figcaption>
               结果 {{ index + 1
               }}<a class="admin-inline-link" :href="image.download_url" download
@@ -156,7 +165,9 @@ useErrorToast(error)
           </div>
           <div>
             <dt>参考图</dt>
-            <dd>{{ record.has_reference ? '已使用' : '未使用' }}</dd>
+            <dd>
+              {{ record.has_reference ? `已使用 ${record.reference_count ?? 1} 张` : '未使用' }}
+            </dd>
           </div>
           <div v-if="usageSummary(record.usage)">
             <dt>上游用量</dt>
@@ -206,19 +217,46 @@ useErrorToast(error)
         <section class="admin-task-prompt">
           <header>
             <h3>完整提示词</h3>
+            <span class="admin-task-prompt-length"
+              >{{ record.prompt.length.toLocaleString() }} 字符</span
+            >
           </header>
-          <p v-if="copied" class="admin-copy-status" role="status">提示词已复制到剪贴板。</p>
-          <MarkdownContent :content="record.prompt" />
+          <div class="admin-task-prompt-content">
+            <p v-if="copied" class="admin-copy-status" role="status">提示词已复制到剪贴板。</p>
+            <MarkdownContent :content="record.prompt" />
+          </div>
         </section>
       </template>
       <ElButton v-else-if="error" @click="load">重试</ElButton>
     </div>
     <template #footer>
+      <ElButton
+        v-if="record?.status === 'succeeded' && record.images.length"
+        :disabled="savedTemplate"
+        @click="templateOpen = true"
+      >
+        {{ savedTemplate ? '已保存公共模板' : '保存为公共模板' }}
+      </ElButton>
       <ElButton type="primary" :disabled="!record || loading" @click="copy">
         <IconCopy /> {{ copied ? '已复制' : '复制提示词' }}
       </ElButton>
     </template>
   </StudioDialog>
+  <SaveJobTemplateDialog
+    v-if="templateOpen && record"
+    :job="record"
+    @close="templateOpen = false"
+    @saved="handleTemplateSaved"
+  />
+  <ImageViewer
+    :url="preview"
+    :urls="record?.images.map((image) => image.url)"
+    :download="record?.images.find((image) => image.url === preview)?.download_url"
+    label="生成结果"
+    open-in-new-tab
+    @switch="preview = $event"
+    @close="preview = null"
+  />
 </template>
 
 <style>
@@ -241,6 +279,14 @@ useErrorToast(error)
 .admin-job-detail .admin-task-images img {
   height: 220px;
 }
+.admin-job-detail .admin-result-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+}
 .admin-job-detail .admin-task-properties {
   gap: 16px;
   margin: 0;
@@ -257,9 +303,71 @@ useErrorToast(error)
   padding: 16px;
 }
 .admin-job-detail .admin-task-prompt {
-  padding-top: 18px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
 }
 .admin-job-detail .admin-task-prompt > header {
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+  background: var(--canvas);
+}
+.admin-job-detail .admin-task-prompt h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.admin-job-detail .admin-task-prompt h3::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.admin-task-prompt-length {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-task-prompt-content {
+  padding: 26px clamp(18px, 4vw, 40px) 30px;
+}
+.admin-task-prompt-content > .markdown-content,
+.admin-task-prompt-content > .admin-copy-status {
+  max-width: 84ch;
+  margin-inline: auto;
+}
+.admin-task-prompt-content > .markdown-content {
+  color: var(--primary-hover);
+  font-size: 14px;
+  line-height: 1.95;
+  word-break: normal;
+}
+.admin-task-prompt-content .markdown-content p + p {
+  margin-top: 1.25em;
+}
+.admin-task-prompt-content .admin-copy-status {
+  margin-block: 0 16px;
+  color: var(--success);
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .admin-job-detail .admin-task-prompt > header {
+    padding: 14px 16px;
+  }
+  .admin-task-prompt-content {
+    padding: 18px 16px 22px;
+  }
+  .admin-task-prompt-content > .markdown-content {
+    font-size: 13px;
+    line-height: 1.9;
+  }
 }
 </style>

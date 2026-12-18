@@ -282,7 +282,7 @@ def test_reference_job_reserves_quota_and_serves_private_images_until_expiration
     image = client.get(download)
     assert image.content == png and image.headers["content-disposition"].startswith("attachment;")
     directory = settings.media_root / "jobs" / job_id
-    assert not (directory / "reference.png").exists()
+    assert (directory / "reference.png").read_bytes() == png
 
     register("other-creator")
     assert client.get(download).status_code == 404

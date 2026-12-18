@@ -347,4 +347,4 @@ def test_revision_ten_upgrade_preserves_accounts_and_usage(client):
         assert not user.must_change_password and user.last_login_at is None
         assert db.get(StudioPolicy, 1).version == 1
         assert db.scalar(select(DailyUsage.used).where(DailyUsage.scope == "site")) == 3
-    assert SCHEMA_VERSION == 13
+    assert SCHEMA_VERSION == 14

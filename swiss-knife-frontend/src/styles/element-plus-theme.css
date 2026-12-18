@@ -197,6 +197,15 @@
 .el-button > span {
   gap: 7px;
 }
+/* 列表业务操作复用 link 外观，保留足够的点击高度与键盘焦点。 */
+.el-button.list-action.is-link {
+  min-height: 32px;
+  padding: 0;
+}
+.el-button.list-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
 /* 内容型按钮沿用卡片、图片和图标的布局，框架只负责按钮状态与语义。 */
 .el-button.studio-action {
   height: auto;

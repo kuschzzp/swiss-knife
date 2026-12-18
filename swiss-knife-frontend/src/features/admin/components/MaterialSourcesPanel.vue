@@ -7,7 +7,7 @@ import { useErrorToast } from '../../../shared/useErrorToast'
 import { ref, useId } from 'vue'
 import { fieldRule, textError, urlError } from '../../../shared/form'
 import type { StudioFormHandle } from '../../../shared/form'
-import { IconPlus, IconRefresh, IconPencil, IconTrash, IconExternalLink } from '@tabler/icons-vue'
+import { IconPlus, IconRefresh, IconExternalLink } from '@tabler/icons-vue'
 import { useMaterialSources } from '../library/useMaterialSources'
 import LibraryDialog from '../../library/components/LibraryDialog.vue'
 import DeleteConfirmation from '../../library/components/DeleteConfirmation.vue'
@@ -102,37 +102,38 @@ useErrorToast(error)
       </dl>
       <footer class="material-row-actions">
         <ElButton
-          size="small"
+          link
+          class="list-action"
           :disabled="busy || item.syncing || syncing.has(item.id) || !item.enabled"
           @click="sync(item)"
         >
-          <IconRefresh :class="{ 'admin-spin': item.syncing || syncing.has(item.id) }" />{{
-            item.syncing || syncing.has(item.id) ? '同步中…' : '立即同步'
-          }}
+          {{ item.syncing || syncing.has(item.id) ? '同步中…' : '立即同步' }}
         </ElButton>
         <ElButton
-          size="small"
+          link
+          class="list-action"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="edit(item)"
         >
-          <IconPencil />编辑
+          编辑
         </ElButton>
         <ElButton
-          size="small"
+          link
+          class="list-action"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="toggle(item)"
         >
           {{ item.enabled ? '关闭来源' : '启用来源' }}
         </ElButton>
         <ElButton
-          size="small"
+          link
+          class="list-action"
           type="danger"
-          text
           v-if="!item.built_in"
           :disabled="busy || item.syncing || syncing.has(item.id)"
           @click="confirmRemove(item)"
         >
-          <IconTrash />删除
+          删除
         </ElButton>
       </footer>
     </article>
@@ -285,10 +286,7 @@ useErrorToast(error)
 }
 .material-source-card footer {
   justify-content: flex-end;
-  gap: 5px;
-}
-.material-danger {
-  color: var(--admin-danger);
+  gap: 14px;
 }
 .material-source-form {
   display: grid;
@@ -310,11 +308,6 @@ useErrorToast(error)
   color: var(--admin-ink, #111719);
   background: #fff;
   font: inherit;
-}
-.material-source-card footer .admin-button {
-  min-height: 32px;
-  padding: 5px 8px;
-  font-size: 12px;
 }
 .material-source-heading {
   flex-wrap: wrap;

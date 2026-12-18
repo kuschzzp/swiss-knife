@@ -2,7 +2,6 @@
 /** 渠道编辑沿用自由切换的连接 / 模型工作区，所有模型修改先保留为会话草稿。 */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
-  IconAdjustments,
   IconArrowRight,
   IconDownload,
   IconHelpCircle,
@@ -10,7 +9,6 @@ import {
   IconPlus,
   IconSearch,
   IconServer2,
-  IconTrash,
 } from '@tabler/icons-vue'
 import { useErrorToast } from '../../../shared/useErrorToast'
 import type { StudioFormHandle } from '../../../shared/form'
@@ -311,7 +309,7 @@ useErrorToast(error)
               <div class="channel-config-model-actions">
                 <ElButton
                   link
-                  class="channel-model-default"
+                  class="list-action"
                   :aria-pressed="row.is_default"
                   :aria-label="`${row.is_default ? '取消默认模型' : '设为默认模型'} ${row.upstream_model}`"
                   :disabled="saving || (row.missing && !row.is_default)"
@@ -326,23 +324,25 @@ useErrorToast(error)
                   >启用<span class="sr-only"> {{ row.name }}</span></StudioToggle
                 >
                 <ElButton
-                  class="channel-model-configure"
+                  link
+                  class="list-action"
                   :aria-label="`配置模型 ${row.upstream_model}`"
                   :disabled="saving"
                   @click="advancedModel = row"
                 >
-                  <IconAdjustments aria-hidden="true" />配置
+                  配置
                 </ElButton>
                 <ElButton
                   v-if="row.configured || row.manual || row.enabled"
-                  text
-                  class="channel-model-delete"
+                  link
+                  type="danger"
+                  class="list-action"
                   :aria-label="`${row.configured ? '删除模型配置' : '移除模型草稿'} ${row.upstream_model}`"
                   :title="row.configured ? '删除模型配置' : '移除模型草稿'"
                   :disabled="saving"
                   @click="confirmDelete(row)"
                 >
-                  <IconTrash aria-hidden="true" />
+                  {{ row.configured ? '删除' : '移除' }}
                 </ElButton>
                 <span v-else class="channel-model-delete-placeholder" aria-hidden="true" />
               </div>

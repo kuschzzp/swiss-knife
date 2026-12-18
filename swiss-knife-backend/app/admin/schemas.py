@@ -25,6 +25,19 @@ class SettingsInput(BaseModel):
         return value
 
 
+class SystemConfigInput(SettingsInput):
+    image_retention_days: int = Field(ge=1, le=365, strict=True)
+    login_captcha_enabled: bool | None = Field(default=None, strict=True)
+    register_captcha_enabled: bool | None = Field(default=None, strict=True)
+    expected_version: int = Field(ge=1, strict=True)
+
+
+class JobTemplateInput(SettingsInput):
+    name: str = Field(min_length=1, max_length=100)
+    category: str = Field(default="精选创作", min_length=1, max_length=40)
+    prompt: str = Field(min_length=1, max_length=32000)
+
+
 class ChannelConnection(SettingsInput):
     """渠道连接草稿；写入与目录预览共享地址、协议及密钥校验。"""
 

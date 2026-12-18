@@ -20,7 +20,7 @@ from app.auth.challenges import clean_expired_challenges
 from app.core.logging import log_context, log_event
 from app.core.security import decrypt_key, safety_identifier
 from app.core.settings import Settings
-from app.generation.constants import RETENTION
+from app.core.system_config import image_retention
 from app.generation.quota import settle_quota
 from app.generation.retention import (
     FAILED_MESSAGE,
@@ -115,7 +115,7 @@ def mark_finished(
         current.usage = usage or {}
         current.actual = actual or {}
         current.finished_at = now
-        current.expires_at = now + RETENTION
+        current.expires_at = now + image_retention(db)
     log_event(
         LOGGER,
         logging.INFO if status == Job.Status.SUCCEEDED else logging.WARNING,
@@ -236,7 +236,6 @@ def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -
     with factory() as db:
         job.user.is_active = bool(db.scalar(select(User.is_active).where(User.id == job.user_id)))
     assets = []
-    succeeded = False
 
     def expired():
         """网络之外的解码、写盘也计入总等待时间，不能接受超时后才拿到的图片。"""
@@ -325,7 +324,6 @@ def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -
                 usage=getattr(results, "usage", None),
                 actual=getattr(results, "actual", None),
             ):
-                succeeded = True
                 assets.clear()
         else:
             mark_finished(
@@ -338,10 +336,7 @@ def _process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -
     finally:
         for asset in assets:
             remove_file(asset_path(settings.media_root, asset))
-        # 失败时保留原参考图供一键重试；七日清理仍会统一删除整个任务目录。
-        if succeeded:
-            for path in reference_paths(settings.media_root, job):
-                remove_file(path)
+        # 成功参考图供管理员转存公共模板，失败参考图供重试，均随任务到期清理。
 
 
 def process_job(factory: sessionmaker[Session], settings: Settings, job: Job) -> None:

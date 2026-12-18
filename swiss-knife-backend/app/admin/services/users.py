@@ -10,7 +10,7 @@ from app.admin.schemas import UserQuotaInput, UserStatusInput, UserVersionInput
 from app.admin.serializers import serialize_job
 from app.admin.services.events import list_events, record_event
 from app.auth.passwords import hash_password
-from app.generation.constants import RETENTION
+from app.core.system_config import image_retention
 from app.generation.quota import lock_policy, prepare_settlements, quota_today, settle_quota
 from app.persistence.database import utc_now
 from app.persistence.models import (
@@ -226,7 +226,7 @@ def update_status(user_id: int, body: UserStatusInput, actor: User, db: Session)
             job.status = Job.Status.FAILED
             job.error = "账号已封禁，任务未执行，已释放预留额度。"
             job.finished_at = utc_now()
-            job.expires_at = job.finished_at + RETENTION
+            job.expires_at = job.finished_at + image_retention(db)
             canceled += 1
     record_event(
         db,

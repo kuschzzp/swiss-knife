@@ -184,25 +184,10 @@
   color: var(--admin-muted);
   font-size: 11px;
 }
-.channel-model-default.el-button {
-  min-height: 34px;
-  padding: 6px;
-  color: var(--admin-accent);
-  font-size: 12px;
-}
-.channel-model-delete.el-button,
 .channel-model-delete-placeholder {
-  width: 34px;
-  min-height: 34px;
+  width: 28px;
+  min-height: 32px;
   flex: none;
-}
-.channel-model-delete.el-button {
-  padding: 0;
-  color: var(--admin-danger);
-}
-.channel-model-delete svg {
-  width: 16px;
-  height: 16px;
 }
 .channel-models-heading {
   align-items: flex-start;
@@ -266,7 +251,7 @@
 }
 .channel-config-model-actions {
   justify-content: flex-end;
-  gap: 6px;
+  gap: 14px;
 }
 .channel-config-model-actions .studio-toggle {
   min-height: 36px;
@@ -275,15 +260,6 @@
 }
 .channel-config-model-actions .studio-toggle-track {
   transform: scale(0.9);
-}
-.channel-model-configure {
-  min-height: 34px !important;
-  padding: 6px 10px !important;
-  font-size: 12px !important;
-}
-.channel-model-configure svg {
-  width: 15px;
-  height: 15px;
 }
 .channel-config-workspace :is(button, summary):focus-visible {
   outline: 2px solid var(--accent);

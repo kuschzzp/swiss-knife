@@ -1,7 +1,7 @@
 """前台 HTTP 入口：模型目录、旧模板、生成任务与私有结果图片。
 
 这里负责请求解析、权限依赖和响应表示；选路、幂等与额度事务交给 generation
-应用模块。列表与详情统一使用七日可见范围，图片请求还会再次检查归属。"""
+应用模块。列表与详情统一使用未到期的可见范围，图片请求还会再次检查归属。"""
 
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -205,7 +205,7 @@ def list_jobs(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    """查询当前用户七日内记录，支持状态/关键词/北京时间日期筛选与稳定分页。"""
+    """查询当前用户未到期记录，支持状态/关键词/北京时间日期筛选与稳定分页。"""
     if created_from and created_to and created_from > created_to:
         raise HTTPException(422, "开始日期不能晚于结束日期。")
     query = visible_jobs(user)

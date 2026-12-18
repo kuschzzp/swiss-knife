@@ -16,10 +16,7 @@ useErrorToast(error)
 <template>
   <section class="library-page page-section" aria-labelledby="library-title">
     <header class="library-page-heading">
-      <div>
-        <h1 id="library-title">灵感素材</h1>
-        <p>发现创作方向，也把常用的图片与配方留在手边。</p>
-      </div>
+      <h1 id="library-title">灵感素材</h1>
     </header>
     <nav class="library-view-tabs studio-segmented" aria-label="灵感素材功能">
       <RouterLink
@@ -76,7 +73,7 @@ useErrorToast(error)
 <style scoped>
 .library-page {
   display: grid;
-  gap: 28px;
+  gap: 22px;
   min-width: 0;
   padding-top: 32px;
 }
@@ -92,15 +89,6 @@ useErrorToast(error)
   font-weight: 650;
   letter-spacing: -0.045em;
   line-height: 1.3;
-}
-.library-page-heading p {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-}
-.library-page-heading > a {
-  flex: none;
 }
 .library-view-tabs {
   width: fit-content;
@@ -127,10 +115,6 @@ useErrorToast(error)
   .library-page-heading {
     align-items: flex-start;
     gap: 14px;
-  }
-  .library-page-heading > a {
-    padding-inline: 10px;
-    font-size: 12px;
   }
 }
 </style>

@@ -252,13 +252,8 @@ button.history-thumb {
   white-space: nowrap;
 }
 .history-row-actions {
-  gap: 4px;
+  gap: 14px;
   white-space: nowrap;
-}
-.history-row-actions .history-detail-button {
-  min-height: 34px;
-  padding-inline: 9px;
-  font-size: 12px;
 }
 .history-status-button {
   display: inline-flex;
@@ -275,32 +270,8 @@ button.history-thumb {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
-.history-quick-action {
-  display: inline-grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.history-quick-action:hover:not(:disabled) {
-  background: var(--accent-tint);
-  color: var(--accent);
-}
 .history-danger-action:hover:not(:disabled) {
   color: var(--danger);
-}
-.history-quick-action:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.history-quick-action svg {
-  width: 16px;
-  height: 16px;
 }
 .history-pagination {
   padding-top: 12px;
@@ -347,18 +318,12 @@ button.history-thumb {
   .history-table td {
     padding: 8px 6px;
   }
-  .history-row-actions .history-quick-action {
-    display: none;
-  }
   .history-task {
     gap: 6px;
   }
   .history-thumb {
     width: 36px;
     height: 36px;
-  }
-  .history-row-actions .history-detail-button {
-    min-height: 40px;
   }
 }
 .history-page {

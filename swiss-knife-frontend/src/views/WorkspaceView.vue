@@ -374,7 +374,10 @@ useErrorToast(() => {
           重新读取模型
         </ElButton>
       </StudioForm>
-      <p class="composer-hint">支持拖入参考图 · 图片与记录保留 7 天，请及时下载</p>
+      <p class="composer-hint">
+        支持拖入参考图 · 图片与记录保留
+        {{ session.settings?.image_retention_days ?? 7 }} 天，请及时下载
+      </p>
     </div>
     <section
       v-if="selectedId || job || detailLoading"
@@ -621,10 +624,12 @@ useErrorToast(() => {
     />
     <ImageViewer
       :url="preview?.url || null"
+      :urls="job?.images.map((image) => image.url)"
       :download="preview?.download_url"
       label="生成图片"
       :editable="!!preview"
       :edit-busy="busy"
+      @switch="preview = job?.images.find((image) => image.url === $event) || null"
       @edit="preview && editImage(preview)"
       @close="preview = null"
     />

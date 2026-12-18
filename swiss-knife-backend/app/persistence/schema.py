@@ -22,12 +22,13 @@ from app.persistence.models import (
     RedemptionBatch,
     RedemptionCode,
     StudioPolicy,
+    SystemConfig,
     User,
     UserQuotaOverride,
 )
 from app.persistence.rebuild import discard_previous_catalog, discard_retired_content
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 15
 SCHEMA_LOCK = 828_623_134_625
 schema_revision = Table(
     "studio_schema_revision",
@@ -79,7 +80,7 @@ def bootstrap_database(engine, settings: Settings) -> None:
         )
         if revision is None:
             Base.metadata.create_all(connection)
-        elif revision not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SCHEMA_VERSION):
+        elif revision not in (*range(1, SCHEMA_VERSION), SCHEMA_VERSION):
             raise RuntimeError(
                 f"Unsupported studio schema revision {revision}; expected {SCHEMA_VERSION}."
             )
@@ -253,6 +254,35 @@ def bootstrap_database(engine, settings: Settings) -> None:
                 connection.exec_driver_sql(
                     "ALTER TABLE channels ADD COLUMN display_name VARCHAR(100) NOT NULL DEFAULT ''"
                 )
+        # 版本14增加独立系统配置及任务模板的长期媒体引用，不变更已有到期时间。
+        SystemConfig.__table__.create(connection, checkfirst=True)
+        if revision is not None and revision < 14:
+            columns = {
+                column["name"] for column in inspect(connection).get_columns("prompt_templates")
+            }
+            for name, definition in {
+                "source_job_id": "VARCHAR(36)",
+                "result_images": "JSON NOT NULL DEFAULT '[]'",
+                "reference_images": "JSON NOT NULL DEFAULT '[]'",
+            }.items():
+                if name not in columns:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE prompt_templates ADD COLUMN {name} {definition}"
+                    )
+            connection.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS prompt_templates_source_job_idx "
+                "ON prompt_templates (source_job_id)"
+            )
+        # 版本15增加认证验证码独立开关，旧站点默认保持开启。
+        if revision is not None and revision < 15:
+            columns = {
+                column["name"] for column in inspect(connection).get_columns("system_config")
+            }
+            for name in ("login_captcha_enabled", "register_captcha_enabled"):
+                if name not in columns:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE system_config ADD COLUMN {name} BOOLEAN NOT NULL DEFAULT TRUE"
+                    )
         if revision is not None and revision != SCHEMA_VERSION:
             connection.execute(
                 update(schema_revision)
@@ -261,6 +291,8 @@ def bootstrap_database(engine, settings: Settings) -> None:
             )
 
         with Session(bind=connection) as db:
+            if db.get(SystemConfig, 1) is None:
+                db.add(SystemConfig(id=1))
             if revision is None:
                 db.add(StudioPolicy(id=1))
             if revision is not None and revision < 7:

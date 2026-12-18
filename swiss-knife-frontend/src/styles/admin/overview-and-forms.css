@@ -250,20 +250,6 @@
   align-items: center;
   gap: 8px;
 }
-.admin-row-actions button {
-  min-height: 34px;
-  padding: 5px 9px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--admin-accent);
-  background: var(--admin-tint);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.admin-row-actions .admin-row-danger {
-  color: var(--admin-danger);
-  background: transparent;
-}
 .admin-policy {
   max-width: 900px;
 }

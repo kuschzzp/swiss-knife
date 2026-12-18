@@ -12,6 +12,11 @@ export interface Account {
 
 /** 会话与每日额度；未登录时user/quota为空，管理员的limit/remaining为空表示不限额。 */
 export interface Session {
+  settings?: {
+    image_retention_days: number
+    login_captcha_enabled?: boolean
+    register_captcha_enabled?: boolean
+  }
   user: Account | null
   quota: {
     limit: number | null
@@ -158,10 +163,10 @@ export interface JobPage {
   page_size: number
 }
 
-/** 登录与注册都必须提交对应用途、当前浏览器取得的一次性图形验证码。 */
+/** 验证码开启时提交当前浏览器取得的一次性挑战，服务端按最新配置校验。 */
 export interface CaptchaVerification {
-  captcha_id: string
-  captcha_answer: string
+  captcha_id?: string
+  captcha_answer?: string
 }
 export interface RegistrationVerification extends CaptchaVerification {
   password_confirmation: string

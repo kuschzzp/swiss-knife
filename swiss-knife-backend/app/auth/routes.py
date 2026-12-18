@@ -27,6 +27,7 @@ from app.auth.sessions import (
     start_session,
     valid_csrf,
 )
+from app.core.system_config import captcha_enabled
 from app.persistence.database import get_db
 from app.persistence.models import User
 
@@ -129,7 +130,10 @@ def register(
         credentials.password.encode(), credentials.password_confirmation.encode()
     ):
         raise HTTPException(400, "两次输入的密码不一致。")
-    consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer)
+    if captcha_enabled(db, registration=True):
+        if not credentials.captcha_id or not credentials.captcha_answer:
+            raise HTTPException(422, "请填写图形验证码。")
+        consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer)
     try:
         username = normalize_username(credentials.username)
         username_key = username.casefold()
@@ -164,7 +168,10 @@ def login(
 ):
     """普通用户登录入口；权限角色由已验证的数据库账号决定。"""
     allow_auth_attempt(request, db, "login", 30)
-    consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer, "login")
+    if captcha_enabled(db):
+        if not credentials.captcha_id or not credentials.captcha_answer:
+            raise HTTPException(422, "请填写图形验证码。")
+        consume_challenge(request, db, credentials.captcha_id, credentials.captcha_answer, "login")
     user = authenticate_user(credentials, request, db)
     start_session(request, response, db, user)
     return session_payload(db, user)
@@ -180,9 +187,12 @@ def login_admin(
     """后台登录入口；确认超级管理员身份后再建立会话，拒绝普通账号。"""
     # 共用登录尝试窗口，避免前后台切换使密码猜测额度翻倍。
     allow_auth_attempt(request, db, "login", 30)
-    consume_challenge(
-        request, db, credentials.captcha_id, credentials.captcha_answer, "admin/login"
-    )
+    if captcha_enabled(db):
+        if not credentials.captcha_id or not credentials.captcha_answer:
+            raise HTTPException(422, "请填写图形验证码。")
+        consume_challenge(
+            request, db, credentials.captcha_id, credentials.captcha_answer, "admin/login"
+        )
     user = authenticate_user(credentials, request, db)
     if not user.is_superuser:
         raise HTTPException(403, "请使用管理员账号登录。")

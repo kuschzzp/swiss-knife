@@ -88,35 +88,6 @@
   text-overflow: clip;
   white-space: nowrap;
 }
-.admin-task-table .el-button.admin-task-detail-button {
-  --el-button-text-color: var(--admin-accent);
-  --el-button-hover-link-text-color: var(--admin-accent);
-  --el-button-active-color: var(--admin-accent);
-  min-width: 44px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 20px;
-}
-.admin-task-table .admin-task-detail-button:hover > span {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-}
-.admin-task-table .admin-task-detail-button:focus-visible {
-  outline: none;
-}
-.admin-task-table .admin-task-detail-button:focus-visible > span {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
 .admin-pagination {
   justify-content: flex-end;
 }

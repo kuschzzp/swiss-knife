@@ -36,6 +36,7 @@ export function useAdminConsole() {
     { id: 'policy', name: '配额管理', icon: IconSettings },
     { id: 'redemptions', name: '兑换码管理', icon: IconTicket },
     { id: 'jobs', name: '任务记录', icon: IconHistory },
+    { id: 'system', name: '系统管理', icon: IconSettings },
   ] as const
   type Section = (typeof sections)[number]['id']
   const route = useRoute()
@@ -128,7 +129,7 @@ export function useAdminConsole() {
       } else if (tab === 'templates') {
         const list = await adminApi<AdminTemplate[]>('templates/')
         if (version === loadVersion) templates.value = list
-      } else if (tab === 'policy' || tab === 'users' || tab === 'redemptions') {
+      } else if (tab === 'policy' || tab === 'users' || tab === 'redemptions' || tab === 'system') {
         // 账号与配额分别由其页面模块加载，避免查询和保存状态相互耦合。
         return
       } else {

@@ -1,8 +1,16 @@
 /** 私人素材用例：文件选择、预览回收、上传、分类及删除确认状态。 */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useObjectUrl } from '../../shared/useObjectUrl'
-import { libraryService } from './service'
+import { libraryService } from './service.ts'
 import type { AssetKind, AssetPage, LibraryAsset } from './types'
+
+export interface AssetUpload {
+  id: string
+  file: File
+  preview: string
+  name: string
+  status: 'pending' | 'uploading' | 'done' | 'error' | 'invalid'
+  error: string
+}
 
 /** 面板以用户名作为 key；卸载后不允许旧账号请求继续写入显示状态。 */
 export function useAssets(onError: (cause: unknown) => void) {
@@ -11,22 +19,33 @@ export function useAssets(onError: (cause: unknown) => void) {
     uploading = ref(false),
     error = ref(''),
     success = ref('')
-  const file = ref<File | null>(null)
-  const preview = useObjectUrl(file)
-  const name = ref(''),
-    kind = ref<AssetKind>('other'),
-    filter = ref('')
+  const queue = ref<AssetUpload[]>([])
+  const kind = ref<AssetKind>('other'),
+    filter = ref(''),
+    query = ref('')
   const selectedDelete = ref<LibraryAsset | null>(null),
     deleting = ref(false),
     deleteError = ref('')
   let live = true
   let version = 0
   const shown = computed(
-    () => data.value?.items.filter((asset) => !filter.value || asset.kind === filter.value) || [],
+    () =>
+      data.value?.items.filter(
+        (asset) =>
+          (!filter.value || asset.kind === filter.value) &&
+          asset.name.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase()),
+      ) || [],
   )
   const uploadAvailable = computed(
-    () => !data.value || data.value.usage.count < data.value.usage.max_count,
+    () =>
+      !!data.value &&
+      data.value.usage.count < data.value.usage.max_count &&
+      data.value.usage.bytes < data.value.usage.max_bytes,
   )
+  const pending = computed(() =>
+    queue.value.filter((item) => item.status === 'pending' || item.status === 'error'),
+  )
+  const completed = computed(() => queue.value.filter((item) => item.status === 'done').length)
 
   function fail(cause: unknown) {
     error.value = cause instanceof Error ? cause.message : '操作未完成，请重试。'
@@ -35,6 +54,7 @@ export function useAssets(onError: (cause: unknown) => void) {
 
   /** 刷新和上传完成后的重载可能交错，仅最新请求可以更新列表。 */
   async function load() {
+    if (uploading.value) return
     const request = ++version
     loading.value = true
     error.value = ''
@@ -48,56 +68,101 @@ export function useAssets(onError: (cause: unknown) => void) {
     }
   }
 
-  function clearFile() {
-    file.value = null
+  function removeQueued(id: string) {
+    if (uploading.value) return
+    const item = queue.value.find((item) => item.id === id)
+    if (item?.preview) URL.revokeObjectURL(item.preview)
+    queue.value = queue.value.filter((item) => item.id !== id)
   }
-
-  /** 前端先做快速格式检查；像素数、动图与实际内容仍由后端验证。 */
+  function clearQueue() {
+    for (const item of queue.value) if (item.preview) URL.revokeObjectURL(item.preview)
+    queue.value = []
+  }
+  /** 非法文件留在队列中解释原因；后端仍校验真实图片及持久化后的容量。 */
   function chooseFile(event: Event) {
     const input = event.target as HTMLInputElement
-    const next = input.files?.[0]
+    const files = Array.from(input.files || [])
     input.value = ''
-    if (!next) return
-    if (
-      !['image/png', 'image/jpeg', 'image/webp'].includes(next.type) ||
-      next.size < 1 ||
-      next.size > 10 * 1024 * 1024
-    ) {
-      error.value = '请选择 10 MB 以内的 PNG、JPEG 或 WebP 图片。'
-      return
+    if (uploading.value) return
+    const limit = Math.max(0, (data.value?.usage.max_count ?? 100) - queue.value.length)
+    if (files.length > limit) error.value = `本次最多可添加 ${limit} 张图片，请分批选择。`
+    for (const next of files.slice(0, limit)) {
+      if (
+        queue.value.some(
+          (item) =>
+            item.file.name === next.name &&
+            item.file.size === next.size &&
+            item.file.lastModified === next.lastModified,
+        )
+      )
+        continue
+      const valid =
+        ['image/png', 'image/jpeg', 'image/webp'].includes(next.type) &&
+        next.size > 0 &&
+        next.size <= 10 * 1024 * 1024
+      queue.value.push({
+        id: crypto.randomUUID(),
+        file: next,
+        name: next.name.replace(/\.[^.]+$/, '').slice(0, 100),
+        preview: valid ? URL.createObjectURL(next) : '',
+        status: valid ? 'pending' : 'invalid',
+        error: valid ? '' : '请选择 10 MB 以内的 PNG、JPEG 或 WebP 图片。',
+      })
     }
-    file.value = next
-    if (!name.value.trim()) name.value = next.name.replace(/\.[^.]+$/, '').slice(0, 100)
-    error.value = ''
     success.value = ''
   }
 
   async function upload() {
-    if (uploading.value) return
+    if (uploading.value || loading.value || deleting.value || !pending.value.length) return
     error.value = ''
     success.value = ''
-    if (!file.value || !name.value.trim()) {
-      error.value = '请先选择图片并填写素材名称。'
-      return
-    }
     uploading.value = true
     try {
-      await libraryService.uploadAsset(file.value, name.value, kind.value)
+      for (const item of [...pending.value]) {
+        if (!live) break
+        item.error = ''
+        if (!item.name.trim() || item.name.length > 100 || item.name.includes('\0')) {
+          item.status = 'error'
+          item.error = '请填写 1–100 字的有效素材名称。'
+          continue
+        }
+        if (!uploadAvailable.value) {
+          item.status = 'error'
+          item.error = '素材空间已满，请先删除不再需要的图片。'
+          continue
+        }
+        item.status = 'uploading'
+        try {
+          const asset = await libraryService.uploadAsset(item.file, item.name, kind.value)
+          if (!live) break
+          item.status = 'done'
+          if (data.value) {
+            data.value.items.unshift(asset)
+            data.value.usage.count++
+            data.value.usage.bytes += asset.size_bytes
+          }
+        } catch (cause) {
+          if (!live) break
+          item.status = 'error'
+          item.error = cause instanceof Error ? cause.message : '上传失败，请重试。'
+          onError(cause)
+        }
+      }
       if (!live) return
-      clearFile()
-      name.value = ''
-      success.value = '素材已保存，下次创作可以直接使用。'
-      await load()
-    } catch (cause) {
-      if (live) fail(cause)
+      success.value = pending.value.length
+        ? `已保存 ${completed.value} 张，失败项可修改后重试。`
+        : `已保存 ${completed.value} 张素材。`
     } finally {
-      if (live) uploading.value = false
+      if (live) {
+        uploading.value = false
+        await load()
+      }
     }
   }
 
   /** 删除只移除持久素材；关联配方保留，由服务端标记参考图缺失。 */
   async function remove() {
-    if (!selectedDelete.value || deleting.value) return
+    if (!selectedDelete.value || deleting.value || uploading.value) return
     deleting.value = true
     deleteError.value = ''
     try {
@@ -120,7 +185,7 @@ export function useAssets(onError: (cause: unknown) => void) {
   onUnmounted(() => {
     live = false
     version++
-    clearFile()
+    clearQueue()
   })
   return {
     data,
@@ -128,18 +193,20 @@ export function useAssets(onError: (cause: unknown) => void) {
     uploading,
     error,
     success,
-    file,
-    preview,
-    name,
+    queue,
+    pending,
+    completed,
     kind,
     filter,
+    query,
     selectedDelete,
     deleting,
     deleteError,
     shown,
     uploadAvailable,
     load,
-    clearFile,
+    removeQueued,
+    clearQueue,
     chooseFile,
     upload,
     remove,

@@ -109,7 +109,7 @@ def test_legacy_single_reference_and_old_metadata_remain_compatible(client, monk
     monkeypatch.setattr("app.generation.execution.generate_images", generate)
     assert process_next_job(factory, settings)
     assert len(calls) == 1
-    assert not list(settings.media_root.glob("jobs/*/reference*"))
+    assert [path.read_bytes() for path in settings.media_root.glob("jobs/*/reference*")] == [data]
     assert client.get(f"/api/jobs/{response.json()['id']}/").json()["reference_count"] == 1
 
 
@@ -117,7 +117,7 @@ def test_legacy_single_reference_and_old_metadata_remain_compatible(client, monk
     "failure,status",
     [(None, "succeeded"), (ProviderError, "failed"), (ProviderUncertain, "failed")],
 )
-def test_worker_reads_all_images_and_keeps_failed_inputs_until_expiry(
+def test_worker_reads_all_images_and_keeps_inputs_until_expiry(
     client, monkeypatch, failure, status
 ):
     fields = setup(client)
@@ -137,14 +137,29 @@ def test_worker_reads_all_images_and_keeps_failed_inputs_until_expiry(
     assert process_next_job(factory, settings)
     assert not process_next_job(factory, settings) and len(calls) == 1
     saved = list(settings.media_root.glob("jobs/*/reference*"))
-    assert len(saved) == (0 if failure is None else len(images))
+    assert len(saved) == len(images)
     result = client.get(f"/api/jobs/{queued['id']}/").json()
     assert result["status"] == status and result["reference_count"] == 3
+    if failure is None:
+        published = client.post(
+            f"/api/admin/jobs/{queued['id']}/template/",
+            headers=csrf(client),
+            json={
+                "name": "实际任务转存",
+                "category": "测试",
+                "prompt": result["prompt"],
+            },
+        )
+        assert published.status_code == 200, published.text
+        template_id = published.json()["id"]
     with factory.begin() as db:
         db.get(Job, UUID(queued["id"])).expires_at = utc_now() - timedelta(seconds=1)
     clean_storage(factory, settings)
     assert client.get(f"/api/jobs/{queued['id']}/").status_code == 404
     assert not (settings.media_root / "jobs" / queued["id"]).exists()
+    if failure is None:
+        item = client.get(f"/api/library/items/admin-template:{template_id}/").json()
+        assert [client.get(image["url"]).content for image in item["reference_images"]] == images
 
 
 def test_reference_limits_validate_before_saving_or_reserving(client, monkeypatch):

@@ -3,16 +3,18 @@ import { useErrorToast } from '../../../shared/useErrorToast'
 
 /** 订阅来源与素材可见性共用一个管理入口，替代手动导入和审核流程。 */
 import { computed, ref } from 'vue'
-import { IconEye, IconEyeOff, IconSearch } from '@tabler/icons-vue'
+import { IconSearch } from '@tabler/icons-vue'
 import { useAdminLibrary } from '../library/useAdminLibrary'
 import MaterialSourcesPanel from './MaterialSourcesPanel.vue'
 import AdminMaterialDrawer from './AdminMaterialDrawer.vue'
 import StudioSelect from '../../../components/StudioSelect.vue'
+import ImageViewer from '../../../components/ImageViewer.vue'
 import type { AdminLibraryItem } from '../library/types'
 const props = defineProps<{ refreshToken: number }>()
 const emit = defineEmits<{ failed: [cause: unknown] }>()
 const tab = ref<'items' | 'sources'>('items')
 const selected = ref<AdminLibraryItem | null>(null)
+const preview = ref<AdminLibraryItem | null>(null)
 const { data, loading, busy, error, query, status, source, page, toggleStatus, load } =
   useAdminLibrary(
     () => props.refreshToken,
@@ -56,7 +58,12 @@ useErrorToast(error)
           aria-label="搜索素材标题、提示词或作者"
           placeholder="搜索标题、提示词或作者"
         />
-        <StudioSelect v-model="source" :options="sourceOptions" label="素材来源" />
+        <StudioSelect
+          v-model="source"
+          :options="sourceOptions"
+          label="素材来源"
+          placeholder="全部来源"
+        />
         <StudioSelect
           v-model="status"
           :options="[
@@ -65,6 +72,7 @@ useErrorToast(error)
             { value: 'hidden', label: '已隐藏' },
           ]"
           label="素材可见性"
+          placeholder="全部状态"
         />
       </div>
 
@@ -72,11 +80,13 @@ useErrorToast(error)
       <ElEmpty v-else-if="!data?.items.length" description="没有匹配的素材。" />
       <div v-else class="admin-library-list">
         <article v-for="item in data.items" :key="item.id">
-          <ElButton
-            link
-            class="studio-action material-preview"
-            :aria-label="`查看${item.title}`"
-            @click="selected = item"
+          <button
+            type="button"
+            class="material-preview"
+            :disabled="!item.cover_url"
+            :aria-label="item.cover_url ? `放大查看 ${item.title}` : `${item.title} 暂无预览图`"
+            aria-haspopup="dialog"
+            @click="preview = item"
           >
             <img
               v-if="item.cover_url"
@@ -86,11 +96,9 @@ useErrorToast(error)
               referrerpolicy="no-referrer"
               @error="($event.target as HTMLImageElement).hidden = true"
             /><span v-else>无预览</span>
-          </ElButton>
-          <div>
-            <ElButton link class="studio-action material-title" @click="selected = item">
-              {{ item.title }}
-            </ElButton>
+          </button>
+          <div class="material-summary">
+            <h3 class="material-title">{{ item.title }}</h3>
             <p>{{ item.category }} · {{ item.source_name }} · {{ item.author || '未署名' }}</p>
             <span
               class="admin-badge"
@@ -98,11 +106,18 @@ useErrorToast(error)
               >{{ item.status === 'published' ? '展示中' : '已隐藏' }}</span
             >
           </div>
-          <ElButton :disabled="busy" @click="toggleStatus(item)">
-            <component :is="item.status === 'published' ? IconEyeOff : IconEye" />{{
-              item.status === 'published' ? '隐藏' : '恢复展示'
-            }}
-          </ElButton>
+          <div class="material-actions">
+            <ElButton
+              link
+              class="list-action"
+              :aria-label="`查看素材详情 ${item.title}`"
+              @click="selected = item"
+              >详情</ElButton
+            >
+            <ElButton link class="list-action" :disabled="busy" @click="toggleStatus(item)">
+              {{ item.status === 'published' ? '隐藏' : '恢复展示' }}
+            </ElButton>
+          </div>
         </article>
       </div>
       <nav
@@ -128,6 +143,12 @@ useErrorToast(error)
       :busy="busy"
       @close="selected = null"
       @toggle="toggleStatus(selected)"
+    />
+    <ImageViewer
+      :url="preview?.cover_url || null"
+      :label="preview?.title"
+      open-in-new-tab
+      @close="preview = null"
     />
   </section>
 </template>
@@ -200,20 +221,24 @@ useErrorToast(error)
   color: var(--admin-muted);
   background: #f0f4f4;
   font-size: 12px;
-  cursor: pointer;
+  cursor: zoom-in;
+}
+.material-preview:disabled {
+  cursor: default;
 }
 .material-preview img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.admin-library-list article > div {
+.material-summary {
   flex: 1;
   min-width: 0;
 }
 .material-title {
   display: -webkit-box;
   width: 100%;
+  margin: 0;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -226,10 +251,15 @@ useErrorToast(error)
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  cursor: pointer;
 }
-.material-title:hover {
-  color: var(--admin-accent);
+.material-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+.material-actions > .el-button {
+  margin: 0;
 }
 .admin-library-list p {
   margin: 6px 0 8px;
@@ -242,12 +272,13 @@ useErrorToast(error)
 }
 @media (max-width: 620px) {
   .admin-library-list article {
-    flex-wrap: wrap;
-    gap: 14px;
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 12px;
     padding: 16px;
   }
-  .admin-library-list article > .admin-button {
-    margin-left: auto;
+  .material-actions {
+    grid-column: 2;
   }
   .material-preview {
     width: 64px;

@@ -105,6 +105,9 @@ export interface TemplateInput {
 export interface AdminTemplate extends TemplateInput {
   id: number
   example_image_url: string | null
+  source_job_id?: string | null
+  result_count?: number
+  reference_count?: number
 }
 export interface AdminPolicy {
   daily_user_limit: number
